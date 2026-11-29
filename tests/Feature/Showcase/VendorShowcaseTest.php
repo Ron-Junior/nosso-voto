@@ -7,6 +7,7 @@ use App\Livewire\Vendor\VendorShowcase;
 use App\Models\BannerCycle;
 use App\Models\BannerSubmission;
 use App\Models\User;
+use App\Models\VendorPortfolioItem;
 use App\Models\VendorProfile;
 use App\Models\Wedding;
 use App\Models\WeddingVendor;
@@ -280,5 +281,101 @@ class VendorShowcaseTest extends TestCase
             'wedding_id' => $freshCouple->fresh()->wedding->id,
             'vendor_profile_id' => $vendorProfile->id,
         ]);
+    }
+
+    public function test_showcase_gates_portfolio_gallery_by_active_paid_subscription_and_preserves_expired_data(): void
+    {
+        $freeVendor = VendorProfile::factory()->withCategories(['fotografia'])->create([
+            'business_name' => 'Foto Gratuita Básica',
+            'state' => 'SP',
+            'city' => 'São Paulo',
+            'has_paid_portfolio' => false,
+            'portfolio_expires_at' => null,
+        ]);
+
+        VendorPortfolioItem::factory()->create([
+            'vendor_profile_id' => $freeVendor->id,
+            'caption' => 'Foto oculta por plano gratuito',
+            'display_order' => 1,
+            'is_visible' => true,
+        ]);
+
+        $this->get(route('showcase.index', ['uf' => 'SP', 'cidade' => 'São Paulo']))
+            ->assertOk()
+            ->assertSee('Foto Gratuita Básica')
+            ->assertDontSee('Foto oculta por plano gratuito')
+            ->assertDontSee('Portfólio •');
+
+        $this->get(route('showcase.show', $freeVendor->slug))
+            ->assertOk()
+            ->assertSee('Foto Gratuita Básica')
+            ->assertDontSeeHtml('data-portfolio-gallery')
+            ->assertDontSee('Foto oculta por plano gratuito');
+
+        $paidVendor = VendorProfile::factory()
+            ->paidPortfolio(now()->addDays(15))
+            ->withCategories(['decoracao'])
+            ->create([
+                'business_name' => 'Decoradora Galeria Ativa',
+                'state' => 'SP',
+                'city' => 'São Paulo',
+            ]);
+
+        $secondOrdered = VendorPortfolioItem::factory()->fromInstagram('ig_pub_2')->create([
+            'vendor_profile_id' => $paidVendor->id,
+            'caption' => 'Segundo trabalho em ordem',
+            'permalink' => 'https://www.instagram.com/p/segundo/',
+            'display_order' => 2,
+            'is_visible' => true,
+        ]);
+
+        $firstOrdered = VendorPortfolioItem::factory()->fromInstagram('ig_pub_1')->create([
+            'vendor_profile_id' => $paidVendor->id,
+            'caption' => 'Primeiro trabalho em ordem',
+            'permalink' => 'https://www.instagram.com/p/primeiro/',
+            'display_order' => 1,
+            'is_visible' => true,
+        ]);
+
+        VendorPortfolioItem::factory()->hidden()->create([
+            'vendor_profile_id' => $paidVendor->id,
+            'caption' => 'Item ocultado pelo fornecedor',
+            'display_order' => 3,
+        ]);
+
+        $this->get(route('showcase.index', ['uf' => 'SP', 'cidade' => 'São Paulo', 'categoria' => 'decoracao']))
+            ->assertOk()
+            ->assertSee('Decoradora Galeria Ativa')
+            ->assertSee('Portfólio • 2 fotos')
+            ->assertSee('Ver Perfil e Portfólio');
+
+        $this->get(route('showcase.show', $paidVendor->slug))
+            ->assertOk()
+            ->assertSeeHtml('data-portfolio-gallery')
+            ->assertSeeInOrder([
+                $firstOrdered->caption,
+                $secondOrdered->caption,
+            ])
+            ->assertSee('https://www.instagram.com/p/primeiro/')
+            ->assertSee('https://www.instagram.com/p/segundo/')
+            ->assertDontSee('Item ocultado pelo fornecedor');
+
+        // Expiring the paid portfolio hides the gallery publicly without deleting saved items
+        $paidVendor->update(['portfolio_expires_at' => now()->subMinute()]);
+
+        $this->get(route('showcase.index', ['uf' => 'SP', 'cidade' => 'São Paulo', 'categoria' => 'decoracao']))
+            ->assertOk()
+            ->assertSee('Decoradora Galeria Ativa')
+            ->assertDontSee('Portfólio •')
+            ->assertDontSee('Ver Perfil e Portfólio');
+
+        $this->get(route('showcase.show', $paidVendor->slug))
+            ->assertOk()
+            ->assertSee('Decoradora Galeria Ativa')
+            ->assertDontSeeHtml('data-portfolio-gallery')
+            ->assertDontSee('Primeiro trabalho em ordem')
+            ->assertDontSee('Segundo trabalho em ordem');
+
+        $this->assertDatabaseCount('vendor_portfolio_items', 4);
     }
 }

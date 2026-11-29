@@ -171,7 +171,7 @@ class VendorShowcase extends Component
         $normalizedCity = trim($this->cityFilter);
 
         $activeBannerSubmissions = BannerSubmission::query()
-            ->with(['vendorProfile', 'bannerCycle'])
+            ->with(['vendorProfile.visiblePortfolioItems', 'bannerCycle'])
             ->where('status', BannerSubmission::STATUS_ACTIVE)
             ->whereHas('bannerCycle', function ($query) use ($normalizedState, $normalizedCity): void {
                 $query->current();
@@ -185,7 +185,7 @@ class VendorShowcase extends Component
             ->limit(BannerCycle::HARD_MAX_SLOTS)
             ->get();
 
-        $vendorQuery = VendorProfile::query();
+        $vendorQuery = VendorProfile::query()->with('visiblePortfolioItems');
 
         if ($normalizedState !== '') {
             $vendorQuery->where('state', $normalizedState);
@@ -226,6 +226,10 @@ class VendorShowcase extends Component
             $selectedVendor = $vendors->firstWhere('id', $this->selectedVendorId)
                 ?? $activeBannerSubmissions->pluck('vendorProfile')->filter()->firstWhere('id', $this->selectedVendorId)
                 ?? VendorProfile::query()->find($this->selectedVendorId);
+
+            if ($selectedVendor !== null && $selectedVendor->hasActivePaidPortfolio()) {
+                $selectedVendor->loadMissing('visiblePortfolioItems');
+            }
         }
 
         $preferredRegionState = filled($coupleWedding?->state)

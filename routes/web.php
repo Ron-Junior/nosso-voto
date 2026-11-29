@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Vendor\InstagramOAuthController;
 use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Livewire\Admin\PlatformSettings;
 use App\Livewire\Auth\Login;
@@ -44,6 +45,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/compartilhar-pin', PwaShareTarget::class)->name('inspirations.pwa-share');
     Route::get('/fornecedor/painel', UserPanel::class)->name('vendor.dashboard');
     Route::get('/fornecedor/agenda', VendorSchedule::class)->name('vendor.schedule');
+    Route::get('/fornecedor/instagram/conectar', [InstagramOAuthController::class, 'redirect'])
+        ->name('vendor.instagram.connect');
+    Route::get('/fornecedor/instagram/callback', [InstagramOAuthController::class, 'callback'])
+        ->name('vendor.instagram.callback');
 
     Route::post('/painel/api-token', function (Request $request) {
         $request->user()->regenerateApiToken();

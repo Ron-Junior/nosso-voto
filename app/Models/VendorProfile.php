@@ -5,6 +5,7 @@ namespace App\Models;
 use Carbon\CarbonInterface;
 use Database\Factories\VendorProfileFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -27,7 +28,14 @@ use Illuminate\Support\Str;
     'price_from',
     'is_regional_highlight',
     'highlight_expires_at',
+    'has_paid_portfolio',
+    'portfolio_expires_at',
+    'instagram_user_id',
+    'instagram_access_token',
+    'instagram_token_expires_at',
+    'instagram_last_synced_at',
 ])]
+#[Hidden(['instagram_access_token'])]
 class VendorProfile extends Model
 {
     /** @use HasFactory<VendorProfileFactory> */
@@ -67,6 +75,7 @@ class VendorProfile extends Model
             $profile->category = $explicitPrimary;
             $profile->categories = $normalizedCategories;
             $profile->is_regional_highlight ??= false;
+            $profile->has_paid_portfolio ??= false;
 
             if (blank($profile->slug)) {
                 $profile->slug = self::generateUniqueSlug((string) $profile->business_name);
@@ -186,6 +195,41 @@ class VendorProfile extends Model
         return $this->hasMany(BannerSubmission::class);
     }
 
+    public function portfolioItems(): HasMany
+    {
+        return $this->hasMany(VendorPortfolioItem::class)->ordered();
+    }
+
+    public function visiblePortfolioItems(): HasMany
+    {
+        return $this->hasMany(VendorPortfolioItem::class)->visible()->ordered();
+    }
+
+    public function scopeWithActivePaidPortfolio(Builder $query, ?CarbonInterface $at = null): Builder
+    {
+        $moment = ($at ?? now())->format('Y-m-d H:i:s');
+
+        return $query
+            ->where('vendor_profiles.has_paid_portfolio', true)
+            ->whereNotNull('vendor_profiles.portfolio_expires_at')
+            ->where('vendor_profiles.portfolio_expires_at', '>', $moment);
+    }
+
+    public function scopeEligibleForInstagramAutoSync(Builder $query, ?CarbonInterface $at = null): Builder
+    {
+        $moment = ($at ?? now())->format('Y-m-d H:i:s');
+
+        return $query
+            ->withActivePaidPortfolio($at)
+            ->whereNotNull('vendor_profiles.instagram_user_id')
+            ->where('vendor_profiles.instagram_user_id', '<>', '')
+            ->whereNotNull('vendor_profiles.instagram_access_token')
+            ->where(function (Builder $builder) use ($moment): void {
+                $builder->whereNull('vendor_profiles.instagram_token_expires_at')
+                    ->orWhere('vendor_profiles.instagram_token_expires_at', '>', $moment);
+            });
+    }
+
     public function scopeForCategory(Builder $query, string $category): Builder
     {
         return $query->where(function (Builder $builder) use ($category): void {
@@ -266,6 +310,25 @@ class VendorProfile extends Model
             && ($this->highlight_expires_at === null || $this->highlight_expires_at->isFuture());
     }
 
+    public function hasActivePaidPortfolio(?CarbonInterface $at = null): bool
+    {
+        return $this->has_paid_portfolio
+            && $this->portfolio_expires_at !== null
+            && $this->portfolio_expires_at->greaterThan($at ?? now());
+    }
+
+    public function hasExpiredPaidPortfolio(?CarbonInterface $at = null): bool
+    {
+        return $this->portfolio_expires_at !== null && ! $this->hasActivePaidPortfolio($at);
+    }
+
+    public function hasConnectedInstagram(?CarbonInterface $at = null): bool
+    {
+        return filled($this->instagram_user_id)
+            && filled($this->instagram_access_token)
+            && ($this->instagram_token_expires_at === null || $this->instagram_token_expires_at->greaterThan($at ?? now()));
+    }
+
     /**
      * Get the attributes that should be cast.
      *
@@ -278,6 +341,11 @@ class VendorProfile extends Model
             'price_from' => 'decimal:2',
             'is_regional_highlight' => 'boolean',
             'highlight_expires_at' => 'datetime',
+            'has_paid_portfolio' => 'boolean',
+            'portfolio_expires_at' => 'datetime',
+            'instagram_access_token' => 'encrypted',
+            'instagram_token_expires_at' => 'datetime',
+            'instagram_last_synced_at' => 'datetime',
         ];
     }
 }

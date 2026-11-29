@@ -6,22 +6,30 @@ use App\Models\BannerCycle;
 use App\Models\BannerSubmission;
 use App\Models\PlatformSetting;
 use App\Models\User;
+use App\Models\VendorPortfolioItem;
 use App\Models\VendorProfile;
 use App\Models\WeddingVendor;
 use App\Services\BannerCycleService;
+use App\Services\InstagramSyncService;
 use App\Support\BrazilLocations;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
 use Livewire\Attributes\Title;
+use Livewire\Attributes\Url;
 use Livewire\Component;
+use Throwable;
 
 #[Title('Painel — Nosso Voto')]
 class UserPanel extends Component
 {
+    #[Url(as: 'aba', except: 'overview')]
+    public string $activeTab = 'overview';
+
     public string $statusMessage = '';
 
     // Vendor profile fields
@@ -99,6 +107,10 @@ class UserPanel extends Component
 
     public function mount(): void
     {
+        if (! in_array($this->activeTab, ['overview', 'portfolio'], true)) {
+            $this->activeTab = 'overview';
+        }
+
         $user = Auth::user();
 
         if ($user === null || ! $this->canManageVendorArea($user)) {
@@ -561,6 +573,132 @@ class UserPanel extends Component
         $this->notify($message);
     }
 
+    public function setActiveTab(string $tab): void
+    {
+        $this->statusMessage = '';
+
+        if (in_array($tab, ['overview', 'portfolio'], true)) {
+            $this->activeTab = $tab;
+        }
+    }
+
+    public function activatePaidPortfolio(): void
+    {
+        $user = $this->authorizeVendorAccess();
+        $profile = $this->resolveVendorProfile($user);
+
+        if ($profile === null) {
+            $this->addError('portfolio_subscription', 'Configure seu perfil profissional antes de ativar o Portfólio Pago.');
+
+            return;
+        }
+
+        $wasActive = $profile->hasActivePaidPortfolio();
+        $baseDate = $wasActive && $profile->portfolio_expires_at !== null
+            ? $profile->portfolio_expires_at->copy()
+            : now();
+
+        $profile->update([
+            'has_paid_portfolio' => true,
+            'portfolio_expires_at' => $baseDate->addMonth(),
+        ]);
+
+        $this->refreshCachedVendorProfile($user, $profile);
+        $this->resetErrorBag('portfolio_subscription');
+
+        $message = $wasActive
+            ? 'Portfólio Pago renovado por mais 30 dias! Sua galeria continua ativa na Vitrine.'
+            : 'Portfólio Pago ativado por 30 dias! Conecte sua conta do Instagram abaixo para sincronizar seu feed.';
+
+        $this->notify($message);
+    }
+
+    public function syncInstagramFeed(InstagramSyncService $instagramSyncService): void
+    {
+        $user = $this->authorizeVendorAccess();
+        $profile = $this->resolveVendorProfile($user);
+
+        if ($profile === null) {
+            $this->addError('instagram_sync', 'Configure seu perfil profissional antes de sincronizar o Instagram.');
+
+            return;
+        }
+
+        if (! $profile->hasActivePaidPortfolio()) {
+            $this->addError('instagram_sync', 'Ative ou renove o Portfólio Pago para sincronizar seu feed do Instagram.');
+
+            return;
+        }
+
+        if (! $profile->hasConnectedInstagram()) {
+            $this->addError('instagram_sync', 'Conecte sua conta do Instagram antes de sincronizar o feed.');
+
+            return;
+        }
+
+        try {
+            $result = $instagramSyncService->syncProfile($profile);
+        } catch (Throwable $exception) {
+            $this->addError('instagram_sync', $exception->getMessage() ?: 'Não foi possível sincronizar o feed do Instagram.');
+
+            return;
+        }
+
+        $this->refreshCachedVendorProfile($user, $profile);
+        $this->resetErrorBag('instagram_sync');
+
+        $this->notify(
+            "Feed do Instagram sincronizado! {$result['synced']} mídias processadas ({$result['created']} novas, {$result['updated']} atualizadas)."
+        );
+    }
+
+    public function disconnectInstagram(InstagramSyncService $instagramSyncService): void
+    {
+        $user = $this->authorizeVendorAccess();
+        $profile = $this->resolveVendorProfile($user);
+
+        if ($profile === null) {
+            return;
+        }
+
+        $instagramSyncService->disconnectProfile($profile);
+        $this->refreshCachedVendorProfile($user, $profile);
+
+        $this->notify('Conta do Instagram desconectada. Os itens já importados foram preservados no seu portfólio.');
+    }
+
+    public function togglePortfolioItemVisibility(int $itemId): void
+    {
+        $profile = $this->requireVendorProfile();
+        $item = $profile->portfolioItems()->findOrFail($itemId);
+
+        $item->update(['is_visible' => ! $item->is_visible]);
+
+        $this->notify($item->is_visible
+            ? 'Item exibido novamente na Vitrine.'
+            : 'Item ocultado da Vitrine pública.');
+    }
+
+    public function movePortfolioItemUp(int $itemId): void
+    {
+        $this->movePortfolioItem($itemId, -1);
+    }
+
+    public function movePortfolioItemDown(int $itemId): void
+    {
+        $this->movePortfolioItem($itemId, 1);
+    }
+
+    public function deletePortfolioItem(int $itemId): void
+    {
+        $profile = $this->requireVendorProfile();
+        $item = $profile->portfolioItems()->findOrFail($itemId);
+
+        $item->delete();
+
+        $this->notify('Item removido do portfólio.');
+    }
+
     public function regenerateToken(): void
     {
         $user = Auth::user();
@@ -600,6 +738,7 @@ class UserPanel extends Component
 
         $activeBannerCycles = collect();
         $vendorBannerSubmissions = collect();
+        $portfolioItems = collect();
 
         if ($vendorProfile !== null) {
             $scheduleSummary = $this->buildScheduleSummary($vendorProfile);
@@ -607,6 +746,8 @@ class UserPanel extends Component
             if ($includeScheduleEntries) {
                 $scheduleEntries = $this->resolveScheduleEntries($vendorProfile);
             } else {
+                $portfolioItems = $vendorProfile->portfolioItems()->get();
+
                 $activeBannerCycles = BannerCycle::query()
                     ->openForSubmissions()
                     ->forRegion($vendorProfile->state, $vendorProfile->city)
@@ -650,6 +791,8 @@ class UserPanel extends Component
             'linkedWeddingVendors' => $includeScheduleEntries ? collect() : $this->resolveLinkedWeddingVendors($user),
             'activeBannerCycles' => $activeBannerCycles,
             'vendorBannerSubmissions' => $vendorBannerSubmissions,
+            'portfolioItems' => $portfolioItems,
+            'instagramDriverIsSimulated' => $includeScheduleEntries ? false : app(InstagramSyncService::class)->isSimulated(),
             'submissionStatusLabels' => BannerSubmission::statusLabels(),
             'categoryLabels' => WeddingVendor::categoryLabels(),
             'statusLabels' => WeddingVendor::statusLabels(),
@@ -910,6 +1053,48 @@ class UserPanel extends Component
         $this->status = WeddingVendor::STATUS_CONTRACTED;
         $this->notes = null;
         $this->resetValidation();
+    }
+
+    private function refreshCachedVendorProfile(User $user, VendorProfile $profile): void
+    {
+        $freshProfile = $profile->fresh();
+        $user->setRelation('vendorProfile', $freshProfile);
+        $this->cachedVendorProfile = $freshProfile;
+        $this->vendorProfileLoaded = true;
+    }
+
+    private function movePortfolioItem(int $itemId, int $direction): void
+    {
+        $profile = $this->requireVendorProfile();
+
+        $moved = DB::transaction(function () use ($profile, $itemId, $direction): bool {
+            $items = $profile->portfolioItems()->lockForUpdate()->get()->values();
+            $currentIndex = $items->search(fn (VendorPortfolioItem $item): bool => $item->id === $itemId);
+
+            abort_if($currentIndex === false, 404);
+
+            $targetIndex = $currentIndex + $direction;
+
+            if ($targetIndex < 0 || $targetIndex >= $items->count()) {
+                return false;
+            }
+
+            $orderedIds = $items->pluck('id')->all();
+            [$orderedIds[$currentIndex], $orderedIds[$targetIndex]] = [$orderedIds[$targetIndex], $orderedIds[$currentIndex]];
+
+            foreach ($orderedIds as $position => $id) {
+                VendorPortfolioItem::query()
+                    ->where('vendor_profile_id', $profile->id)
+                    ->whereKey($id)
+                    ->update(['display_order' => $position + 1]);
+            }
+
+            return true;
+        });
+
+        if ($moved) {
+            $this->notify('Ordem do portfólio atualizada.');
+        }
     }
 
     private function notify(string $message): void

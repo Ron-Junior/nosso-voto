@@ -42,6 +42,12 @@ class VendorProfileFactory extends Factory
             'price_from' => 3500.00,
             'is_regional_highlight' => false,
             'highlight_expires_at' => null,
+            'has_paid_portfolio' => false,
+            'portfolio_expires_at' => null,
+            'instagram_user_id' => null,
+            'instagram_access_token' => null,
+            'instagram_token_expires_at' => null,
+            'instagram_last_synced_at' => null,
         ];
     }
 
@@ -50,6 +56,36 @@ class VendorProfileFactory extends Factory
         return $this->state(fn (): array => [
             'is_regional_highlight' => true,
             'highlight_expires_at' => $expiresAt ?? now()->addMonth(),
+        ]);
+    }
+
+    public function paidPortfolio(?CarbonInterface $expiresAt = null): static
+    {
+        return $this->state(fn (): array => [
+            'has_paid_portfolio' => true,
+            'portfolio_expires_at' => $expiresAt ?? now()->addMonth(),
+        ]);
+    }
+
+    public function expiredPortfolio(?CarbonInterface $expiredAt = null): static
+    {
+        return $this->state(fn (): array => [
+            'has_paid_portfolio' => true,
+            'portfolio_expires_at' => $expiredAt ?? now()->subDay(),
+        ]);
+    }
+
+    public function withInstagramConnected(
+        string $instagramUserId = '17841400000000001',
+        string $accessToken = 'ig_test_token_12345',
+        ?CarbonInterface $tokenExpiresAt = null,
+        ?CarbonInterface $lastSyncedAt = null,
+    ): static {
+        return $this->state(fn (): array => [
+            'instagram_user_id' => $instagramUserId,
+            'instagram_access_token' => $accessToken,
+            'instagram_token_expires_at' => $tokenExpiresAt ?? now()->addDays(60),
+            'instagram_last_synced_at' => $lastSyncedAt,
         ]);
     }
 

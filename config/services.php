@@ -40,4 +40,18 @@ return [
         'timeout' => (int) env('PINTEREST_METADATA_TIMEOUT', 4),
     ],
 
+    'instagram' => [
+        'driver' => env('INSTAGRAM_DRIVER', 'auto'),
+        'client_id' => env('INSTAGRAM_CLIENT_ID'),
+        'client_secret' => env('INSTAGRAM_CLIENT_SECRET'),
+        'redirect_uri' => env('INSTAGRAM_REDIRECT_URI'),
+        'scopes' => env('INSTAGRAM_SCOPES', 'instagram_business_basic'),
+        'oauth_base_url' => env('INSTAGRAM_OAUTH_BASE_URL', 'https://www.instagram.com'),
+        'api_base_url' => env('INSTAGRAM_API_BASE_URL', 'https://api.instagram.com'),
+        'graph_base_url' => env('INSTAGRAM_GRAPH_BASE_URL', 'https://graph.instagram.com'),
+        'graph_version' => env('INSTAGRAM_GRAPH_VERSION', 'v21.0'),
+        'timeout' => (int) env('INSTAGRAM_API_TIMEOUT', 10),
+        'media_limit' => (int) env('INSTAGRAM_SYNC_MEDIA_LIMIT', 25),
+    ],
+
 ];
