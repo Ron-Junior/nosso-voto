@@ -5,11 +5,14 @@ namespace App\Livewire\Wedding;
 use App\Models\PinterestInspiration;
 use App\Models\PlatformSetting;
 use App\Models\Wedding;
+use App\Models\WeddingChecklistItem;
 use App\Models\WeddingVendor;
+use App\Services\WeddingChecklistService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Title;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 
 #[Title('Acesso do Profissional — Nosso Voto')]
@@ -48,6 +51,15 @@ class VendorWeddingAccess extends Component
     public string $search = '';
 
     public string $inspirationCategoryFilter = 'all';
+
+    #[Url(as: 'aba', except: 'vendors')]
+    public string $activeSection = 'vendors';
+
+    public string $checklistPhaseFilter = 'all';
+
+    public string $checklistEssentialFilter = 'all';
+
+    public string $checklistStatusFilter = 'all';
 
     public string $statusMessage = '';
 
@@ -176,6 +188,88 @@ class VendorWeddingAccess extends Component
         $this->notify("Status de {$vendor->vendor_name} atualizado para {$vendor->statusLabel()}.");
     }
 
+    public function setActiveSection(string $section): void
+    {
+        $this->authorizeCerimonialistaAccess();
+        $this->statusMessage = '';
+        $this->activeSection = in_array($section, ['vendors', 'checklist'], true) ? $section : 'vendors';
+    }
+
+    public function setChecklistPhaseFilter(string $phase): void
+    {
+        $this->authorizeCerimonialistaAccess();
+        $this->statusMessage = '';
+        $this->activeSection = 'checklist';
+        $this->checklistPhaseFilter = ($phase === 'all' || in_array($phase, WeddingChecklistItem::TIMELINE_PHASES, true))
+            ? $phase
+            : 'all';
+    }
+
+    public function setChecklistEssentialFilter(string $filter): void
+    {
+        $this->authorizeCerimonialistaAccess();
+        $this->statusMessage = '';
+        $this->activeSection = 'checklist';
+        $this->checklistEssentialFilter = in_array($filter, ['all', 'essential', 'optional'], true) ? $filter : 'all';
+    }
+
+    public function setChecklistStatusFilter(string $status): void
+    {
+        $this->authorizeCerimonialistaAccess();
+        $this->statusMessage = '';
+        $this->activeSection = 'checklist';
+        $this->checklistStatusFilter = ($status === 'all' || in_array($status, WeddingChecklistItem::STATUSES, true))
+            ? $status
+            : 'all';
+    }
+
+    public function toggleChecklistItemCompleted(int $itemId): void
+    {
+        $accessVendor = $this->authorizeCerimonialistaAccess();
+        $this->activeSection = 'checklist';
+        $item = $accessVendor->wedding->checklistItems()->findOrFail($itemId);
+        $updated = app(WeddingChecklistService::class)->toggleCompleted($item);
+
+        $message = $updated->status === WeddingChecklistItem::STATUS_CONCLUIDO
+            ? "Item \"{$updated->title}\" conferido e marcado como Já Temos!"
+            : "Item \"{$updated->title}\" reaberto como Precisa providenciar.";
+
+        $this->notify($message);
+    }
+
+    public function updateChecklistItemStatus(int $itemId, string $status): void
+    {
+        $accessVendor = $this->authorizeCerimonialistaAccess();
+        $this->activeSection = 'checklist';
+
+        abort_unless(in_array($status, WeddingChecklistItem::STATUSES, true), 422);
+
+        $item = $accessVendor->wedding->checklistItems()->findOrFail($itemId);
+        $updated = app(WeddingChecklistService::class)->applyStatusTransition($item, $status);
+
+        $this->notify("Status de \"{$updated->title}\" atualizado para {$updated->statusLabel()}.");
+    }
+
+    public function incrementChecklistItemQuantity(int $itemId): void
+    {
+        $accessVendor = $this->authorizeCerimonialistaAccess();
+        $this->activeSection = 'checklist';
+        $item = $accessVendor->wedding->checklistItems()->findOrFail($itemId);
+        $updated = app(WeddingChecklistService::class)->updateQuantity($item, (int) $item->quantity_acquired + 1);
+
+        $this->notify("Quantidade de \"{$updated->title}\" atualizada ({$updated->quantity_acquired}/{$updated->quantity_needed}).");
+    }
+
+    public function decrementChecklistItemQuantity(int $itemId): void
+    {
+        $accessVendor = $this->authorizeCerimonialistaAccess();
+        $this->activeSection = 'checklist';
+        $item = $accessVendor->wedding->checklistItems()->findOrFail($itemId);
+        $updated = app(WeddingChecklistService::class)->updateQuantity($item, (int) $item->quantity_acquired - 1);
+
+        $this->notify("Quantidade de \"{$updated->title}\" atualizada ({$updated->quantity_acquired}/{$updated->quantity_needed}).");
+    }
+
     public function render(): View
     {
         $accessVendor = $this->resolveAccessVendor();
@@ -202,6 +296,24 @@ class VendorWeddingAccess extends Component
             $summary = $hasFilters
                 ? $this->buildExecutiveSummary($wedding)
                 : $this->summarizeVendors($vendors);
+
+            $checklistService = app(WeddingChecklistService::class);
+            if ($this->activeSection === 'checklist') {
+                $allChecklistItems = $wedding->checklistItems()
+                    ->with('vendor')
+                    ->orderBy('display_order')
+                    ->orderBy('id')
+                    ->get();
+
+                $checklistSummary = $checklistService->summarizeCollection($allChecklistItems, $wedding);
+                $checklistGroupedPhases = $this->groupFilteredChecklistItems($allChecklistItems);
+            } else {
+                $checklistSummary = $checklistService->summarizeForWedding($wedding);
+                $checklistGroupedPhases = [];
+            }
+        } else {
+            $checklistSummary = null;
+            $checklistGroupedPhases = [];
         }
 
         $supportsPinterestMoodboard = $accessVendor->supportsPinterestMoodboard();
@@ -258,8 +370,67 @@ class VendorWeddingAccess extends Component
             'requiresPinterestUnlock' => $requiresPinterestUnlock,
             'canViewPinterestInspirations' => $canViewPinterestInspirations,
             'inspirationCategoryLabels' => PinterestInspiration::categoryLabels(),
+            'checklistSummary' => $checklistSummary,
+            'checklistGroupedPhases' => $checklistGroupedPhases,
+            'checklistPhaseLabels' => WeddingChecklistItem::timelinePhaseLabels(),
+            'checklistPhaseShortLabels' => WeddingChecklistItem::timelinePhaseShortLabels(),
+            'checklistStatusLabels' => WeddingChecklistItem::statusLabels(),
             ...$summary,
         ]);
+    }
+
+    /**
+     * Filter and group checklist items by timeline phase for the Cerimonialista panel.
+     *
+     * @param  Collection<int, WeddingChecklistItem>  $items
+     * @return array<string, Collection<int, WeddingChecklistItem>>
+     */
+    private function groupFilteredChecklistItems(Collection $items): array
+    {
+        $filtered = $items->filter(function (WeddingChecklistItem $item): bool {
+            if ($this->checklistPhaseFilter !== 'all' && $item->timeline_phase !== $this->checklistPhaseFilter) {
+                return false;
+            }
+
+            if ($this->checklistEssentialFilter === 'essential' && ! $item->is_essential) {
+                return false;
+            }
+
+            if ($this->checklistEssentialFilter === 'optional' && $item->is_essential) {
+                return false;
+            }
+
+            if ($this->checklistStatusFilter !== 'all' && $item->status !== $this->checklistStatusFilter) {
+                return false;
+            }
+
+            return true;
+        });
+
+        $grouped = [];
+
+        foreach (WeddingChecklistItem::TIMELINE_PHASES as $phase) {
+            if ($this->checklistPhaseFilter !== 'all' && $this->checklistPhaseFilter !== $phase) {
+                continue;
+            }
+
+            $phaseItems = $filtered
+                ->where('timeline_phase', $phase)
+                ->sortBy([
+                    fn (WeddingChecklistItem $item): int => $item->is_essential ? 0 : 1,
+                    fn (WeddingChecklistItem $item): int => (int) $item->display_order,
+                    fn (WeddingChecklistItem $item): int => (int) $item->id,
+                ])
+                ->values();
+
+            if ($phaseItems->isEmpty()) {
+                continue;
+            }
+
+            $grouped[$phase] = $phaseItems;
+        }
+
+        return $grouped;
     }
 
     private function resolveAccessVendor(): WeddingVendor

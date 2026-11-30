@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Services\WeddingChecklistService;
 use App\Support\RequestTiming;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
@@ -15,6 +16,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->scoped(RequestTiming::class);
+        $this->app->scoped(WeddingChecklistService::class);
     }
 
     /**

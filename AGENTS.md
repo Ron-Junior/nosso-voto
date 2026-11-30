@@ -1,6 +1,6 @@
 # Diretrizes do Projeto — **Nosso Voto**
 
-Este repositório contém a plataforma **Nosso Voto** (`PHP 8.5` + `Laravel 13` + `Livewire 4` + `Tailwind CSS` + `PostgreSQL 18`).
+Este repositório contém a plataforma **Nosso Voto** (`PHP 8.5` + `Laravel 13` + `Laravel Octane` + `Livewire 4` + `Tailwind CSS` + `PostgreSQL 18`).
 
 ## Ambiente 100% Docker
 
@@ -11,6 +11,15 @@ Este repositório contém a plataforma **Nosso Voto** (`PHP 8.5` + `Laravel 13` 
   - `docker compose exec -T app php artisan migrate --force`
 - Executar comandos de frontend via container `vite`:
   - `docker compose exec -T vite npm run build`
+
+## Laravel Octane & Estado por Requisição
+
+A aplicação executa em workers persistentes do **Laravel Octane** — todo código deve evitar vazamento de estado entre requisições:
+
+- **Proibido usar propriedades estáticas mutáveis (`static $...`):** nunca armazenar flags, caches em memória, usuários, casamentos, fornecedores ou dados de requisição em propriedades estáticas de classes.
+- **Métodos estáticos devem ser puros/stateless:** utilizar métodos estáticos apenas para helpers sem estado (ex.: mapas de constantes/labels, formatação, cálculos puros), nunca para manter ou mutar estado compartilhado entre requisições.
+- **Estado temporário por requisição:** usar `$this->app->scoped(...)`, `Illuminate\Support\Facades\Context` ou `Cache::memo()` (o Octane reinicia/limpa instâncias `scoped` e caches de request ao final de cada requisição).
+- **Singletons (`$this->app->singleton(...)`):** nunca injetar nem reter `Request`, `Auth::user()`, `Config` mutável ou `Application` dentro de um singleton; preferir `scoped()` ou resolução sob demanda via container.
 
 ## Diretrizes de Interface & Dashboard
 

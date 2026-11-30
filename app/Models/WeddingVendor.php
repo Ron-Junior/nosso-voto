@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
+use App\Services\WeddingChecklistService;
 use Carbon\CarbonInterface;
 use Database\Factories\WeddingVendorFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
 #[Fillable([
@@ -80,6 +82,36 @@ class WeddingVendor extends Model
                 $vendor->invite_token = self::generateUniqueInviteToken();
             }
         });
+
+        static::saved(function (WeddingVendor $vendor): void {
+            if ($vendor->wedding_id === null) {
+                return;
+            }
+
+            if (
+                $vendor->wasRecentlyCreated
+                || $vendor->wasChanged([
+                    'wedding_id',
+                    'vendor_name',
+                    'category',
+                    'status',
+                    'contracted_amount',
+                    'paid_amount',
+                ])
+            ) {
+                app(WeddingChecklistService::class)->syncFromVendor($vendor);
+            }
+        });
+
+        static::deleting(function (WeddingVendor $vendor): void {
+            WeddingChecklistItem::query()
+                ->where('wedding_vendor_id', $vendor->id)
+                ->whereIn('task_type', [
+                    WeddingChecklistItem::TASK_TYPE_VENDOR_CONTRACT,
+                    WeddingChecklistItem::TASK_TYPE_VENDOR_PAYMENT,
+                ])
+                ->delete();
+        });
     }
 
     /**
@@ -136,6 +168,11 @@ class WeddingVendor extends Model
     public function vendorProfile(): BelongsTo
     {
         return $this->belongsTo(VendorProfile::class);
+    }
+
+    public function checklistItems(): HasMany
+    {
+        return $this->hasMany(WeddingChecklistItem::class, 'wedding_vendor_id');
     }
 
     public function isCerimonialista(): bool

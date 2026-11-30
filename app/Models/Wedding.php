@@ -142,6 +142,16 @@ class Wedding extends Model
         return $this->hasMany(WalletWithdrawal::class);
     }
 
+    public function checklistItems(): HasMany
+    {
+        return $this->hasMany(WeddingChecklistItem::class);
+    }
+
+    public function recommendedChecklistPhase(): ?string
+    {
+        return WeddingChecklistItem::recommendedPhaseForDays($this->daysUntilWedding());
+    }
+
     public function hasAcknowledgedGiftFee(): bool
     {
         return $this->gift_fee_acknowledged_at !== null;

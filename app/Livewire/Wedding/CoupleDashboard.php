@@ -4,7 +4,9 @@ namespace App\Livewire\Wedding;
 
 use App\Models\User;
 use App\Models\Wedding;
+use App\Models\WeddingChecklistItem;
 use App\Models\WeddingVendor;
+use App\Services\WeddingChecklistService;
 use App\Support\BrazilLocations;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
@@ -378,9 +380,11 @@ class CoupleDashboard extends Component
         $budgetBalance = 0.0;
         $isOverBudget = false;
         $daysUntilWedding = null;
+        $checklistSummary = null;
 
         if ($wedding !== null) {
             $daysUntilWedding = $wedding->daysUntilWedding();
+            $checklistSummary = app(WeddingChecklistService::class)->summarizeForWedding($wedding);
 
             $query = $wedding->vendors()->latest('id');
             $hasFilters = false;
@@ -440,6 +444,8 @@ class CoupleDashboard extends Component
             'budgetBalance' => $budgetBalance,
             'isOverBudget' => $isOverBudget,
             'daysUntilWedding' => $daysUntilWedding,
+            'checklistSummary' => $checklistSummary,
+            'checklistPhaseLabels' => WeddingChecklistItem::timelinePhaseLabels(),
             'categoryLabels' => WeddingVendor::categoryLabels(),
             'statusLabels' => WeddingVendor::statusLabels(),
             'states' => BrazilLocations::states(),

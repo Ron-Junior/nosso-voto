@@ -2,6 +2,7 @@
 
 namespace Tests\Unit;
 
+use App\Services\WeddingChecklistService;
 use App\Support\BrazilLocations;
 use App\Support\RequestTiming;
 use App\Support\RuntimeConfigCache;
@@ -101,5 +102,19 @@ class PerformanceSupportTest extends TestCase
         $this->assertNotSame($first, $next);
         $this->assertSame(0, $next->queryCount());
         $this->assertSame(0.0, $next->queryTimeMs());
+    }
+
+    public function test_wedding_checklist_service_is_scoped_and_stateless_across_requests(): void
+    {
+        $first = app(WeddingChecklistService::class);
+        $sameRequest = app(WeddingChecklistService::class);
+
+        $this->assertSame($first, $sameRequest);
+
+        $this->app->forgetScopedInstances();
+
+        $nextRequest = app(WeddingChecklistService::class);
+
+        $this->assertNotSame($first, $nextRequest);
     }
 }

@@ -278,18 +278,7 @@
                 </div>
 
                 <div class="flex flex-col sm:flex-row gap-2.5 shrink-0">
-                    <a href="{{ route('gifts.index') }}"
-                       wire:navigate
-                       class="inline-flex items-center justify-center rounded-xl border border-[#5A8F7B] bg-[#EBF3F0] px-4 py-2.5 min-h-[44px] text-sm font-semibold text-[#5A8F7B] hover:bg-[#5A8F7B] hover:text-white transition-colors">
-                        Presentes &amp; Pix
-                    </a>
-
-                    <a href="{{ route('inspirations.index') }}"
-                       wire:navigate
-                       class="inline-flex items-center justify-center rounded-xl border border-[#C25E38] bg-[#F9EBE6] px-4 py-2.5 min-h-[44px] text-sm font-semibold text-[#C25E38] hover:bg-[#C25E38] hover:text-white transition-colors">
-                        Inspirações Pinterest
-                    </a>
-
+                    
                     <button type="button"
                             @click="openWeddingModal(@js([
                                 'partner_1_name' => $wedding->partner_1_name,
@@ -406,6 +395,52 @@
                     <p class="text-sm text-[#2C2523] tabular-nums">
                         O total fechado (<strong>R$ {{ number_format($totalContracted, 2, ',', '.') }}</strong>) ultrapassou o orçamento pretendido (<strong>R$ {{ number_format((float) $wedding->estimated_budget, 2, ',', '.') }}</strong>) em <strong>R$ {{ number_format(abs($budgetBalance), 2, ',', '.') }}</strong>.
                     </p>
+                </div>
+            </section>
+        @endif
+
+        {{-- Checklist Quick Summary --}}
+        @if ($checklistSummary !== null)
+            <section class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 shadow-sm space-y-3"
+                     aria-label="Resumo do checklist do Grande Dia">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div class="space-y-1">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h2 class="font-serif text-lg font-semibold text-[#2C2523]">
+                                Checklist do Grande Dia
+                            </h2>
+                            @if ($checklistSummary['recommended_phase'] !== null)
+                                <span class="inline-flex items-center rounded-lg bg-[#F9EBE6] px-2.5 py-0.5 text-xs font-semibold text-[#C25E38]">
+                                    Fase atual: {{ $checklistPhaseLabels[$checklistSummary['recommended_phase']] ?? $checklistSummary['recommended_phase'] }}
+                                </span>
+                            @endif
+                        </div>
+
+                        <p class="text-xs sm:text-sm text-[#6E625F] tabular-nums">
+                            <strong class="font-semibold text-[#2C2523]">{{ $checklistSummary['completed_items'] }} de {{ $checklistSummary['total_items'] }} itens prontos</strong>
+                            •
+                            <strong class="font-semibold text-[#C25E38]">{{ $checklistSummary['essential_completed_items'] }} de {{ $checklistSummary['essential_total_items'] }} indispensáveis prontos</strong>
+                            @if ($checklistSummary['overdue_essential_count'] > 0)
+                                • <span class="font-semibold text-[#C25E38]">{{ $checklistSummary['overdue_essential_count'] }} em atraso</span>
+                            @endif
+                        </p>
+                    </div>
+
+                    <div class="flex items-center gap-3 shrink-0">
+                        <span class="font-serif text-xl font-semibold tabular-nums text-[#5A8F7B]">
+                            {{ $checklistSummary['completion_percentage'] }}%
+                        </span>
+                        <a href="{{ route('checklist.index') }}"
+                           wire:navigate
+                           class="inline-flex items-center justify-center rounded-xl border border-[#C25E38] bg-[#F9EBE6] px-4 py-2 min-h-[44px] text-xs sm:text-sm font-semibold text-[#C25E38] hover:bg-[#C25E38] hover:text-white transition-colors">
+                            Abrir Checklist
+                        </a>
+                    </div>
+                </div>
+
+                <div class="h-2.5 w-full overflow-hidden rounded-full bg-[#EAE0DA]/70">
+                    <div class="h-full rounded-full transition-all duration-300 {{ $checklistSummary['completion_percentage'] >= 100 ? 'bg-[#5A8F7B]' : 'bg-[#C25E38]' }}"
+                         style="width: {{ min(100, $checklistSummary['completion_percentage']) }}%"></div>
                 </div>
             </section>
         @endif

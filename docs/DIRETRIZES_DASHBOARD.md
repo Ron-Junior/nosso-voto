@@ -55,4 +55,9 @@ Este documento define os padrões obrigatórios de interface, arquitetura e qual
    - Organizar os testes em `tests/Feature/<Modulo>/...Test.php` (ex.: `Auth/AuthenticationTest.php`, `Dashboard/UserPanelTest.php`, `Admin/PlatformSettingsTest.php`, `Wedding/BudgetTest.php`, `Wedding/ChecklistTest.php`, `Gifts/WalletTest.php`).
 3. **Qualidade de Código:**
    - Rodar `./vendor/bin/pint --test` e `php artisan test` após alterações antes de concluir qualquer entrega.
+4. **Compatibilidade com Laravel Octane (Stateless & Scoped):**
+   - **Nunca** declarar propriedades estáticas mutáveis (`static $...`) para guardar flags, caches locais ou estado de requisição entre requests.
+   - Manter métodos estáticos estritamente puros/stateless (ex.: labels, constantes e cálculos sem estado).
+   - Para estado compartilhado dentro de uma única requisição, registrar serviços com `$this->app->scoped(...)`, usar `Context` ou `Cache::memo()`.
+   - Não reter `Request`, `Auth::user()`, configurações mutáveis ou instâncias de `Application` em `singleton()`.
 
