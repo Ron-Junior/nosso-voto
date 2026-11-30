@@ -269,11 +269,21 @@
                     </div>
 
                     <p class="text-xs text-[#6E625F]">
-                        Endereço do casal: <span class="font-mono text-[#2C2523]">/c/{{ $wedding->slug }}</span>
+                        Endereço do casal:
+                        <a href="{{ route('gifts.public', ['slug' => $wedding->slug]) }}"
+                           target="_blank"
+                           rel="noopener noreferrer"
+                           class="font-mono text-[#C25E38] hover:underline">/casamento/{{ $wedding->slug }}</a>
                     </p>
                 </div>
 
                 <div class="flex flex-col sm:flex-row gap-2.5 shrink-0">
+                    <a href="{{ route('gifts.index') }}"
+                       wire:navigate
+                       class="inline-flex items-center justify-center rounded-xl border border-[#5A8F7B] bg-[#EBF3F0] px-4 py-2.5 min-h-[44px] text-sm font-semibold text-[#5A8F7B] hover:bg-[#5A8F7B] hover:text-white transition-colors">
+                        Presentes &amp; Pix
+                    </a>
+
                     <a href="{{ route('inspirations.index') }}"
                        wire:navigate
                        class="inline-flex items-center justify-center rounded-xl border border-[#C25E38] bg-[#F9EBE6] px-4 py-2.5 min-h-[44px] text-sm font-semibold text-[#C25E38] hover:bg-[#C25E38] hover:text-white transition-colors">

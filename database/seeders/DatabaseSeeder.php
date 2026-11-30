@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\BannerCycle;
+use App\Models\GiftItem;
 use App\Models\PinterestInspiration;
 use App\Models\PlatformSetting;
 use App\Models\User;
@@ -21,7 +22,7 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        PlatformSetting::current();
+        $this->call(AdminUserSeeder::class);
 
         $demoUsers = [
             [
@@ -33,11 +34,6 @@ class DatabaseSeeder extends Seeder
                 'email' => 'fornecedor@nossovoto.com.br',
                 'name' => 'Ateliê Terracota Eventos',
                 'role' => User::ROLE_VENDOR,
-            ],
-            [
-                'email' => 'admin@nossovoto.com.br',
-                'name' => 'Admin Nosso Voto',
-                'role' => User::ROLE_ADMIN,
             ],
         ];
 
@@ -161,6 +157,53 @@ class DatabaseSeeder extends Seeder
                         'pinterest_url' => $inspirationData['pinterest_url'],
                     ],
                     $inspirationData,
+                );
+            }
+
+            if ($wedding->gift_fee_acknowledged_at === null) {
+                $wedding->forceFill([
+                    'gift_fee_mode' => Wedding::GIFT_FEE_MODE_ABSORB,
+                    'gift_fee_acknowledged_at' => now(),
+                ])->save();
+            }
+
+            $demoGifts = [
+                [
+                    'title' => 'Jantar Romântico à Luz de Velas',
+                    'description' => 'Um jantar especial para celebrarmos os primeiros dias da nossa lua de mel.',
+                    'category' => GiftItem::CATEGORY_LUA_DE_MEL,
+                    'base_price' => 250.00,
+                    'quota_total' => 4,
+                    'quota_sold' => 0,
+                    'is_active' => true,
+                ],
+                [
+                    'title' => 'Cafeteira Expresso para a Casa Nova',
+                    'description' => 'Para começarmos todas as manhãs com café fresquinho juntos.',
+                    'category' => GiftItem::CATEGORY_CASA_NOVA,
+                    'base_price' => 320.00,
+                    'quota_total' => 2,
+                    'quota_sold' => 0,
+                    'is_active' => true,
+                ],
+                [
+                    'title' => 'Passeio de Barco ao Pôr do Sol',
+                    'description' => 'Uma experiência inesquecível durante a viagem de casamento.',
+                    'category' => GiftItem::CATEGORY_EXPERIENCIAS,
+                    'base_price' => 180.00,
+                    'quota_total' => 6,
+                    'quota_sold' => 0,
+                    'is_active' => true,
+                ],
+            ];
+
+            foreach ($demoGifts as $giftData) {
+                GiftItem::query()->firstOrCreate(
+                    [
+                        'wedding_id' => $wedding->id,
+                        'title' => $giftData['title'],
+                    ],
+                    $giftData,
                 );
             }
         }

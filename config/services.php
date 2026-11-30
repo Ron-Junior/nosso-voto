@@ -54,4 +54,15 @@ return [
         'media_limit' => (int) env('INSTAGRAM_SYNC_MEDIA_LIMIT', 25),
     ],
 
+    'payments' => [
+        'driver' => env('GIFTS_GATEWAY_DRIVER', 'simulated'),
+        'default_provider' => env('GIFTS_DEFAULT_GATEWAY', 'asaas'),
+        'asaas' => [
+            'webhook_token' => env('ASAAS_WEBHOOK_TOKEN'),
+        ],
+        'mercadopago' => [
+            'webhook_secret' => env('MERCADOPAGO_WEBHOOK_SECRET'),
+        ],
+    ],
+
 ];

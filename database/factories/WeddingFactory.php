@@ -37,6 +37,13 @@ class WeddingFactory extends Factory
             ),
             'venue_name' => 'Espaço Jardim '.fake()->lastName(),
             'estimated_budget' => 50000.00,
+            'gift_fee_mode' => Wedding::GIFT_FEE_MODE_ABSORB,
+            'gift_fee_acknowledged_at' => now(),
+            'pix_key_type' => Wedding::PIX_KEY_CPF,
+            'pix_key' => null,
+            'wallet_balance_available' => 0.00,
+            'wallet_total_received' => 0.00,
+            'wallet_total_withdrawn' => 0.00,
         ];
     }
 }

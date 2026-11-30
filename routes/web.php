@@ -6,6 +6,8 @@ use App\Livewire\Admin\PlatformSettings;
 use App\Livewire\Auth\Login;
 use App\Livewire\Auth\Register;
 use App\Livewire\Dashboard\UserPanel;
+use App\Livewire\Gifts\CoupleGiftsWallet;
+use App\Livewire\Gifts\PublicWeddingGifts;
 use App\Livewire\Vendor\VendorSchedule;
 use App\Livewire\Vendor\VendorShowcase;
 use App\Livewire\Wedding\CoupleDashboard;
@@ -22,6 +24,7 @@ Route::get('/', function () {
 
 Route::get('/vitrine', VendorShowcase::class)->name('showcase.index');
 Route::get('/vitrine/{slug}', VendorShowcase::class)->name('showcase.show');
+Route::get('/casamento/{slug}', PublicWeddingGifts::class)->name('gifts.public');
 
 Route::get('/acesso/profissional/{token}', VendorWeddingAccess::class)
     ->name('vendor.wedding.access');
@@ -41,6 +44,7 @@ Route::middleware('auth')->group(function () {
     })->name('logout');
 
     Route::get('/painel', CoupleDashboard::class)->name('dashboard');
+    Route::get('/presentes', CoupleGiftsWallet::class)->name('gifts.index');
     Route::get('/inspiracoes', PinterestBoard::class)->name('inspirations.index');
     Route::get('/compartilhar-pin', PwaShareTarget::class)->name('inspirations.pwa-share');
     Route::get('/fornecedor/painel', UserPanel::class)->name('vendor.dashboard');

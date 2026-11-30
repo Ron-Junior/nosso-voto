@@ -6,7 +6,9 @@ use App\Exceptions\BannerCycleFullException;
 use App\Models\BannerCycle;
 use App\Models\BannerSubmission;
 use App\Models\PlatformSetting;
+use App\Models\WalletWithdrawal;
 use App\Services\BannerCycleService;
+use App\Services\GiftWalletService;
 use App\Support\BrazilLocations;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
@@ -235,6 +237,19 @@ class PlatformSettings extends Component
         $this->dispatch('toast', message: $this->statusMessage);
     }
 
+    public function approveWalletWithdrawal(int $withdrawalId, GiftWalletService $giftWalletService): void
+    {
+        abort_unless(Auth::user()?->isAdmin(), 403);
+
+        $withdrawal = WalletWithdrawal::query()->with('wedding')->findOrFail($withdrawalId);
+        $approved = $giftWalletService->approveWithdrawal($withdrawal);
+        $coupleName = $approved->wedding?->coupleTitle() ?? 'Casal';
+        $amountFormatted = number_format((float) $approved->amount, 2, ',', '.');
+
+        $this->statusMessage = "Saque de R$ {$amountFormatted} para {$coupleName} marcado como pago via Pix.";
+        $this->dispatch('toast', message: $this->statusMessage);
+    }
+
     public function render(): View
     {
         $bannerCycles = BannerCycle::query()
@@ -249,8 +264,17 @@ class PlatformSettings extends Component
             ->latest('id')
             ->get();
 
+        $walletWithdrawals = WalletWithdrawal::query()
+            ->with('wedding')
+            ->orderByRaw("CASE status WHEN 'requested' THEN 1 ELSE 2 END")
+            ->latest('requested_at')
+            ->latest('id')
+            ->limit(25)
+            ->get();
+
         return view('livewire.admin.platform-settings', [
             'bannerCycles' => $bannerCycles,
+            'walletWithdrawals' => $walletWithdrawals,
             'states' => BrazilLocations::states(),
             'citiesForCycleState' => BrazilLocations::citiesForState($this->cycle_state),
             'citiesByState' => BrazilLocations::allCitiesByState(),

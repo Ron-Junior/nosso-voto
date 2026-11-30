@@ -225,7 +225,7 @@
                         </div>
                         <h3 class="font-serif text-lg font-semibold text-[#2C2523]">Presentes em Dinheiro</h3>
                         <p class="text-sm text-[#6E625F] leading-relaxed">
-                            Crie cotas personalizadas com página elegante para convidados (Pix ou Cartão), escolha quem paga a taxa e resgate o saldo via Chave Pix.
+                            Crie cotas personalizadas com página elegante para convidados (Pix ou Cartão), sem taxas exibidas no checkout, e resgate o saldo líquido via Chave Pix.
                         </p>
                     </article>
 
@@ -315,7 +315,7 @@
                                 </li>
                                 <li class="flex items-start gap-2.5">
                                     <span class="mt-1.5 h-2 w-2 rounded-full bg-[#5A8F7B] shrink-0"></span>
-                                    <span>Lista de presentes em dinheiro com opção de repassar ou absorver a taxa em 1 clique.</span>
+                                    <span>Lista de presentes em dinheiro com valor exato para o convidado e resgate fácil via Chave Pix.</span>
                                 </li>
                             </ul>
                         </div>

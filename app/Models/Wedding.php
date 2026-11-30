@@ -20,11 +20,35 @@ use Illuminate\Support\Str;
     'state',
     'venue_name',
     'estimated_budget',
+    'gift_fee_mode',
+    'gift_fee_acknowledged_at',
+    'pix_key_type',
+    'pix_key',
+    'wallet_balance_available',
+    'wallet_total_received',
+    'wallet_total_withdrawn',
 ])]
 class Wedding extends Model
 {
     /** @use HasFactory<WeddingFactory> */
     use HasFactory;
+
+    public const GIFT_FEE_MODE_ABSORB = 'absorb';
+
+    public const PIX_KEY_CPF = 'cpf';
+
+    public const PIX_KEY_EMAIL = 'email';
+
+    public const PIX_KEY_PHONE = 'phone';
+
+    public const PIX_KEY_RANDOM = 'random';
+
+    public const PIX_KEY_TYPES = [
+        self::PIX_KEY_CPF,
+        self::PIX_KEY_EMAIL,
+        self::PIX_KEY_PHONE,
+        self::PIX_KEY_RANDOM,
+    ];
 
     /**
      * Bootstrap the model and automatically provision slug and normalized state.
@@ -42,12 +66,17 @@ class Wedding extends Model
                     (string) $wedding->partner_2_name,
                 );
             }
+
+            $wedding->gift_fee_mode = self::GIFT_FEE_MODE_ABSORB;
+            $wedding->pix_key_type = filled($wedding->pix_key_type) ? $wedding->pix_key_type : self::PIX_KEY_CPF;
         });
 
         static::updating(function (Wedding $wedding): void {
             if (filled($wedding->state)) {
                 $wedding->state = Str::upper(trim($wedding->state));
             }
+
+            $wedding->gift_fee_mode = self::GIFT_FEE_MODE_ABSORB;
         });
     }
 
@@ -96,6 +125,49 @@ class Wedding extends Model
     public function inspirations(): HasMany
     {
         return $this->hasMany(PinterestInspiration::class);
+    }
+
+    public function giftItems(): HasMany
+    {
+        return $this->hasMany(GiftItem::class);
+    }
+
+    public function giftPurchases(): HasMany
+    {
+        return $this->hasMany(GiftPurchase::class);
+    }
+
+    public function walletWithdrawals(): HasMany
+    {
+        return $this->hasMany(WalletWithdrawal::class);
+    }
+
+    public function hasAcknowledgedGiftFee(): bool
+    {
+        return $this->gift_fee_acknowledged_at !== null;
+    }
+
+    public function hasPixKeyConfigured(): bool
+    {
+        return filled($this->pix_key) && in_array($this->pix_key_type, self::PIX_KEY_TYPES, true);
+    }
+
+    public function publicGiftsUrl(): string
+    {
+        return route('gifts.public', ['slug' => $this->slug]);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function pixKeyTypeLabels(): array
+    {
+        return [
+            self::PIX_KEY_CPF => 'CPF / CNPJ',
+            self::PIX_KEY_EMAIL => 'E-mail',
+            self::PIX_KEY_PHONE => 'Celular',
+            self::PIX_KEY_RANDOM => 'Chave Aleatória',
+        ];
     }
 
     public function coupleTitle(): string
@@ -152,6 +224,10 @@ class Wedding extends Model
         return [
             'wedding_date' => 'date',
             'estimated_budget' => 'decimal:2',
+            'gift_fee_acknowledged_at' => 'datetime',
+            'wallet_balance_available' => 'decimal:2',
+            'wallet_total_received' => 'decimal:2',
+            'wallet_total_withdrawn' => 'decimal:2',
         ];
     }
 }
