@@ -31,4 +31,5 @@ Esta pasta organiza todo o escopo do **Nosso Voto** em especificações técnica
 | `10` | [Inspirações Pinterest: Categoria Fotografia](ativas/10-inspiracoes-pinterest-categoria-fotografia.md) | `ativas` | `05` | Nova categoria `fotografia` (inspirações de fotos) para captura e moodboard do Fotógrafo |
 | `11` | [Calendário: Agenda do Fornecedor e Planejamento dos Noivos](ativas/11-visualizacao-calendario-agenda-e-compromissos.md) | `ativas` | `02`, `03`, `04` | Grade mensal mobile-first, `vendor_blocked_dates`, `wedding_events`, alertas de conflito e colaboração do Cerimonialista |
 | `12` | [Checkout de Cartão, Parcelamento e Gateway Real](ativas/12-checkout-cartao-parcelamento-e-gateway-real.md) | `ativas` | `08` | Cartão 1x–12x com juros ao comprador, Mercado Pago Checkout Bricks + Pix QR Code, PCI-safe e privacidade no mural do casal |
+| `13` | [Extensão Chrome: Autenticação por Sessão, Persistência e Remoção](ativas/13-extensao-chrome-autenticacao-sessao-persistencia-e-remocao.md) | `ativas` | `05` | Service Worker MV3 com sessão web + CSRF, persistência normalizada de pins, remoção em 1 clique e remoção do bloco `api_token` em `/inspiracoes` |
 
