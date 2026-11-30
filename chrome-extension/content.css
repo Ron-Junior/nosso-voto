@@ -39,8 +39,10 @@
   right: 20px;
   bottom: 20px;
   z-index: 2147483646;
-  width: 320px;
+  width: 340px;
   max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
   border: 1px solid #EAE0DA;
   border-radius: 16px;
   background-color: #FFFFFF;
@@ -86,8 +88,11 @@
 
 .nv-clip-categories {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 6px;
+  max-height: 170px;
+  overflow-y: auto;
+  padding-right: 2px;
 }
 
 .nv-clip-cat-btn {
@@ -97,8 +102,10 @@
   border-radius: 10px;
   background-color: #FBF9F7;
   color: #2C2523;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
   cursor: pointer;
 }
 

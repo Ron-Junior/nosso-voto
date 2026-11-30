@@ -13,7 +13,7 @@
          },
          cancelEdit() {
              $wire.editingInspirationId = null;
-             $wire.category = ['decoracao', 'maquiagem', 'penteado'].includes(this.activeCategory) ? this.activeCategory : 'decoracao';
+             $wire.category = @js(array_keys($categoryLabels)).includes(this.activeCategory) ? this.activeCategory : 'decoracao';
              $wire.type = 'pin';
              $wire.title = '';
              $wire.pinterest_url = '';
@@ -34,7 +34,7 @@
                     Inspirações do Pinterest
                 </h1>
                 <p class="text-sm text-[#6E625F] max-w-2xl">
-                    Centralize referências de <strong class="font-medium text-[#2C2523]">Decoração</strong>, <strong class="font-medium text-[#2C2523]">Maquiagem</strong> e <strong class="font-medium text-[#2C2523]">Penteado</strong> pelo painel web, pela Extensão do Chrome ou compartilhando direto do app do Pinterest no celular.
+                    Centralize referências em 10 categorias curadas do casamento (de <strong class="font-medium text-[#2C2523]">Decoração</strong>, <strong class="font-medium text-[#2C2523]">Fotografia</strong> e <strong class="font-medium text-[#2C2523]">Vestido &amp; Trajes</strong> a <strong class="font-medium text-[#2C2523]">Alianças &amp; Acessórios</strong>) pelo painel web, pela Extensão do Chrome ou compartilhando direto do app do Pinterest no celular.
                 </p>
             </div>
 
@@ -53,7 +53,7 @@
         </div>
 
         {{-- Category Tabs --}}
-        <div class="flex flex-wrap gap-2 pt-2 border-t border-[#EAE0DA]" role="tablist" aria-label="Categorias de inspiração">
+        <div class="flex items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0 pt-2 border-t border-[#EAE0DA]" role="tablist" aria-label="Categorias de inspiração">
             <button type="button"
                     role="tab"
                     aria-selected="{{ $activeCategory === 'all' ? 'true' : 'false' }}"
@@ -61,7 +61,7 @@
                     @click="activeCategory = 'all'"
                     wire:click="selectCategory('all')"
                     :class="activeCategory === 'all' ? 'bg-[#C25E38] text-white' : 'border border-[#EAE0DA] bg-[#FBF9F7] text-[#6E625F] hover:border-[#C25E38] hover:text-[#C25E38]'"
-                    class="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 min-h-[44px] text-sm font-semibold transition-colors cursor-pointer">
+                    class="inline-flex shrink-0 whitespace-nowrap items-center gap-2 rounded-xl px-4 py-2.5 min-h-[44px] text-sm font-semibold transition-colors cursor-pointer">
                 <span>Todas</span>
                 <span :class="activeCategory === 'all' ? 'bg-white/20 text-white' : 'bg-[#FFFFFF] text-[#2C2523]'"
                       class="rounded-lg px-2 py-0.5 text-xs tabular-nums">
@@ -77,7 +77,7 @@
                         @click="activeCategory = '{{ $catKey }}'"
                         wire:click="selectCategory('{{ $catKey }}')"
                         :class="activeCategory === '{{ $catKey }}' ? 'bg-[#C25E38] text-white' : 'border border-[#EAE0DA] bg-[#FBF9F7] text-[#6E625F] hover:border-[#C25E38] hover:text-[#C25E38]'"
-                        class="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 min-h-[44px] text-sm font-semibold transition-colors cursor-pointer">
+                        class="inline-flex shrink-0 whitespace-nowrap items-center gap-2 rounded-xl px-4 py-2.5 min-h-[44px] text-sm font-semibold transition-colors cursor-pointer">
                     <span>{{ $catLabel }}</span>
                     <span :class="activeCategory === '{{ $catKey }}' ? 'bg-white/20 text-white' : 'bg-[#FFFFFF] text-[#2C2523]'"
                           class="rounded-lg px-2 py-0.5 text-xs tabular-nums">
@@ -261,7 +261,7 @@
                 <p class="text-sm text-[#6E625F] max-w-md mx-auto">
                     {{ $totalCount === 0
                         ? 'Cole um link do Pinterest acima, use o botão flutuante da Extensão Chrome ou compartilhe pelo app do Pinterest no celular.'
-                        : 'Limpe a busca ou alterne entre as abas Decoração, Maquiagem e Penteado.' }}
+                        : 'Limpe a busca ou alterne entre as 10 categorias de inspiração acima.' }}
                 </p>
             </div>
         @else
@@ -351,20 +351,28 @@
     <section class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-sm space-y-4">
         <div>
             <h2 class="font-serif text-xl font-semibold text-[#2C2523]">
-                Compartilhamento com Decorador, Maquiadora e Penteadista
+                Compartilhamento por Especialidade
             </h2>
             <p class="text-sm text-[#6E625F]">
-                Cada profissional acessa apenas as referências da sua especialidade pelo link exclusivo em <code class="font-mono text-xs text-[#2C2523]">/acesso/profissional/{token}</code>.
+                Cada profissional acessa apenas as referências da sua especialidade pelo link exclusivo em <code class="font-mono text-xs text-[#2C2523]">/acesso/profissional/{token}</code>. A Cerimonialista visualiza todas as 10 categorias em uma aba dedicada.
             </p>
         </div>
 
         @if ($specialtyVendors->isEmpty())
             <div class="rounded-xl border border-dashed border-[#EAE0DA] bg-[#FBF9F7] p-5 text-sm text-[#6E625F]">
-                Cadastre um fornecedor nas categorias <strong class="font-medium text-[#2C2523]">Decoração</strong>, <strong class="font-medium text-[#2C2523]">Maquiagem</strong> ou <strong class="font-medium text-[#2C2523]">Penteado</strong> no <a href="{{ route('dashboard') }}" wire:navigate class="font-semibold text-[#C25E38] underline">Painel dos Noivos</a> para gerar o link exclusivo do moodboard.
+                Cadastre um fornecedor nas categorias <strong class="font-medium text-[#2C2523]">Decoração</strong>, <strong class="font-medium text-[#2C2523]">Maquiagem</strong>, <strong class="font-medium text-[#2C2523]">Penteado</strong>, <strong class="font-medium text-[#2C2523]">Fotografia &amp; Vídeo</strong>, <strong class="font-medium text-[#2C2523]">Espaço &amp; Recepção</strong> ou <strong class="font-medium text-[#2C2523]">Cerimonialista</strong> no <a href="{{ route('dashboard') }}" wire:navigate class="font-semibold text-[#C25E38] underline">Painel dos Noivos</a> para gerar o link exclusivo do moodboard.
             </div>
         @else
             <div class="space-y-3">
                 @foreach ($specialtyVendors as $vendor)
+                    @php
+                        $mappedLabels = collect($vendor->pinterestCategories())
+                            ->map(fn (string $catKey): string => $categoryLabels[$catKey] ?? $catKey)
+                            ->all();
+                        $sharedScopeLabel = $vendor->isCerimonialista()
+                            ? 'Todas as 10 categorias'
+                            : implode(', ', $mappedLabels);
+                    @endphp
                     <article wire:key="pinterest-vendor-{{ $vendor->id }}"
                              class="rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
                         <div class="space-y-1 min-w-0">
@@ -385,6 +393,10 @@
                             <h3 class="font-serif text-base font-semibold text-[#2C2523]">
                                 {{ $vendor->vendor_name }}
                             </h3>
+
+                            <p class="text-xs text-[#6E625F]">
+                                Categorias compartilhadas: <strong class="font-medium text-[#2C2523]">{{ $sharedScopeLabel }}</strong>
+                            </p>
 
                             <p class="text-xs font-mono text-[#6E625F] truncate">
                                 {{ $vendor->inviteUrl() }}
@@ -490,7 +502,7 @@
                     <li>Instale o <strong class="font-medium text-[#2C2523]">Nosso Voto</strong> na tela inicial pelo navegador do celular (PWA).</li>
                     <li>No app oficial do Pinterest, toque em <strong class="font-medium text-[#2C2523]">Compartilhar</strong> em qualquer Pin ou Pasta.</li>
                     <li>Escolha <strong class="font-medium text-[#2C2523]">Nosso Voto</strong> para abrir <code class="font-mono text-xs text-[#2C2523]">/compartilhar-pin</code> com o link já extraído.</li>
-                    <li>Toque na categoria desejada (<strong class="font-medium text-[#2C2523]">Decoração</strong>, <strong class="font-medium text-[#2C2523]">Maquiagem</strong> ou <strong class="font-medium text-[#2C2523]">Penteado</strong>) para salvar em 1 toque.</li>
+                    <li>Toque em qualquer uma das <strong class="font-medium text-[#2C2523]">10 categorias do casamento</strong> (de Decoração e Fotografia a Vestido, Buquê e Alianças) para salvar em 1 toque.</li>
                 </ol>
             </div>
         </div>

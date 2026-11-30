@@ -68,6 +68,9 @@ class VendorWeddingAccess extends Component
     public function mount(string $token): void
     {
         $this->token = $token;
+        $this->activeSection = in_array($this->activeSection, ['vendors', 'checklist', 'inspirations'], true)
+            ? $this->activeSection
+            : 'vendors';
         $this->resolveAccessVendor();
     }
 
@@ -123,6 +126,10 @@ class VendorWeddingAccess extends Component
         $accessVendor = $this->resolveAccessVendor();
         $allowed = $accessVendor->pinterestCategories();
 
+        if ($accessVendor->isCerimonialista()) {
+            $this->activeSection = 'inspirations';
+        }
+
         $this->statusMessage = '';
         $this->inspirationCategoryFilter = in_array($category, $allowed, true) ? $category : 'all';
     }
@@ -140,6 +147,10 @@ class VendorWeddingAccess extends Component
             $accessVendor->supportsPinterestMoodboard() && $accessVendor->is_pinterest_authorized,
             403,
         );
+
+        if ($accessVendor->isCerimonialista()) {
+            $this->activeSection = 'inspirations';
+        }
 
         $accessVendor->forceFill(['has_paid_pinterest_unlock' => true])->save();
 
@@ -192,7 +203,7 @@ class VendorWeddingAccess extends Component
     {
         $this->authorizeCerimonialistaAccess();
         $this->statusMessage = '';
-        $this->activeSection = in_array($section, ['vendors', 'checklist'], true) ? $section : 'vendors';
+        $this->activeSection = in_array($section, ['vendors', 'checklist', 'inspirations'], true) ? $section : 'vendors';
     }
 
     public function setChecklistPhaseFilter(string $phase): void
@@ -340,7 +351,7 @@ class VendorWeddingAccess extends Component
             $requiresPinterestUnlock = $accessVendor->requiresPinterestPaywallUnlock($settings);
             $canViewPinterestInspirations = $accessVendor->canViewPinterestInspirations($settings);
 
-            if ($canViewPinterestInspirations) {
+            if ($canViewPinterestInspirations && (! $isCerimonialista || $this->activeSection === 'inspirations')) {
                 $inspirationsQuery = $wedding->pinterestInspirations()
                     ->whereIn('category', $allowedPinterestCategories)
                     ->latest('id');

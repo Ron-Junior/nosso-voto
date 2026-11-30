@@ -181,6 +181,23 @@ class WeddingVendor extends Model
     }
 
     /**
+     * Vendor categories that support segmented Pinterest moodboards.
+     *
+     * @return list<string>
+     */
+    public static function pinterestMoodboardVendorCategories(): array
+    {
+        return [
+            'cerimonialista',
+            'decoracao',
+            'maquiagem',
+            'penteado',
+            'fotografia',
+            'espaco',
+        ];
+    }
+
+    /**
      * Pinterest inspiration categories visible for this vendor's specialty.
      *
      * @return list<string>
@@ -188,11 +205,23 @@ class WeddingVendor extends Model
     public function pinterestCategories(): array
     {
         return match ($this->category) {
-            'decoracao' => [PinterestInspiration::CATEGORY_DECORACAO],
+            'decoracao' => [
+                PinterestInspiration::CATEGORY_DECORACAO,
+                PinterestInspiration::CATEGORY_BUQUE_FLORES,
+                PinterestInspiration::CATEGORY_CERIMONIA_ESPACO,
+            ],
             'maquiagem', 'penteado' => [
                 PinterestInspiration::CATEGORY_MAQUIAGEM,
                 PinterestInspiration::CATEGORY_PENTEADO,
             ],
+            'fotografia' => [
+                PinterestInspiration::CATEGORY_FOTOGRAFIA,
+            ],
+            'espaco' => [
+                PinterestInspiration::CATEGORY_CERIMONIA_ESPACO,
+                PinterestInspiration::CATEGORY_DECORACAO,
+            ],
+            'cerimonialista' => PinterestInspiration::CATEGORIES,
             default => [],
         };
     }

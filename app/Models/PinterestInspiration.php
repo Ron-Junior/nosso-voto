@@ -30,10 +30,31 @@ class PinterestInspiration extends Model
 
     public const CATEGORY_PENTEADO = 'penteado';
 
+    public const CATEGORY_FOTOGRAFIA = 'fotografia';
+
+    public const CATEGORY_VESTIDO_TRAJES = 'vestido_trajes';
+
+    public const CATEGORY_CONVITES_PAPELARIA = 'convites_papelaria';
+
+    public const CATEGORY_BUQUE_FLORES = 'buque_flores';
+
+    public const CATEGORY_LEMBRANCINHAS_MIMOS = 'lembrancinhas_mimos';
+
+    public const CATEGORY_CERIMONIA_ESPACO = 'cerimonia_espaco';
+
+    public const CATEGORY_ALIANCAS_ACESSORIOS = 'aliancas_acessorios';
+
     public const CATEGORIES = [
         self::CATEGORY_DECORACAO,
         self::CATEGORY_MAQUIAGEM,
         self::CATEGORY_PENTEADO,
+        self::CATEGORY_FOTOGRAFIA,
+        self::CATEGORY_VESTIDO_TRAJES,
+        self::CATEGORY_CONVITES_PAPELARIA,
+        self::CATEGORY_BUQUE_FLORES,
+        self::CATEGORY_LEMBRANCINHAS_MIMOS,
+        self::CATEGORY_CERIMONIA_ESPACO,
+        self::CATEGORY_ALIANCAS_ACESSORIOS,
     ];
 
     public const TYPE_PIN = 'pin';
@@ -79,6 +100,13 @@ class PinterestInspiration extends Model
             self::CATEGORY_DECORACAO => 'Decoração',
             self::CATEGORY_MAQUIAGEM => 'Maquiagem',
             self::CATEGORY_PENTEADO => 'Penteado',
+            self::CATEGORY_FOTOGRAFIA => 'Fotografia',
+            self::CATEGORY_VESTIDO_TRAJES => 'Vestido & Trajes',
+            self::CATEGORY_CONVITES_PAPELARIA => 'Convites & Papelaria',
+            self::CATEGORY_BUQUE_FLORES => 'Buquê & Flores',
+            self::CATEGORY_LEMBRANCINHAS_MIMOS => 'Lembrancinhas & Mimos',
+            self::CATEGORY_CERIMONIA_ESPACO => 'Cerimônia & Espaço',
+            self::CATEGORY_ALIANCAS_ACESSORIOS => 'Alianças & Acessórios',
         ];
     }
 

@@ -69,7 +69,7 @@ class InspirationClipController extends Controller
             'bride_notes' => ['nullable', 'string', 'max:2000'],
         ], [
             'category.required' => 'Informe a categoria da inspiração.',
-            'category.in' => 'Categoria inválida. Use decoracao, maquiagem ou penteado.',
+            'category.in' => 'Categoria inválida. Use uma das opções: '.implode(', ', PinterestInspiration::CATEGORIES).'.',
             'type.in' => 'Tipo inválido. Use pin ou board.',
             'pinterest_url.required' => 'Informe a URL do Pin ou Pasta do Pinterest.',
             'pinterest_url.url' => 'Informe uma URL válida do Pinterest.',

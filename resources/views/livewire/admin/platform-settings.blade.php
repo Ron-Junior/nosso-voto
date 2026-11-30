@@ -49,7 +49,7 @@
                     Paywall das Inspirações do Pinterest
                 </h2>
                 <p class="text-sm text-[#6E625F]">
-                    Chave liga/desliga para exigir desbloqueio pago quando Decorador, Maquiadora ou Penteadista acessam os moodboards do casal.
+                    Chave liga/desliga para exigir desbloqueio pago quando profissionais mapeados (Decoração, Maquiagem, Penteado, Fotografia, Espaço e Cerimonialista) acessam os moodboards do casal.
                 </p>
             </div>
 

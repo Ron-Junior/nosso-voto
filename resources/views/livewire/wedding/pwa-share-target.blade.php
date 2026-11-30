@@ -42,15 +42,15 @@
             <p class="text-sm font-medium text-[#2C2523]">
                 Salvar com 1 toque em:
             </p>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 @foreach ($categoryLabels as $catKey => $catLabel)
                     <button type="button"
                             wire:click="quickSave('{{ $catKey }}')"
                             wire:loading.attr="disabled"
                             wire:target="quickSave,saveInspiration"
-                            class="inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-4 py-3 min-h-[48px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait">
+                            class="inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-3 py-2.5 min-h-[44px] text-xs sm:text-sm font-semibold text-white text-center leading-tight hover:bg-[#A84D2B] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait">
                         <span wire:loading.remove wire:target="quickSave('{{ $catKey }}')">
-                            Salvar em {{ $catLabel }}
+                            {{ $catLabel }}
                         </span>
                         <span wire:loading wire:target="quickSave('{{ $catKey }}')">Salvando...</span>
                     </button>

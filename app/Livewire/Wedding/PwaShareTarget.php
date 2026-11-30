@@ -118,7 +118,7 @@ class PwaShareTarget extends Component
             'bride_notes' => ['nullable', 'string', 'max:2000'],
         ], [
             'category.required' => 'Escolha uma categoria para salvar a inspiração.',
-            'category.in' => 'Categoria inválida. Escolha Decoração, Maquiagem ou Penteado.',
+            'category.in' => 'Categoria inválida. Escolha uma das opções: '.implode(', ', PinterestInspiration::categoryLabels()).'.',
             'type.in' => 'Selecione se a referência é Pin ou Pasta.',
             'pinterest_url.required' => 'Nenhuma URL válida foi identificada no compartilhamento. Cole o link do Pinterest abaixo.',
             'pinterest_url.url' => 'Informe uma URL válida do Pinterest.',

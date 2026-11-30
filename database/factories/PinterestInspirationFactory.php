@@ -51,6 +51,55 @@ class PinterestInspirationFactory extends Factory
         ]);
     }
 
+    public function fotografia(): static
+    {
+        return $this->state(fn (): array => [
+            'category' => PinterestInspiration::CATEGORY_FOTOGRAFIA,
+        ]);
+    }
+
+    public function vestidoTrajes(): static
+    {
+        return $this->state(fn (): array => [
+            'category' => PinterestInspiration::CATEGORY_VESTIDO_TRAJES,
+        ]);
+    }
+
+    public function convitesPapelaria(): static
+    {
+        return $this->state(fn (): array => [
+            'category' => PinterestInspiration::CATEGORY_CONVITES_PAPELARIA,
+        ]);
+    }
+
+    public function buqueFlores(): static
+    {
+        return $this->state(fn (): array => [
+            'category' => PinterestInspiration::CATEGORY_BUQUE_FLORES,
+        ]);
+    }
+
+    public function lembrancinhasMimos(): static
+    {
+        return $this->state(fn (): array => [
+            'category' => PinterestInspiration::CATEGORY_LEMBRANCINHAS_MIMOS,
+        ]);
+    }
+
+    public function cerimoniaEspaco(): static
+    {
+        return $this->state(fn (): array => [
+            'category' => PinterestInspiration::CATEGORY_CERIMONIA_ESPACO,
+        ]);
+    }
+
+    public function aliancasAcessorios(): static
+    {
+        return $this->state(fn (): array => [
+            'category' => PinterestInspiration::CATEGORY_ALIANCAS_ACESSORIOS,
+        ]);
+    }
+
     public function board(): static
     {
         return $this->state(fn (): array => [

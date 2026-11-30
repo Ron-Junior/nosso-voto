@@ -68,24 +68,60 @@ class PinterestInspirationsTest extends TestCase
             ->call('saveInspiration')
             ->assertHasNoErrors();
 
-        $this->assertDatabaseCount('pinterest_inspirations', 3);
+        foreach ([
+            PinterestInspiration::CATEGORY_FOTOGRAFIA => 'Ensaio Golden Hour',
+            PinterestInspiration::CATEGORY_VESTIDO_TRAJES => 'Vestido Fluido Boho',
+            PinterestInspiration::CATEGORY_CONVITES_PAPELARIA => 'Convite Lacre Terracota',
+            PinterestInspiration::CATEGORY_BUQUE_FLORES => 'Buquê Flores Secas',
+            PinterestInspiration::CATEGORY_LEMBRANCINHAS_MIMOS => 'Caixa Padrinhos Vela',
+            PinterestInspiration::CATEGORY_CERIMONIA_ESPACO => 'Altar Jardim Varal',
+            PinterestInspiration::CATEGORY_ALIANCAS_ACESSORIOS => 'Alianças Ouro Rosé',
+        ] as $newCategory => $newTitle) {
+            $component
+                ->set('category', $newCategory)
+                ->set('type', PinterestInspiration::TYPE_PIN)
+                ->set('title', $newTitle)
+                ->set('pinterest_url', "https://br.pinterest.com/pin/{$newCategory}-1/")
+                ->set('bride_notes', "Nota para {$newCategory}")
+                ->call('saveInspiration')
+                ->assertHasNoErrors();
+        }
+
+        $this->assertDatabaseCount('pinterest_inspirations', 10);
         $this->assertDatabaseHas('pinterest_inspirations', [
             'wedding_id' => $wedding->id,
             'category' => PinterestInspiration::CATEGORY_DECORACAO,
             'type' => PinterestInspiration::TYPE_BOARD,
             'source' => PinterestInspiration::SOURCE_WEB,
         ]);
+        $this->assertDatabaseHas('pinterest_inspirations', [
+            'wedding_id' => $wedding->id,
+            'category' => PinterestInspiration::CATEGORY_FOTOGRAFIA,
+            'title' => 'Ensaio Golden Hour',
+        ]);
 
-        // Filter by category tabs
+        // Invalid category validation fails cleanly
+        $component
+            ->set('category', 'categoria_inexistente')
+            ->set('pinterest_url', 'https://br.pinterest.com/pin/999000111/')
+            ->call('saveInspiration')
+            ->assertHasErrors(['category']);
+
+        // Filter by category tabs (including new categories)
         $component
             ->call('selectCategory', PinterestInspiration::CATEGORY_MAQUIAGEM)
             ->assertSee('Make Iluminada Rosê')
             ->assertDontSee('Pasta Arco Orgânico Terracota')
             ->assertDontSee('Coque Desconstruído')
+            ->call('selectCategory', PinterestInspiration::CATEGORY_FOTOGRAFIA)
+            ->assertSee('Ensaio Golden Hour')
+            ->assertDontSee('Make Iluminada Rosê')
             ->call('selectCategory', 'all')
             ->assertSee('Pasta Arco Orgânico Terracota')
             ->assertSee('Make Iluminada Rosê')
-            ->assertSee('Coque Desconstruído');
+            ->assertSee('Coque Desconstruído')
+            ->assertSee('Ensaio Golden Hour')
+            ->assertSee('Alianças Ouro Rosé');
 
         // Edit and delete
         $makeupPin = $wedding->pinterestInspirations()
@@ -202,6 +238,26 @@ class PinterestInspirationsTest extends TestCase
             'source' => PinterestInspiration::SOURCE_CHROME_EXTENSION,
         ]);
 
+        // Couple saves across all 7 new categories via API clip
+        foreach ([
+            PinterestInspiration::CATEGORY_FOTOGRAFIA,
+            PinterestInspiration::CATEGORY_VESTIDO_TRAJES,
+            PinterestInspiration::CATEGORY_CONVITES_PAPELARIA,
+            PinterestInspiration::CATEGORY_BUQUE_FLORES,
+            PinterestInspiration::CATEGORY_LEMBRANCINHAS_MIMOS,
+            PinterestInspiration::CATEGORY_CERIMONIA_ESPACO,
+            PinterestInspiration::CATEGORY_ALIANCAS_ACESSORIOS,
+        ] as $newCategory) {
+            $this->postJson('/api/v1/inspirations/clip', [
+                'category' => $newCategory,
+                'pinterest_url' => "https://br.pinterest.com/pin/api-{$newCategory}/",
+            ], [
+                'Authorization' => 'Bearer '.$couple->api_token,
+            ])->assertCreated()
+                ->assertJsonPath('data.category', $newCategory)
+                ->assertJsonPath('data.source', PinterestInspiration::SOURCE_CHROME_EXTENSION);
+        }
+
         // Validation failure returns 422 + CORS headers
         $this->postJson('/api/v1/inspirations/clip', [
             'category' => 'buffet',
@@ -234,12 +290,20 @@ class PinterestInspirationsTest extends TestCase
         $this->assertContains('content.css', $manifest['content_scripts'][0]['css']);
 
         $contentJs = (string) file_get_contents($extensionDir.'/content.js');
+        $popupHtml = (string) file_get_contents($extensionDir.'/popup.html');
         $popupJs = (string) file_get_contents($extensionDir.'/popup.js');
 
         $this->assertStringContainsString('Salvar no Nosso Voto', $contentJs);
         $this->assertStringContainsString('/api/v1/inspirations/clip', $contentJs);
         $this->assertStringContainsString('X-Api-Token', $contentJs);
         $this->assertStringContainsString('/api/v1/inspirations/clip', $popupJs);
+
+        foreach (PinterestInspiration::categoryLabels() as $key => $label) {
+            $this->assertStringContainsString($key, $contentJs);
+            $this->assertStringContainsString($label, $contentJs);
+            $this->assertStringContainsString("value=\"{$key}\"", $popupHtml);
+            $this->assertStringContainsString(e($label), $popupHtml);
+        }
     }
 
     public function test_pwa_share_target_extracts_pinterest_url_and_saves_in_one_tap(): void
@@ -298,6 +362,30 @@ class PinterestInspirationsTest extends TestCase
             'type' => PinterestInspiration::TYPE_BOARD,
             'source' => PinterestInspiration::SOURCE_PWA_SHARE,
         ]);
+
+        // One-tap save works for all 7 new categories on PWA Share Target
+        foreach ([
+            PinterestInspiration::CATEGORY_FOTOGRAFIA => 'Fotografia',
+            PinterestInspiration::CATEGORY_VESTIDO_TRAJES => 'Vestido & Trajes',
+            PinterestInspiration::CATEGORY_CONVITES_PAPELARIA => 'Convites & Papelaria',
+            PinterestInspiration::CATEGORY_BUQUE_FLORES => 'Buquê & Flores',
+            PinterestInspiration::CATEGORY_LEMBRANCINHAS_MIMOS => 'Lembrancinhas & Mimos',
+            PinterestInspiration::CATEGORY_CERIMONIA_ESPACO => 'Cerimônia & Espaço',
+            PinterestInspiration::CATEGORY_ALIANCAS_ACESSORIOS => 'Alianças & Acessórios',
+        ] as $catKey => $catLabel) {
+            Livewire::withQueryParams([
+                'url' => "https://br.pinterest.com/pin/pwa-{$catKey}/",
+            ])->test(PwaShareTarget::class)
+                ->call('quickSave', $catKey)
+                ->assertHasNoErrors()
+                ->assertDispatched('toast', message: "Inspiração salva em {$catLabel} com sucesso!");
+
+            $this->assertDatabaseHas('pinterest_inspirations', [
+                'wedding_id' => $wedding->id,
+                'category' => $catKey,
+                'source' => PinterestInspiration::SOURCE_PWA_SHARE,
+            ]);
+        }
     }
 
     public function test_segmented_vendor_access_respects_specialty_and_admin_paywall_feature_flag(): void
@@ -311,6 +399,16 @@ class PinterestInspirationsTest extends TestCase
             'pinterest_url' => 'https://br.pinterest.com/pin/100001/',
             'bride_notes' => 'Flores secas e velas baixas.',
         ]);
+        PinterestInspiration::factory()->buqueFlores()->create([
+            'wedding_id' => $wedding->id,
+            'title' => 'Buquê Assimétrico Terracota',
+            'pinterest_url' => 'https://br.pinterest.com/pin/100002/',
+        ]);
+        PinterestInspiration::factory()->cerimoniaEspaco()->create([
+            'wedding_id' => $wedding->id,
+            'title' => 'Layout Jardim Pôr do Sol',
+            'pinterest_url' => 'https://br.pinterest.com/pin/100003/',
+        ]);
         PinterestInspiration::factory()->maquiagem()->create([
             'wedding_id' => $wedding->id,
             'title' => 'Pele Glow Natural',
@@ -322,6 +420,17 @@ class PinterestInspirationsTest extends TestCase
             'title' => 'Semi-Preso Ondulado',
             'pinterest_url' => 'https://br.pinterest.com/pin/300003/',
             'bride_notes' => 'Acessório dourado lateral.',
+        ]);
+        PinterestInspiration::factory()->fotografia()->create([
+            'wedding_id' => $wedding->id,
+            'title' => 'Pose Golden Hour com Véu',
+            'pinterest_url' => 'https://br.pinterest.com/pin/400004/',
+            'bride_notes' => 'Luz quente de fim de tarde.',
+        ]);
+        PinterestInspiration::factory()->vestidoTrajes()->create([
+            'wedding_id' => $wedding->id,
+            'title' => 'Vestido Renda Boho',
+            'pinterest_url' => 'https://br.pinterest.com/pin/500005/',
         ]);
 
         $decorador = WeddingVendor::factory()->create([
@@ -356,24 +465,70 @@ class PinterestInspirationsTest extends TestCase
             'has_paid_pinterest_unlock' => false,
         ]);
 
+        $espaco = WeddingVendor::factory()->create([
+            'wedding_id' => $wedding->id,
+            'vendor_name' => 'Fazenda Solar Eventos',
+            'category' => 'espaco',
+            'is_pinterest_authorized' => true,
+            'has_paid_pinterest_unlock' => false,
+        ]);
+
+        $buffet = WeddingVendor::factory()->create([
+            'wedding_id' => $wedding->id,
+            'vendor_name' => 'Buffet Sabor Real',
+            'category' => 'buffet',
+            'is_pinterest_authorized' => true,
+            'has_paid_pinterest_unlock' => false,
+        ]);
+
+        $cerimonialista = WeddingVendor::factory()->create([
+            'wedding_id' => $wedding->id,
+            'vendor_name' => 'Assessoria Harmonia',
+            'category' => 'cerimonialista',
+            'is_pinterest_authorized' => true,
+            'has_paid_pinterest_unlock' => false,
+        ]);
+
+        // Couple web panel lists all mapped vendors (and excludes buffet) for authorization control
+        $this->actingAs($couple);
+        Livewire::test(PinterestBoard::class)
+            ->assertSee('Ateliê Botânica Decor')
+            ->assertSee('Studio Bela Noiva Make')
+            ->assertSee('Atelier Fios de Seda')
+            ->assertSee('Olhar Eterno Fotografia')
+            ->assertSee('Fazenda Solar Eventos')
+            ->assertSee('Assessoria Harmonia')
+            ->assertDontSee('Buffet Sabor Real');
+        auth()->logout();
+
         // MVP default: paywall_pinterest_inspirations_enabled = false
         $this->assertFalse(PlatformSetting::current()->paywall_pinterest_inspirations_enabled);
 
-        // Decorador sees only decoracao
+        // Decorador sees decoracao, buque_flores, cerimonia_espaco (never fotografia, maquiagem, penteado or vestido)
         $this->get(route('vendor.wedding.access', $decorador->invite_token))
             ->assertOk()
             ->assertSee('Altar Minimalista Terracota')
             ->assertSee('Flores secas e velas baixas.')
+            ->assertSee('Buquê Assimétrico Terracota')
+            ->assertSee('Layout Jardim Pôr do Sol')
             ->assertDontSee('Pele Glow Natural')
             ->assertDontSee('Semi-Preso Ondulado')
+            ->assertDontSee('Pose Golden Hour com Véu')
+            ->assertDontSee('Vestido Renda Boho')
             ->assertDontSeeHtml('data-pinterest-paywall');
 
-        // Maquiadora and Penteadista see maquiagem and penteado, never decoracao
+        Livewire::test(VendorWeddingAccess::class, ['token' => $decorador->invite_token])
+            ->call('selectInspirationCategory', PinterestInspiration::CATEGORY_BUQUE_FLORES)
+            ->assertSee('Buquê Assimétrico Terracota')
+            ->assertDontSee('Altar Minimalista Terracota');
+
+        // Maquiadora and Penteadista see maquiagem and penteado, never decoracao or fotografia
         $this->get(route('vendor.wedding.access', $maquiadora->invite_token))
             ->assertOk()
             ->assertSee('Pele Glow Natural')
             ->assertSee('Semi-Preso Ondulado')
             ->assertDontSee('Altar Minimalista Terracota')
+            ->assertDontSee('Pose Golden Hour com Véu')
             ->assertDontSeeHtml('data-pinterest-paywall');
 
         Livewire::test(VendorWeddingAccess::class, ['token' => $penteadista->invite_token])
@@ -384,12 +539,40 @@ class PinterestInspirationsTest extends TestCase
             ->assertSee('Semi-Preso Ondulado')
             ->assertDontSee('Pele Glow Natural');
 
-        // Fotógrafo does not see Pinterest moodboard
+        // Fotógrafo sees ONLY fotografia
         $this->get(route('vendor.wedding.access', $fotografo->invite_token))
             ->assertOk()
+            ->assertSee('Moodboard Segmentado')
+            ->assertSee('Pose Golden Hour com Véu')
+            ->assertSee('Luz quente de fim de tarde.')
             ->assertDontSee('Altar Minimalista Terracota')
+            ->assertDontSee('Buquê Assimétrico Terracota')
+            ->assertDontSee('Layout Jardim Pôr do Sol')
             ->assertDontSee('Pele Glow Natural')
             ->assertDontSee('Semi-Preso Ondulado')
+            ->assertDontSee('Vestido Renda Boho')
+            ->assertDontSeeHtml('data-pinterest-paywall');
+
+        // Espaço sees cerimonia_espaco and decoracao, never buque_flores or fotografia
+        $this->get(route('vendor.wedding.access', $espaco->invite_token))
+            ->assertOk()
+            ->assertSee('Layout Jardim Pôr do Sol')
+            ->assertSee('Altar Minimalista Terracota')
+            ->assertDontSee('Buquê Assimétrico Terracota')
+            ->assertDontSee('Pose Golden Hour com Véu')
+            ->assertDontSee('Pele Glow Natural');
+
+        Livewire::test(VendorWeddingAccess::class, ['token' => $espaco->invite_token])
+            ->call('selectInspirationCategory', PinterestInspiration::CATEGORY_CERIMONIA_ESPACO)
+            ->assertSee('Layout Jardim Pôr do Sol')
+            ->assertDontSee('Altar Minimalista Terracota');
+
+        // Buffet does not see Pinterest moodboard
+        $this->get(route('vendor.wedding.access', $buffet->invite_token))
+            ->assertOk()
+            ->assertDontSee('Altar Minimalista Terracota')
+            ->assertDontSee('Pose Golden Hour com Véu')
+            ->assertDontSee('Pele Glow Natural')
             ->assertDontSee('Moodboard Segmentado');
 
         // Admin turns paywall ON
@@ -407,10 +590,18 @@ class PinterestInspirationsTest extends TestCase
         $this->get(route('vendor.wedding.access', $decorador->invite_token))
             ->assertOk()
             ->assertSeeHtml('data-pinterest-paywall')
-            ->assertSee('1 referência pronta')
+            ->assertSee('3 referências prontas')
             ->assertSee('Desbloquear Inspirações do Pinterest')
             ->assertDontSee('Altar Minimalista Terracota')
             ->assertDontSee('https://br.pinterest.com/pin/100001/');
+
+        $this->get(route('vendor.wedding.access', $fotografo->invite_token))
+            ->assertOk()
+            ->assertSeeHtml('data-pinterest-paywall')
+            ->assertSee('1 referência pronta')
+            ->assertSee('Desbloquear Inspirações do Pinterest')
+            ->assertDontSee('Pose Golden Hour com Véu')
+            ->assertDontSee('https://br.pinterest.com/pin/400004/');
 
         $this->get(route('vendor.wedding.access', $maquiadora->invite_token))
             ->assertOk()
@@ -426,7 +617,14 @@ class PinterestInspirationsTest extends TestCase
             ->assertSee('Altar Minimalista Terracota')
             ->assertDontSeeHtml('data-pinterest-paywall');
 
+        Livewire::test(VendorWeddingAccess::class, ['token' => $fotografo->invite_token])
+            ->call('unlockPinterestMoodboard')
+            ->assertDispatched('toast', message: 'Acesso às inspirações do Pinterest desbloqueado com sucesso.')
+            ->assertSee('Pose Golden Hour com Véu')
+            ->assertDontSeeHtml('data-pinterest-paywall');
+
         $this->assertTrue($decorador->fresh()->has_paid_pinterest_unlock);
+        $this->assertTrue($fotografo->fresh()->has_paid_pinterest_unlock);
         $this->assertFalse($maquiadora->fresh()->has_paid_pinterest_unlock);
 
         // Turn paywall back OFF and test is_pinterest_authorized = false
@@ -439,16 +637,138 @@ class PinterestInspirationsTest extends TestCase
         $this->actingAs($couple);
         Livewire::test(PinterestBoard::class)
             ->call('toggleVendorPinterestAuthorization', $penteadista->id)
-            ->assertDispatched('toast', message: 'Acesso às inspirações pausado para Atelier Fios de Seda.');
+            ->assertDispatched('toast', message: 'Acesso às inspirações pausado para Atelier Fios de Seda.')
+            ->call('toggleVendorPinterestAuthorization', $fotografo->id)
+            ->assertDispatched('toast', message: 'Acesso às inspirações pausado para Olhar Eterno Fotografia.');
         auth()->logout();
 
         $this->assertFalse($penteadista->fresh()->is_pinterest_authorized);
+        $this->assertFalse($fotografo->fresh()->is_pinterest_authorized);
 
         $this->get(route('vendor.wedding.access', $penteadista->invite_token))
             ->assertOk()
             ->assertSee('Acesso ao moodboard não autorizado no momento')
             ->assertDontSee('Semi-Preso Ondulado')
             ->assertDontSee('Pele Glow Natural');
+
+        $this->get(route('vendor.wedding.access', $fotografo->invite_token))
+            ->assertOk()
+            ->assertSee('Acesso ao moodboard não autorizado no momento')
+            ->assertDontSee('Pose Golden Hour com Véu');
+    }
+
+    public function test_cerimonialista_sees_consolidated_inspirations_tab_with_all_ten_categories_without_pix_or_vendor_filter_interference(): void
+    {
+        $couple = User::factory()->couple()->create(['name' => 'Marina & Gustavo']);
+        $wedding = Wedding::factory()->create([
+            'user_id' => $couple->id,
+            'pix_key_type' => Wedding::PIX_KEY_EMAIL,
+            'pix_key' => 'pix-sigiloso@casal.com.br',
+        ]);
+
+        foreach (PinterestInspiration::categoryLabels() as $catKey => $catLabel) {
+            PinterestInspiration::factory()->create([
+                'wedding_id' => $wedding->id,
+                'category' => $catKey,
+                'title' => "Ref Exclusiva {$catLabel}",
+                'pinterest_url' => "https://br.pinterest.com/pin/cerim-{$catKey}/",
+            ]);
+        }
+
+        $cerimonialista = WeddingVendor::factory()->create([
+            'wedding_id' => $wedding->id,
+            'vendor_name' => 'Assessoria Plena',
+            'category' => 'cerimonialista',
+            'is_pinterest_authorized' => true,
+            'has_paid_pinterest_unlock' => false,
+        ]);
+
+        $fotografo = WeddingVendor::factory()->create([
+            'wedding_id' => $wedding->id,
+            'vendor_name' => 'Foto & Luz Studio',
+            'category' => 'fotografia',
+        ]);
+
+        $buffet = WeddingVendor::factory()->create([
+            'wedding_id' => $wedding->id,
+            'vendor_name' => 'Buffet Gastronomia',
+            'category' => 'buffet',
+        ]);
+
+        // Default view shows vendors tab with Inspirações tab badge (10)
+        $this->get(route('vendor.wedding.access', $cerimonialista->invite_token))
+            ->assertOk()
+            ->assertSee('Inspirações')
+            ->assertSee('Foto & Luz Studio')
+            ->assertDontSee('pix-sigiloso@casal.com.br')
+            ->assertDontSee('Carteira de Presentes');
+
+        // Direct ?aba=inspirations renders all 10 categories without Pix or promotional clutter
+        $inspirationsResponse = $this->get(route('vendor.wedding.access', $cerimonialista->invite_token).'?aba=inspirations')
+            ->assertOk()
+            ->assertSee('Inspirações do Casamento (Todas as Categorias)')
+            ->assertDontSee('pix-sigiloso@casal.com.br')
+            ->assertDontSee('Chave Pix')
+            ->assertDontSee('Carteira de Presentes')
+            ->assertDontSee('100% Gratuito')
+            ->assertDontSee('Sem mensalidades');
+
+        foreach (PinterestInspiration::categoryLabels() as $catLabel) {
+            $inspirationsResponse->assertSee("Ref Exclusiva {$catLabel}");
+        }
+
+        // Filtering inspirations never interferes with vendor filters and vice versa
+        $component = Livewire::test(VendorWeddingAccess::class, ['token' => $cerimonialista->invite_token])
+            ->set('categoryFilter', 'fotografia')
+            ->set('search', 'Foto')
+            ->assertSee('Foto & Luz Studio')
+            ->assertDontSee('Buffet Gastronomia')
+            ->call('setActiveSection', 'inspirations')
+            ->assertSet('activeSection', 'inspirations')
+            ->assertSee('Ref Exclusiva Fotografia')
+            ->assertSee('Ref Exclusiva Vestido & Trajes')
+            ->call('selectInspirationCategory', PinterestInspiration::CATEGORY_FOTOGRAFIA)
+            ->assertSee('Ref Exclusiva Fotografia')
+            ->assertDontSee('Ref Exclusiva Vestido & Trajes')
+            ->call('selectInspirationCategory', PinterestInspiration::CATEGORY_ALIANCAS_ACESSORIOS)
+            ->assertSee('Ref Exclusiva Alianças & Acessórios')
+            ->assertDontSee('Ref Exclusiva Fotografia')
+            ->assertSet('categoryFilter', 'fotografia')
+            ->assertSet('search', 'Foto')
+            ->call('setActiveSection', 'vendors')
+            ->assertSee('Foto & Luz Studio')
+            ->assertDontSee('Buffet Gastronomia');
+
+        // Paywall & authorization apply to Cerimonialista too
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin);
+        Livewire::test(PlatformSettings::class)->call('togglePinterestPaywall');
+        auth()->logout();
+
+        Livewire::test(VendorWeddingAccess::class, ['token' => $cerimonialista->invite_token])
+            ->call('setActiveSection', 'inspirations')
+            ->assertSeeHtml('data-pinterest-paywall')
+            ->assertSee('10 referências prontas')
+            ->assertDontSee('Ref Exclusiva Fotografia')
+            ->call('unlockPinterestMoodboard')
+            ->assertDispatched('toast', message: 'Acesso às inspirações do Pinterest desbloqueado com sucesso.')
+            ->assertDontSeeHtml('data-pinterest-paywall')
+            ->assertSee('Ref Exclusiva Fotografia');
+
+        $this->actingAs($couple);
+        Livewire::test(PinterestBoard::class)
+            ->call('toggleVendorPinterestAuthorization', $cerimonialista->id);
+        auth()->logout();
+
+        Livewire::test(VendorWeddingAccess::class, ['token' => $cerimonialista->invite_token])
+            ->call('setActiveSection', 'inspirations')
+            ->assertSee('Acesso ao moodboard não autorizado no momento')
+            ->assertDontSee('Ref Exclusiva Fotografia');
+
+        // Non-cerimonialista cannot switch into cerimonialista sections
+        Livewire::test(VendorWeddingAccess::class, ['token' => $fotografo->invite_token])
+            ->call('setActiveSection', 'inspirations')
+            ->assertForbidden();
     }
 
     public function test_early_inspiration_auto_provisions_wedding_and_aliases_and_filters_work(): void
@@ -549,6 +869,13 @@ class PinterestInspirationsTest extends TestCase
                 PinterestInspiration::CATEGORY_DECORACAO => 2,
                 PinterestInspiration::CATEGORY_MAQUIAGEM => 1,
                 PinterestInspiration::CATEGORY_PENTEADO => 0,
+                PinterestInspiration::CATEGORY_FOTOGRAFIA => 0,
+                PinterestInspiration::CATEGORY_VESTIDO_TRAJES => 0,
+                PinterestInspiration::CATEGORY_CONVITES_PAPELARIA => 0,
+                PinterestInspiration::CATEGORY_BUQUE_FLORES => 0,
+                PinterestInspiration::CATEGORY_LEMBRANCINHAS_MIMOS => 0,
+                PinterestInspiration::CATEGORY_CERIMONIA_ESPACO => 0,
+                PinterestInspiration::CATEGORY_ALIANCAS_ACESSORIOS => 0,
             ])
             ->assertViewHas('totalCount', 3);
 

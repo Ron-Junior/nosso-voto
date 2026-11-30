@@ -2,6 +2,27 @@
   const DEFAULT_BASE_URL = 'http://localhost:8000';
   const STORAGE_KEYS = ['apiToken', 'baseUrl', 'defaultCategory'];
   const BUTTON_CLASS = 'nv-pinterest-save-btn';
+  const CATEGORIES = [
+    { key: 'decoracao', label: 'Decoração' },
+    { key: 'maquiagem', label: 'Maquiagem' },
+    { key: 'penteado', label: 'Penteado' },
+    { key: 'fotografia', label: 'Fotografia' },
+    { key: 'vestido_trajes', label: 'Vestido & Trajes' },
+    { key: 'convites_papelaria', label: 'Convites & Papelaria' },
+    { key: 'buque_flores', label: 'Buquê & Flores' },
+    { key: 'lembrancinhas_mimos', label: 'Lembrancinhas & Mimos' },
+    { key: 'cerimonia_espaco', label: 'Cerimônia & Espaço' },
+    { key: 'aliancas_acessorios', label: 'Alianças & Acessórios' },
+  ];
+
+  function escapeHtml(text) {
+    return String(text)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
+  }
 
   function getSettings() {
     return new Promise((resolve) => {
@@ -83,7 +104,13 @@
     removeExistingPopover();
     const settings = await getSettings();
 
-    let selectedCategory = settings.defaultCategory || 'decoracao';
+    let selectedCategory = CATEGORIES.some((cat) => cat.key === settings.defaultCategory)
+      ? settings.defaultCategory
+      : 'decoracao';
+
+    const categoryButtonsHtml = CATEGORIES.map((cat) => (
+      `<button type="button" class="nv-clip-cat-btn" data-category="${escapeHtml(cat.key)}">${escapeHtml(cat.label)}</button>`
+    )).join('');
 
     const popover = document.createElement('div');
     popover.id = 'nv-clip-popover';
@@ -96,9 +123,7 @@
       </div>
       <label class="nv-clip-label">Especialidade</label>
       <div class="nv-clip-categories">
-        <button type="button" class="nv-clip-cat-btn" data-category="decoracao">Decoração</button>
-        <button type="button" class="nv-clip-cat-btn" data-category="maquiagem">Maquiagem</button>
-        <button type="button" class="nv-clip-cat-btn" data-category="penteado">Penteado</button>
+        ${categoryButtonsHtml}
       </div>
       <label class="nv-clip-label" for="nv-clip-title">Título</label>
       <input id="nv-clip-title" class="nv-clip-input" type="text" placeholder="Título da referência">

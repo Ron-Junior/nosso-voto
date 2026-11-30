@@ -109,7 +109,7 @@ class PinterestBoard extends Component
             'bride_notes' => ['nullable', 'string', 'max:2000'],
         ], [
             'category.required' => 'Selecione a especialidade da inspiração.',
-            'category.in' => 'Selecione uma categoria válida (Decoração, Maquiagem ou Penteado).',
+            'category.in' => 'Selecione uma categoria válida ('.implode(', ', PinterestInspiration::categoryLabels()).').',
             'type.in' => 'Selecione se a referência é um Pin ou uma Pasta.',
             'pinterest_url.required' => 'Cole o link do Pin ou da Pasta do Pinterest.',
             'pinterest_url.url' => 'Informe uma URL válida do Pinterest (ex.: https://br.pinterest.com/pin/...).',
@@ -259,11 +259,7 @@ class PinterestBoard extends Component
 
         $inspirations = collect();
         $specialtyVendors = collect();
-        $countsByCategory = [
-            PinterestInspiration::CATEGORY_DECORACAO => 0,
-            PinterestInspiration::CATEGORY_MAQUIAGEM => 0,
-            PinterestInspiration::CATEGORY_PENTEADO => 0,
-        ];
+        $countsByCategory = array_fill_keys(PinterestInspiration::CATEGORIES, 0);
         $totalCount = 0;
 
         if ($wedding !== null) {
@@ -314,11 +310,7 @@ class PinterestBoard extends Component
             }
 
             $specialtyVendors = $wedding->vendors()
-                ->whereIn('category', [
-                    PinterestInspiration::CATEGORY_DECORACAO,
-                    PinterestInspiration::CATEGORY_MAQUIAGEM,
-                    PinterestInspiration::CATEGORY_PENTEADO,
-                ])
+                ->whereIn('category', WeddingVendor::pinterestMoodboardVendorCategories())
                 ->orderBy('category')
                 ->orderBy('vendor_name')
                 ->get();

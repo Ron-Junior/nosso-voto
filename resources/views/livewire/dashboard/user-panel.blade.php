@@ -567,7 +567,7 @@
                 <span class="text-xs font-semibold uppercase tracking-wider text-[#6E625F]">Spec 05</span>
                 <h3 class="font-serif text-lg font-semibold text-[#2C2523]">Inspirações Pinterest</h3>
                 <p class="text-sm text-[#6E625F]">
-                    Salve referências de Decoração, Maquiagem e Penteado via web, extensão Chrome ou compartilhamento PWA.
+                    Salve referências em 10 categorias do casamento via web, extensão Chrome ou compartilhamento PWA.
                 </p>
             </article>
 
