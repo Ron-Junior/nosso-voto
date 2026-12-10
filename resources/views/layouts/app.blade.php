@@ -79,6 +79,15 @@
                                 <span>Checklist do Grande Dia</span>
                             </a>
 
+                            <a href="{{ route('calendar.index') }}"
+                               wire:navigate
+                               class="flex items-center gap-3 rounded-xl px-3.5 py-2.5 min-h-[44px] text-sm font-medium transition-colors {{ request()->routeIs('calendar.*') ? 'bg-[#F9EBE6] text-[#C25E38] font-semibold' : 'text-[#6E625F] hover:bg-[#FBF9F7] hover:text-[#2C2523]' }}">
+                                <svg class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
+                                </svg>
+                                <span>Calendário</span>
+                            </a>
+
                             <a href="{{ route('gifts.index') }}"
                                wire:navigate
                                class="flex items-center gap-3 rounded-xl px-3.5 py-2.5 min-h-[44px] text-sm font-medium transition-colors {{ request()->routeIs('gifts.*') ? 'bg-[#F9EBE6] text-[#C25E38] font-semibold' : 'text-[#6E625F] hover:bg-[#FBF9F7] hover:text-[#2C2523]' }}">
@@ -218,15 +227,30 @@
     {{-- Mobile-first Fixed Bottom Navigation --}}
     @if ($user)
         <nav class="fixed bottom-0 inset-x-0 z-40 lg:hidden bg-[#FFFFFF] border-t border-[#EAE0DA] shadow-[0_-4px_20px_rgba(44,37,35,0.06)]" aria-label="Navegação móvel">
-            <div class="grid {{ $user->isCouple() || $user->isAdmin() ? 'grid-cols-5' : 'grid-cols-4' }} gap-1 px-2 py-1.5">
+            @php
+                $mobileNavContainerClass = ($user->isCouple() && ! $user->isAdmin())
+                    ? 'flex items-center overflow-x-auto gap-0.5 px-1.5 py-1.5'
+                    : ($user->isAdmin() ? 'grid grid-cols-5 gap-1 px-2 py-1.5' : 'grid grid-cols-4 gap-1 px-2 py-1.5');
+                $mobileCoupleItemExtra = ($user->isCouple() && ! $user->isAdmin()) ? 'flex-1 min-w-[56px] text-[10px]' : 'text-[11px]';
+            @endphp
+            <div class="{{ $mobileNavContainerClass }}">
                 @if ($user->isCouple() && ! $user->isAdmin())
                     <a href="{{ route('checklist.index') }}"
                        wire:navigate
-                       class="flex flex-col items-center justify-center gap-0.5 rounded-xl min-h-[48px] px-2 py-1 text-[11px] font-medium {{ request()->routeIs('checklist.*') ? 'bg-[#F9EBE6] text-[#C25E38] font-semibold' : 'text-[#6E625F]' }}">
+                       class="flex flex-col items-center justify-center gap-0.5 rounded-xl min-h-[48px] px-2 py-1 {{ $mobileCoupleItemExtra }} font-medium {{ request()->routeIs('checklist.*') ? 'bg-[#F9EBE6] text-[#C25E38] font-semibold' : 'text-[#6E625F]' }}">
                         <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
                         </svg>
                         <span>Checklist</span>
+                    </a>
+
+                    <a href="{{ route('calendar.index') }}"
+                       wire:navigate
+                       class="flex flex-col items-center justify-center gap-0.5 rounded-xl min-h-[48px] px-2 py-1 {{ $mobileCoupleItemExtra }} font-medium {{ request()->routeIs('calendar.*') ? 'bg-[#F9EBE6] text-[#C25E38] font-semibold' : 'text-[#6E625F]' }}">
+                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
+                        </svg>
+                        <span>Calendário</span>
                     </a>
                 @else
                     <a href="{{ route('home') }}"
@@ -241,17 +265,17 @@
                 @if ($user->isCouple() || $user->isAdmin())
                     <a href="{{ route('dashboard') }}"
                        wire:navigate
-                       class="flex flex-col items-center justify-center gap-0.5 rounded-xl min-h-[48px] px-2 py-1 text-[11px] font-medium {{ request()->routeIs('dashboard') ? 'bg-[#F9EBE6] text-[#C25E38] font-semibold' : 'text-[#6E625F]' }}">
+                       class="flex flex-col items-center justify-center gap-0.5 rounded-xl min-h-[48px] px-2 py-1 {{ $mobileCoupleItemExtra }} font-medium {{ request()->routeIs('dashboard') ? 'bg-[#F9EBE6] text-[#C25E38] font-semibold' : 'text-[#6E625F]' }}">
                         <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6A2.25 2.25 0 0 1 6 3.75h2.25A2.25 2.25 0 0 1 10.5 6v2.25a2.25 2.25 0 0 1-2.25 2.25H6a2.25 2.25 0 0 1-2.25-2.25V6ZM3.75 15.75A2.25 2.25 0 0 1 6 13.5h2.25a2.25 2.25 0 0 1 2.25 2.25V18a2.25 2.25 0 0 1-2.25 2.25H6A2.25 2.25 0 0 1 3.75 18v-2.25ZM13.5 6a2.25 2.25 0 0 1 2.25-2.25H18A2.25 2.25 0 0 1 20.25 6v2.25A2.25 2.25 0 0 1 18 10.5h-2.25a2.25 2.25 0 0 1-2.25-2.25V6Z" />
                         </svg>
-                        <span>Painel Noivos</span>
+                        <span>Painel</span>
                     </a>
 
                     @if ($user->isCouple())
                         <a href="{{ route('gifts.index') }}"
                            wire:navigate
-                           class="flex flex-col items-center justify-center gap-0.5 rounded-xl min-h-[48px] px-2 py-1 text-[11px] font-medium {{ request()->routeIs('gifts.*') ? 'bg-[#F9EBE6] text-[#C25E38] font-semibold' : 'text-[#6E625F]' }}">
+                           class="flex flex-col items-center justify-center gap-0.5 rounded-xl min-h-[48px] px-2 py-1 {{ $mobileCoupleItemExtra }} font-medium {{ request()->routeIs('gifts.*') ? 'bg-[#F9EBE6] text-[#C25E38] font-semibold' : 'text-[#6E625F]' }}">
                             <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M21 11.25v8.25a1.5 1.5 0 0 1-1.5 1.5H5.25a1.5 1.5 0 0 1-1.5-1.5v-8.25M12 4.875A2.625 2.625 0 1 0 9.375 7.5H12m0-2.625V7.5m0-2.625A2.625 2.625 0 1 1 14.625 7.5H12m0 0V21" />
                             </svg>
@@ -260,7 +284,7 @@
 
                         <a href="{{ route('inspirations.index') }}"
                            wire:navigate
-                           class="flex flex-col items-center justify-center gap-0.5 rounded-xl min-h-[48px] px-2 py-1 text-[11px] font-medium {{ request()->routeIs('inspirations.*') ? 'bg-[#F9EBE6] text-[#C25E38] font-semibold' : 'text-[#6E625F]' }}">
+                           class="flex flex-col items-center justify-center gap-0.5 rounded-xl min-h-[48px] px-2 py-1 {{ $mobileCoupleItemExtra }} font-medium {{ request()->routeIs('inspirations.*') ? 'bg-[#F9EBE6] text-[#C25E38] font-semibold' : 'text-[#6E625F]' }}">
                             <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09Z" />
                             </svg>
@@ -271,7 +295,7 @@
 
                 <a href="{{ route('showcase.index') }}"
                    wire:navigate
-                   class="flex flex-col items-center justify-center gap-0.5 rounded-xl min-h-[48px] px-2 py-1 text-[11px] font-medium {{ request()->routeIs('showcase.*') ? 'bg-[#F9EBE6] text-[#C25E38] font-semibold' : 'text-[#6E625F]' }}">
+                   class="flex flex-col items-center justify-center gap-0.5 rounded-xl min-h-[48px] px-2 py-1 {{ $mobileCoupleItemExtra }} font-medium {{ request()->routeIs('showcase.*') ? 'bg-[#F9EBE6] text-[#C25E38] font-semibold' : 'text-[#6E625F]' }}">
                     <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 21v-7.5a.75.75 0 0 1 .75-.75h3a.75.75 0 0 1 .75.75V21m-4.5 0H2.36m11.14 0H18m0 0h3.64m-1.39 0V9.349M3.75 21V9.349m0 0a3.001 3.001 0 0 0 3.75-.615A2.993 2.993 0 0 0 9.75 9.75c.896 0 1.7-.393 2.25-1.016a2.993 2.993 0 0 0 2.25 1.016c.896 0 1.7-.393 2.25-1.015a3.001 3.001 0 0 0 3.75.614" />
                     </svg>

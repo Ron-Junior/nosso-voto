@@ -445,6 +445,63 @@
             </section>
         @endif
 
+        {{-- Upcoming Calendar Events Summary --}}
+        <section class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 shadow-sm space-y-3"
+                 aria-label="Próximos compromissos do casamento"
+                 data-upcoming-events-card>
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div class="space-y-0.5">
+                    <h2 class="font-serif text-lg font-semibold text-[#2C2523]">
+                        Próximos Compromissos
+                    </h2>
+                    <p class="text-xs sm:text-sm text-[#6E625F]">
+                        Reuniões, degustações, provas e vencimentos agendados no calendário.
+                    </p>
+                </div>
+
+                <a href="{{ route('calendar.index') }}"
+                   wire:navigate
+                   class="inline-flex items-center justify-center rounded-xl border border-[#C25E38] bg-[#F9EBE6] px-4 py-2 min-h-[44px] text-xs sm:text-sm font-semibold text-[#C25E38] hover:bg-[#C25E38] hover:text-white transition-colors shrink-0">
+                    Abrir Calendário
+                </a>
+            </div>
+
+            @if ($upcomingEvents->isEmpty())
+                <div class="rounded-xl border border-dashed border-[#EAE0DA] bg-[#FBF9F7] px-4 py-3 text-xs text-[#6E625F]">
+                    Nenhum compromisso futuro agendado ainda. Use o calendário para organizar reuniões e provas com fornecedores.
+                </div>
+            @else
+                <div class="grid gap-3 sm:grid-cols-3">
+                    @foreach ($upcomingEvents as $upcomingEvent)
+                        <article wire:key="dashboard-upcoming-event-{{ $upcomingEvent->id }}"
+                                 class="rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] p-3.5 space-y-1.5">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="inline-flex items-center rounded-lg bg-[#F9EBE6] px-2 py-0.5 text-[11px] font-semibold text-[#C25E38]">
+                                    {{ $upcomingEvent->eventTypeLabel() }}
+                                </span>
+                                <span class="text-xs font-semibold tabular-nums text-[#2C2523]">
+                                    {{ $upcomingEvent->event_date->format('d/m/Y') }}
+                                </span>
+                            </div>
+                            <h3 class="font-serif text-sm font-semibold text-[#2C2523] truncate">
+                                {{ $upcomingEvent->title }}
+                            </h3>
+                            <p class="text-xs text-[#6E625F] truncate">
+                                @if ($upcomingEvent->timeRangeLabel() !== null)
+                                    <span class="tabular-nums font-medium text-[#2C2523]">{{ $upcomingEvent->timeRangeLabel() }}</span>
+                                @endif
+                                @if ($upcomingEvent->vendor !== null)
+                                    {{ $upcomingEvent->timeRangeLabel() !== null ? '• ' : '' }}{{ $upcomingEvent->vendor->vendor_name }}
+                                @elseif (filled($upcomingEvent->location))
+                                    {{ $upcomingEvent->timeRangeLabel() !== null ? '• ' : '' }}{{ $upcomingEvent->location }}
+                                @endif
+                            </p>
+                        </article>
+                    @endforeach
+                </div>
+            @endif
+        </section>
+
         {{-- Vendors & Autonomous Contracts List --}}
         <section class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-sm space-y-5">
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">

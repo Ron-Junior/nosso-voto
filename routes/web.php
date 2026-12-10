@@ -10,6 +10,7 @@ use App\Livewire\Gifts\CoupleGiftsWallet;
 use App\Livewire\Gifts\PublicWeddingGifts;
 use App\Livewire\Vendor\VendorSchedule;
 use App\Livewire\Vendor\VendorShowcase;
+use App\Livewire\Wedding\CoupleCalendar;
 use App\Livewire\Wedding\CoupleChecklist;
 use App\Livewire\Wedding\CoupleDashboard;
 use App\Livewire\Wedding\PinterestBoard;
@@ -45,6 +46,7 @@ Route::middleware('auth')->group(function () {
     })->name('logout');
 
     Route::get('/painel', CoupleDashboard::class)->name('dashboard');
+    Route::get('/calendario', CoupleCalendar::class)->name('calendar.index');
     Route::get('/checklist', CoupleChecklist::class)->name('checklist.index');
     Route::get('/presentes', CoupleGiftsWallet::class)->name('gifts.index');
     Route::get('/inspiracoes', PinterestBoard::class)->name('inspirations.index');

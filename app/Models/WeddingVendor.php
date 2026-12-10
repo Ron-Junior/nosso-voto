@@ -175,6 +175,11 @@ class WeddingVendor extends Model
         return $this->hasMany(WeddingChecklistItem::class, 'wedding_vendor_id');
     }
 
+    public function events(): HasMany
+    {
+        return $this->hasMany(WeddingEvent::class, 'wedding_vendor_id');
+    }
+
     public function isCerimonialista(): bool
     {
         return $this->category === 'cerimonialista';

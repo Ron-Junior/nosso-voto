@@ -1,10 +1,10 @@
 # Spec 11 — Visualização com Calendário: Agenda do Fornecedor e Planejamento dos Noivos
 
-- **Status:** Ativa
+- **Status:** Concluída
 - **Dependências:**
-  - [02-noivos-orcamento-e-contratos-autonomos](../arquivadas/02-noivos-orcamento-e-contratos-autonomos.md)
-  - [03-cerimonialista-visao-consolidada-colaborativa](../arquivadas/03-cerimonialista-visao-consolidada-colaborativa.md)
-  - [04-fornecedor-agenda-e-noivos-autonomos](../arquivadas/04-fornecedor-agenda-e-noivos-autonomos.md)
+  - [02-noivos-orcamento-e-contratos-autonomos](02-noivos-orcamento-e-contratos-autonomos.md)
+  - [03-cerimonialista-visao-consolidada-colaborativa](03-cerimonialista-visao-consolidada-colaborativa.md)
+  - [04-fornecedor-agenda-e-noivos-autonomos](04-fornecedor-agenda-e-noivos-autonomos.md)
   - *(Integração opcional com [09-noivos-checklist-e-itens-do-grande-dia](09-noivos-checklist-e-itens-do-grande-dia.md) para exibir prazos `due_date` do checklist quando implementado)*
 
 ## 1. Objetivo
@@ -107,16 +107,16 @@ Entregar uma visualização interativa em **calendário mensal** (mobile-first e
 - **Organização dos Testes (por módulo de domínio, nunca por spec):**
   - `tests/Feature/Vendor/VendorCalendarTest.php`
   - `tests/Feature/Wedding/WeddingCalendarTest.php`
-- [ ] Fornecedor consegue alternar entre modo **Lista** e **Calendário Mensal** em `/fornecedor/agenda`, navegando entre meses e mantendo filtros de status e busca sincronizados.
-- [ ] Célula do calendário e painel do dia destacam visualmente quando há múltiplos casamentos na mesma data, sem impedir o salvamento.
-- [ ] Fornecedor consegue bloquear um dia único ou um intervalo de até 31 dias (`vendor_blocked_dates`), editar o motivo e desbloquear com 1 clique.
-- [ ] Ao criar ou editar um casamento em uma data bloqueada, o modal exibe alerta claro de conflito/indisponibilidade.
-- [ ] Clicar em **"+ Novo Casamento em DD/MM/AAAA"** no dia selecionado abre o modal de cadastro já com `event_date` pré-preenchido.
-- [ ] Um fornecedor não consegue visualizar, editar ou remover bloqueios (`vendor_blocked_dates`) pertencentes a outro fornecedor.
-- [ ] Casal acessa `/calendario`, alterna entre grade mensal e lista, visualiza o marco **Grande Dia** com atalho *"Ir para o mês do Grande Dia"* e cadastra, edita, conclui (`completed_at`), reabre, cancela e exclui compromissos (`wedding_events`).
-- [ ] Validação impede salvar compromisso com `end_time` sem `start_time`, com `end_time` anterior/igual a `start_time`, ou vinculado a `wedding_vendor_id` de outro casamento.
-- [ ] Quando `wedding_checklist_items` existir no banco (Spec 09), itens com `due_date` são exibidos no calendário dos noivos e do cerimonialista como *"Prazo do Checklist"*.
-- [ ] Painel dos noivos (`/painel`) exibe resumo com os próximos 3 compromissos agendados e link para `/calendario`.
-- [ ] Cerimonialista com token válido visualiza o calendário do casamento em `/acesso/profissional/{token}` e cria (`created_by_side = 'cerimonialista'`), edita e conclui compromissos que refletem imediatamente em `/calendario` dos noivos.
-- [ ] Profissionais de outras categorias não acessam o calendário consolidado dos noivos, e o cerimonialista permanece sem acesso à carteira Pix.
+- [x] Fornecedor consegue alternar entre modo **Lista** e **Calendário Mensal** em `/fornecedor/agenda`, navegando entre meses e mantendo filtros de status e busca sincronizados.
+- [x] Célula do calendário e painel do dia destacam visualmente quando há múltiplos casamentos na mesma data, sem impedir o salvamento.
+- [x] Fornecedor consegue bloquear um dia único ou um intervalo de até 31 dias (`vendor_blocked_dates`), editar o motivo e desbloquear com 1 clique.
+- [x] Ao criar ou editar um casamento em uma data bloqueada, o modal exibe alerta claro de conflito/indisponibilidade.
+- [x] Clicar em **"+ Novo Casamento em DD/MM/AAAA"** no dia selecionado abre o modal de cadastro já com `event_date` pré-preenchido.
+- [x] Um fornecedor não consegue visualizar, editar ou remover bloqueios (`vendor_blocked_dates`) pertencentes a outro fornecedor.
+- [x] Casal acessa `/calendario`, alterna entre grade mensal e lista, visualiza o marco **Grande Dia** com atalho *"Ir para o mês do Grande Dia"* e cadastra, edita, conclui (`completed_at`), reabre, cancela e exclui compromissos (`wedding_events`).
+- [x] Validação impede salvar compromisso com `end_time` sem `start_time`, com `end_time` anterior/igual a `start_time`, ou vinculado a `wedding_vendor_id` de outro casamento.
+- [x] Quando `wedding_checklist_items` existir no banco (Spec 09), itens com `due_date` são exibidos no calendário dos noivos e do cerimonialista como *"Prazo do Checklist"*.
+- [x] Painel dos noivos (`/painel`) exibe resumo com os próximos 3 compromissos agendados e link para `/calendario`.
+- [x] Cerimonialista com token válido visualiza o calendário do casamento em `/acesso/profissional/{token}` e cria (`created_by_side = 'cerimonialista'`), edita e conclui compromissos que refletem imediatamente em `/calendario` dos noivos.
+- [x] Profissionais de outras categorias não acessam o calendário consolidado dos noivos, e o cerimonialista permanece sem acesso à carteira Pix.
 

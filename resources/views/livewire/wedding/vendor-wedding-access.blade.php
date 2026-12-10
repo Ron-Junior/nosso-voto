@@ -33,7 +33,7 @@
              $wire.showVendorModal = false;
          }
      }"
-     @keydown.escape.window="if ($wire.showVendorModal) closeVendorModal()">
+     @keydown.escape.window="if ($wire.showCalendarEventModal) { $wire.closeCalendarEventModal(); } else if ($wire.showVendorModal) { closeVendorModal(); }">
     <x-toast :message="$statusMessage" />
 
     {{-- Wedding Event Header --}}
@@ -181,6 +181,17 @@
                         {{ $checklistSummary['completed_items'] }}/{{ $checklistSummary['total_items'] }}
                     </span>
                 @endif
+            </button>
+
+            <button type="button"
+                    role="tab"
+                    aria-selected="{{ $activeSection === 'calendar' ? 'true' : 'false' }}"
+                    wire:click="setActiveSection('calendar')"
+                    class="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 min-h-[44px] text-sm font-semibold transition-colors cursor-pointer {{ $activeSection === 'calendar' ? 'bg-[#C25E38] text-white' : 'border border-[#EAE0DA] bg-[#FFFFFF] text-[#2C2523] hover:border-[#C25E38]' }}">
+                <span>Calendário do Casamento</span>
+                <span class="rounded-lg px-2 py-0.5 text-xs tabular-nums {{ $activeSection === 'calendar' ? 'bg-white/20 text-white' : 'bg-[#FBF9F7] text-[#6E625F]' }}">
+                    {{ $calendarScheduledCount }}
+                </span>
             </button>
 
             @if ($supportsPinterestMoodboard)
@@ -583,6 +594,11 @@
                     @endif
                 @endif
             </section>
+        @endif
+
+        {{-- Cerimonialista Wedding Calendar Section --}}
+        @if ($activeSection === 'calendar')
+            @include('livewire.wedding.partials.cerimonialista-calendar')
         @endif
 
         {{-- Cerimonialista Consolidated Inspirations Section --}}

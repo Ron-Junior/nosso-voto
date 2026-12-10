@@ -147,6 +147,16 @@ class Wedding extends Model
         return $this->hasMany(WeddingChecklistItem::class);
     }
 
+    public function events(): HasMany
+    {
+        return $this->hasMany(WeddingEvent::class);
+    }
+
+    public function weddingEvents(): HasMany
+    {
+        return $this->hasMany(WeddingEvent::class);
+    }
+
     public function recommendedChecklistPhase(): ?string
     {
         return WeddingChecklistItem::recommendedPhaseForDays($this->daysUntilWedding());

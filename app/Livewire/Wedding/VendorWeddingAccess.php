@@ -6,10 +6,15 @@ use App\Models\PinterestInspiration;
 use App\Models\PlatformSetting;
 use App\Models\Wedding;
 use App\Models\WeddingChecklistItem;
+use App\Models\WeddingEvent;
 use App\Models\WeddingVendor;
+use App\Services\WeddingCalendarService;
 use App\Services\WeddingChecklistService;
+use App\Support\CalendarMonthBuilder;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
@@ -61,6 +66,43 @@ class VendorWeddingAccess extends Component
 
     public string $checklistStatusFilter = 'all';
 
+    // Cerimonialista Calendar Section
+    public string $calendarViewMode = 'calendar';
+
+    public int $calendarYear = 0;
+
+    public int $calendarMonth = 0;
+
+    public string $calendarSelectedDate = '';
+
+    public string $calendarTypeFilter = 'all';
+
+    public string $calendarStatusFilter = 'all';
+
+    public bool $showCalendarEventModal = false;
+
+    public ?int $editingCalendarEventId = null;
+
+    public string $event_title = '';
+
+    public string $event_type = WeddingEvent::TYPE_REUNIAO;
+
+    public string $event_date = '';
+
+    public ?string $event_start_time = null;
+
+    public ?string $event_end_time = null;
+
+    public ?string $event_location = null;
+
+    public string $event_assigned_to = WeddingEvent::ASSIGNED_AMBOS;
+
+    public string $event_status = WeddingEvent::STATUS_AGENDADO;
+
+    public ?int $event_wedding_vendor_id = null;
+
+    public ?string $event_notes = null;
+
     public string $statusMessage = '';
 
     private ?WeddingVendor $cachedAccessVendor = null;
@@ -68,9 +110,16 @@ class VendorWeddingAccess extends Component
     public function mount(string $token): void
     {
         $this->token = $token;
-        $this->activeSection = in_array($this->activeSection, ['vendors', 'checklist', 'inspirations'], true)
+        $this->activeSection = in_array($this->activeSection, ['vendors', 'checklist', 'calendar', 'inspirations'], true)
             ? $this->activeSection
             : 'vendors';
+
+        $today = CarbonImmutable::now();
+        $this->calendarYear = (int) $today->year;
+        $this->calendarMonth = (int) $today->month;
+        $this->calendarSelectedDate = $today->toDateString();
+        $this->event_date = $this->calendarSelectedDate;
+
         $this->resolveAccessVendor();
     }
 
@@ -203,7 +252,236 @@ class VendorWeddingAccess extends Component
     {
         $this->authorizeCerimonialistaAccess();
         $this->statusMessage = '';
-        $this->activeSection = in_array($section, ['vendors', 'checklist', 'inspirations'], true) ? $section : 'vendors';
+        $this->activeSection = in_array($section, ['vendors', 'checklist', 'calendar', 'inspirations'], true)
+            ? $section
+            : 'vendors';
+    }
+
+    public function setCalendarViewMode(string $mode): void
+    {
+        $this->authorizeCerimonialistaAccess();
+        $this->statusMessage = '';
+        $this->activeSection = 'calendar';
+        $this->calendarViewMode = in_array($mode, ['calendar', 'list'], true) ? $mode : 'calendar';
+    }
+
+    public function previousCalendarMonth(): void
+    {
+        $this->authorizeCerimonialistaAccess();
+        $this->statusMessage = '';
+        $this->activeSection = 'calendar';
+        $prev = CarbonImmutable::create($this->calendarYear, $this->calendarMonth, 1)->subMonth();
+        $this->calendarYear = (int) $prev->year;
+        $this->calendarMonth = (int) $prev->month;
+        $this->calendarSelectedDate = $prev->toDateString();
+    }
+
+    public function nextCalendarMonth(): void
+    {
+        $this->authorizeCerimonialistaAccess();
+        $this->statusMessage = '';
+        $this->activeSection = 'calendar';
+        $next = CarbonImmutable::create($this->calendarYear, $this->calendarMonth, 1)->addMonth();
+        $this->calendarYear = (int) $next->year;
+        $this->calendarMonth = (int) $next->month;
+        $this->calendarSelectedDate = $next->toDateString();
+    }
+
+    public function goToCalendarToday(): void
+    {
+        $this->authorizeCerimonialistaAccess();
+        $this->statusMessage = '';
+        $this->activeSection = 'calendar';
+        $today = CarbonImmutable::now();
+        $this->calendarYear = (int) $today->year;
+        $this->calendarMonth = (int) $today->month;
+        $this->calendarSelectedDate = $today->toDateString();
+    }
+
+    public function goToWeddingDate(): void
+    {
+        $accessVendor = $this->authorizeCerimonialistaAccess();
+        $this->statusMessage = '';
+        $this->activeSection = 'calendar';
+
+        $weddingDate = $accessVendor->wedding->wedding_date;
+
+        if ($weddingDate === null) {
+            return;
+        }
+
+        $this->calendarViewMode = 'calendar';
+        $this->calendarYear = (int) $weddingDate->year;
+        $this->calendarMonth = (int) $weddingDate->month;
+        $this->calendarSelectedDate = $weddingDate->format('Y-m-d');
+    }
+
+    public function updatedCalendarMonth(): void
+    {
+        $this->authorizeCerimonialistaAccess();
+        $this->statusMessage = '';
+        $this->calendarMonth = max(1, min(12, $this->calendarMonth));
+        $this->calendarSelectedDate = CarbonImmutable::create($this->calendarYear, $this->calendarMonth, 1)->toDateString();
+    }
+
+    public function updatedCalendarYear(): void
+    {
+        $this->authorizeCerimonialistaAccess();
+        $this->statusMessage = '';
+        $this->calendarYear = max(1970, min(2100, $this->calendarYear));
+        $this->calendarSelectedDate = CarbonImmutable::create($this->calendarYear, $this->calendarMonth, 1)->toDateString();
+    }
+
+    public function updatedCalendarTypeFilter(): void
+    {
+        $this->authorizeCerimonialistaAccess();
+        $this->statusMessage = '';
+    }
+
+    public function updatedCalendarStatusFilter(): void
+    {
+        $this->authorizeCerimonialistaAccess();
+        $this->statusMessage = '';
+    }
+
+    public function selectCalendarDate(string $date): void
+    {
+        $this->authorizeCerimonialistaAccess();
+        $this->statusMessage = '';
+        $this->activeSection = 'calendar';
+        $parsed = CarbonImmutable::parse($date);
+        $this->calendarSelectedDate = $parsed->toDateString();
+        $this->calendarYear = (int) $parsed->year;
+        $this->calendarMonth = (int) $parsed->month;
+    }
+
+    public function openNewCalendarEventModal(?string $presetDate = null): void
+    {
+        $this->authorizeCerimonialistaAccess();
+        $this->statusMessage = '';
+        $this->activeSection = 'calendar';
+        $this->resetCalendarEventForm($presetDate ?: $this->calendarSelectedDate);
+        $this->showCalendarEventModal = true;
+    }
+
+    public function openEditCalendarEventModal(int $eventId): void
+    {
+        $accessVendor = $this->authorizeCerimonialistaAccess();
+        $this->statusMessage = '';
+        $this->activeSection = 'calendar';
+
+        $event = $accessVendor->wedding->events()->findOrFail($eventId);
+
+        $this->editingCalendarEventId = $event->id;
+        $this->event_title = $event->title;
+        $this->event_type = $event->event_type;
+        $this->event_date = $event->event_date->format('Y-m-d');
+        $this->event_start_time = $event->formattedStartTime();
+        $this->event_end_time = $event->formattedEndTime();
+        $this->event_location = $event->location;
+        $this->event_assigned_to = $event->assigned_to;
+        $this->event_status = $event->status;
+        $this->event_wedding_vendor_id = $event->wedding_vendor_id;
+        $this->event_notes = $event->notes;
+
+        $this->resetValidation();
+        $this->showCalendarEventModal = true;
+    }
+
+    public function closeCalendarEventModal(): void
+    {
+        $this->authorizeCerimonialistaAccess();
+        $this->statusMessage = '';
+        $this->showCalendarEventModal = false;
+        $this->resetCalendarEventForm($this->calendarSelectedDate);
+    }
+
+    public function saveCalendarEvent(WeddingCalendarService $calendarService): void
+    {
+        $accessVendor = $this->authorizeCerimonialistaAccess();
+        $wedding = $accessVendor->wedding;
+        $this->activeSection = 'calendar';
+
+        $this->event_start_time = $calendarService->normalizeTime($this->event_start_time);
+        $this->event_end_time = $calendarService->normalizeTime($this->event_end_time);
+        $this->event_wedding_vendor_id = filled($this->event_wedding_vendor_id)
+            ? (int) $this->event_wedding_vendor_id
+            : null;
+
+        $fieldMap = [
+            'title' => 'event_title',
+            'event_type' => 'event_type',
+            'event_date' => 'event_date',
+            'start_time' => 'event_start_time',
+            'end_time' => 'event_end_time',
+            'wedding_vendor_id' => 'event_wedding_vendor_id',
+            'location' => 'event_location',
+            'assigned_to' => 'event_assigned_to',
+            'status' => 'event_status',
+            'notes' => 'event_notes',
+        ];
+
+        $validated = $this->validate(
+            $calendarService->validationRules($wedding, $this->event_start_time, $fieldMap),
+            $calendarService->validationMessages($fieldMap),
+        );
+
+        $editing = $this->editingCalendarEventId !== null
+            ? $wedding->events()->findOrFail($this->editingCalendarEventId)
+            : null;
+
+        $saved = $calendarService->saveEvent(
+            $wedding,
+            [
+                'title' => $validated['event_title'],
+                'event_type' => $validated['event_type'],
+                'event_date' => $validated['event_date'],
+                'start_time' => $validated['event_start_time'] ?? null,
+                'end_time' => $validated['event_end_time'] ?? null,
+                'wedding_vendor_id' => $validated['event_wedding_vendor_id'] ?? null,
+                'location' => $validated['event_location'] ?? null,
+                'assigned_to' => $validated['event_assigned_to'],
+                'status' => $validated['event_status'],
+                'notes' => $validated['event_notes'] ?? null,
+            ],
+            WeddingEvent::SIDE_CERIMONIALISTA,
+            $editing,
+        );
+
+        $this->calendarSelectedDate = $saved->event_date->format('Y-m-d');
+        $this->calendarYear = (int) $saved->event_date->year;
+        $this->calendarMonth = (int) $saved->event_date->month;
+
+        $this->showCalendarEventModal = false;
+        $this->resetCalendarEventForm($this->calendarSelectedDate);
+
+        $this->notify($editing !== null
+            ? 'Compromisso atualizado no calendário do casal.'
+            : 'Compromisso adicionado ao calendário do casal.');
+    }
+
+    public function toggleCalendarEventCompleted(int $eventId, WeddingCalendarService $calendarService): void
+    {
+        $accessVendor = $this->authorizeCerimonialistaAccess();
+        $this->activeSection = 'calendar';
+
+        $event = $accessVendor->wedding->events()->findOrFail($eventId);
+        $updated = $calendarService->toggleCompleted($event);
+
+        $this->notify($updated->isCompleted()
+            ? "Compromisso \"{$updated->title}\" marcado como concluído!"
+            : "Compromisso \"{$updated->title}\" reaberto como agendado.");
+    }
+
+    public function cancelCalendarEvent(int $eventId, WeddingCalendarService $calendarService): void
+    {
+        $accessVendor = $this->authorizeCerimonialistaAccess();
+        $this->activeSection = 'calendar';
+
+        $event = $accessVendor->wedding->events()->findOrFail($eventId);
+        $updated = $calendarService->cancel($event);
+
+        $this->notify("Compromisso \"{$updated->title}\" cancelado.");
     }
 
     public function setChecklistPhaseFilter(string $phase): void
@@ -281,7 +559,7 @@ class VendorWeddingAccess extends Component
         $this->notify("Quantidade de \"{$updated->title}\" atualizada ({$updated->quantity_acquired}/{$updated->quantity_needed}).");
     }
 
-    public function render(): View
+    public function render(WeddingCalendarService $calendarService): View
     {
         $accessVendor = $this->resolveAccessVendor();
         $wedding = $accessVendor->wedding;
@@ -297,6 +575,14 @@ class VendorWeddingAccess extends Component
             'totalPaid' => 0.0,
             'remainingToPay' => 0.0,
         ];
+
+        $calendarScheduledCount = 0;
+        $calendar = null;
+        $calendarEventsByDate = collect();
+        $calendarChecklistByDate = collect();
+        $calendarListTimeline = collect();
+        $calendarVendorsForSelect = collect();
+        $weddingDateKey = null;
 
         if ($isCerimonialista) {
             $vendors = $this->filteredWeddingVendors($wedding);
@@ -321,6 +607,56 @@ class VendorWeddingAccess extends Component
             } else {
                 $checklistSummary = $checklistService->summarizeForWedding($wedding);
                 $checklistGroupedPhases = [];
+            }
+
+            $calendarScheduledCount = $wedding->events()
+                ->where('status', WeddingEvent::STATUS_AGENDADO)
+                ->count();
+
+            if ($this->activeSection === 'calendar') {
+                $calendar = CalendarMonthBuilder::build(
+                    $this->calendarYear,
+                    $this->calendarMonth,
+                    $this->calendarSelectedDate,
+                );
+                $weddingDateKey = $wedding->wedding_date?->format('Y-m-d');
+                $calendarVendorsForSelect = $wedding->vendors()->orderBy('vendor_name')->get();
+
+                if ($this->calendarViewMode === 'calendar') {
+                    $rangeEvents = $calendarService->eventsForRange(
+                        $wedding,
+                        $calendar['rangeStart'],
+                        $calendar['rangeEnd'],
+                        $this->calendarTypeFilter,
+                        $this->calendarStatusFilter,
+                    );
+                    $rangeChecklist = $calendarService->checklistItemsForRange(
+                        $wedding,
+                        $calendar['rangeStart'],
+                        $calendar['rangeEnd'],
+                        $this->calendarTypeFilter,
+                        $this->calendarStatusFilter,
+                    );
+
+                    $calendarEventsByDate = $rangeEvents->groupBy(
+                        fn (WeddingEvent $event): string => $event->event_date->format('Y-m-d')
+                    );
+                    $calendarChecklistByDate = $rangeChecklist->groupBy(
+                        fn (WeddingChecklistItem $item): string => $item->due_date?->format('Y-m-d') ?? ''
+                    )->forget('');
+                } else {
+                    $listEvents = $calendarService->eventsForList(
+                        $wedding,
+                        $this->calendarTypeFilter,
+                        $this->calendarStatusFilter,
+                    );
+                    $listChecklist = $calendarService->checklistItemsForList(
+                        $wedding,
+                        $this->calendarTypeFilter,
+                        $this->calendarStatusFilter,
+                    );
+                    $calendarListTimeline = $this->buildCalendarListTimeline($wedding, $listEvents, $listChecklist);
+                }
             }
         } else {
             $checklistSummary = null;
@@ -386,8 +722,77 @@ class VendorWeddingAccess extends Component
             'checklistPhaseLabels' => WeddingChecklistItem::timelinePhaseLabels(),
             'checklistPhaseShortLabels' => WeddingChecklistItem::timelinePhaseShortLabels(),
             'checklistStatusLabels' => WeddingChecklistItem::statusLabels(),
+            'calendarScheduledCount' => $calendarScheduledCount,
+            'calendar' => $calendar,
+            'calendarMonthOptions' => CalendarMonthBuilder::monthOptions(),
+            'calendarYearOptions' => CalendarMonthBuilder::yearOptions($this->calendarYear),
+            'weddingDateKey' => $weddingDateKey,
+            'calendarEventsByDate' => $calendarEventsByDate,
+            'calendarChecklistByDate' => $calendarChecklistByDate,
+            'calendarSelectedDateFormatted' => CalendarMonthBuilder::formatBrazilianDate($this->calendarSelectedDate),
+            'calendarSelectedDateEvents' => $calendarEventsByDate->get($this->calendarSelectedDate, collect()),
+            'calendarSelectedDateChecklist' => $calendarChecklistByDate->get($this->calendarSelectedDate, collect()),
+            'calendarSelectedDateIsWeddingDay' => $weddingDateKey !== null && $weddingDateKey === $this->calendarSelectedDate,
+            'calendarListTimeline' => $calendarListTimeline,
+            'calendarVendorsForSelect' => $calendarVendorsForSelect,
+            'eventTypeLabels' => WeddingEvent::eventTypeLabels(),
+            'eventStatusLabels' => WeddingEvent::statusLabels(),
+            'eventAssignedToLabels' => WeddingEvent::assignedToLabels($wedding),
             ...$summary,
         ]);
+    }
+
+    /**
+     * @param  SupportCollection<int, WeddingEvent>  $events
+     * @param  SupportCollection<int, WeddingChecklistItem>  $checklistItems
+     * @return SupportCollection<int, array<string, mixed>>
+     */
+    private function buildCalendarListTimeline(
+        Wedding $wedding,
+        SupportCollection $events,
+        SupportCollection $checklistItems,
+    ): SupportCollection {
+        $items = collect();
+
+        if ($wedding->wedding_date !== null && $this->calendarTypeFilter === 'all' && $this->calendarStatusFilter === 'all') {
+            $items->push([
+                'kind' => 'wedding_day',
+                'date' => $wedding->wedding_date->format('Y-m-d'),
+                'sort_order' => 0,
+                'time_sort' => '00:00',
+                'wedding' => $wedding,
+            ]);
+        }
+
+        foreach ($events as $event) {
+            $items->push([
+                'kind' => 'event',
+                'date' => $event->event_date->format('Y-m-d'),
+                'sort_order' => 1,
+                'time_sort' => $event->formattedStartTime() ?? '99:99',
+                'model' => $event,
+            ]);
+        }
+
+        foreach ($checklistItems as $checklistItem) {
+            if ($checklistItem->due_date === null) {
+                continue;
+            }
+
+            $items->push([
+                'kind' => 'checklist',
+                'date' => $checklistItem->due_date->format('Y-m-d'),
+                'sort_order' => 2,
+                'time_sort' => '99:99',
+                'model' => $checklistItem,
+            ]);
+        }
+
+        return $items->sortBy([
+            fn (array $row): string => $row['date'],
+            fn (array $row): int => $row['sort_order'],
+            fn (array $row): string => $row['time_sort'],
+        ])->values();
     }
 
     /**
@@ -650,6 +1055,22 @@ class VendorWeddingAccess extends Component
         $this->paid_amount = '0.00';
         $this->status = WeddingVendor::STATUS_QUOTING;
         $this->notes = null;
+        $this->resetValidation();
+    }
+
+    private function resetCalendarEventForm(?string $defaultDate = null): void
+    {
+        $this->editingCalendarEventId = null;
+        $this->event_title = '';
+        $this->event_type = WeddingEvent::TYPE_REUNIAO;
+        $this->event_date = filled($defaultDate) ? $defaultDate : now()->toDateString();
+        $this->event_start_time = null;
+        $this->event_end_time = null;
+        $this->event_location = null;
+        $this->event_assigned_to = WeddingEvent::ASSIGNED_AMBOS;
+        $this->event_status = WeddingEvent::STATUS_AGENDADO;
+        $this->event_wedding_vendor_id = null;
+        $this->event_notes = null;
         $this->resetValidation();
     }
 

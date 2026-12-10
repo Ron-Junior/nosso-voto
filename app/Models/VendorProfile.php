@@ -190,6 +190,11 @@ class VendorProfile extends Model
         return $this->hasMany(WeddingVendor::class);
     }
 
+    public function blockedDates(): HasMany
+    {
+        return $this->hasMany(VendorBlockedDate::class);
+    }
+
     public function bannerSubmissions(): HasMany
     {
         return $this->hasMany(BannerSubmission::class);

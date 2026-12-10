@@ -13,6 +13,7 @@ use App\Services\BannerCycleService;
 use App\Services\InstagramSyncService;
 use App\Support\BrazilLocations;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -101,9 +102,9 @@ class UserPanel extends Component
 
     public ?string $banner_cta_link = null;
 
-    private ?VendorProfile $cachedVendorProfile = null;
+    protected ?VendorProfile $cachedVendorProfile = null;
 
-    private bool $vendorProfileLoaded = false;
+    protected bool $vendorProfileLoaded = false;
 
     public function mount(): void
     {
@@ -272,11 +273,12 @@ class UserPanel extends Component
         $this->notify($message);
     }
 
-    public function openNewScheduleModal(): void
+    public function openNewScheduleModal(?string $presetDate = null): void
     {
         $this->authorizeVendorAccess();
         $this->statusMessage = '';
         $this->resetScheduleForm();
+        $this->event_date = filled($presetDate) ? $presetDate : null;
         $this->showScheduleModal = true;
     }
 
@@ -802,12 +804,12 @@ class UserPanel extends Component
         ];
     }
 
-    private function canManageVendorArea(User $user): bool
+    protected function canManageVendorArea(User $user): bool
     {
         return $user->isVendor() || $user->isAdmin();
     }
 
-    private function authorizeVendorAccess(): User
+    protected function authorizeVendorAccess(): User
     {
         $user = Auth::user();
 
@@ -816,7 +818,7 @@ class UserPanel extends Component
         return $user;
     }
 
-    private function resolveVendorProfile(User $user): ?VendorProfile
+    protected function resolveVendorProfile(User $user): ?VendorProfile
     {
         if (! $this->vendorProfileLoaded) {
             $this->cachedVendorProfile = $user->vendorProfile()->first();
@@ -826,7 +828,7 @@ class UserPanel extends Component
         return $this->cachedVendorProfile;
     }
 
-    private function requireVendorProfile(): VendorProfile
+    protected function requireVendorProfile(): VendorProfile
     {
         $user = $this->authorizeVendorAccess();
         $profile = $this->resolveVendorProfile($user);
@@ -836,7 +838,7 @@ class UserPanel extends Component
         return $profile;
     }
 
-    private function resolveOrCreateVendorProfile(User $user): VendorProfile
+    protected function resolveOrCreateVendorProfile(User $user): VendorProfile
     {
         $profile = $this->resolveVendorProfile($user);
 
@@ -957,13 +959,25 @@ class UserPanel extends Component
                 ->orderBy('wedding_vendors.id');
         }
 
+        $this->applyScheduleFilters($query);
+
+        return $query->get();
+    }
+
+    /**
+     * Apply shared status and search filters across list and calendar queries.
+     *
+     * @param  Builder<WeddingVendor>  $query
+     */
+    protected function applyScheduleFilters(Builder $query): void
+    {
         if ($this->statusFilter !== 'all' && in_array($this->statusFilter, WeddingVendor::STATUSES, true)) {
             $query->where('wedding_vendors.status', $this->statusFilter);
         }
 
         if (filled($this->search)) {
             $term = '%'.trim($this->search).'%';
-            $query->where(function ($builder) use ($term): void {
+            $query->where(function (Builder $builder) use ($term): void {
                 $builder->whereLike('wedding_vendors.couple_names', $term, caseSensitive: false)
                     ->orWhereLike('wedding_vendors.event_city', $term, caseSensitive: false)
                     ->orWhereLike('wedding_vendors.event_venue', $term, caseSensitive: false)
@@ -976,8 +990,6 @@ class UserPanel extends Component
                     ->orWhereRaw("(COALESCE(weddings.partner_1_name, '') || ' & ' || COALESCE(weddings.partner_2_name, '')) ILIKE ?", [$term]);
             });
         }
-
-        return $query->get();
     }
 
     /**
@@ -1038,7 +1050,7 @@ class UserPanel extends Component
         $this->price_from = null;
     }
 
-    private function resetScheduleForm(): void
+    protected function resetScheduleForm(): void
     {
         $this->editingEntryId = null;
         $this->couple_names = '';
@@ -1097,7 +1109,7 @@ class UserPanel extends Component
         }
     }
 
-    private function notify(string $message): void
+    protected function notify(string $message): void
     {
         $this->statusMessage = $message;
         $this->dispatch('toast', message: $message);
