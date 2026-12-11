@@ -37,5 +37,6 @@
         <env name="NIGHTWATCH_ENABLED" value="false"/>
         <env name="PINTEREST_FETCH_METADATA" value="false"/>
         <env name="INSTAGRAM_DRIVER" value="simulated"/>
+        <env name="GIFTS_GATEWAY_DRIVER" value="simulated"/>
     </php>
 </phpunit>

@@ -10,6 +10,9 @@ use Illuminate\Support\Facades\Cache;
 #[Fillable([
     'paywall_pinterest_inspirations_enabled',
     'platform_gift_fee_percent',
+    'gift_card_max_installments',
+    'gift_card_min_installment_amount',
+    'gift_card_simulated_monthly_interest_percent',
     'regional_highlight_monthly_price',
     'portfolio_monthly_price',
     'banner_cycle_months',
@@ -28,6 +31,9 @@ class PlatformSetting extends Model
     private const DEFAULT_ATTRIBUTES = [
         'paywall_pinterest_inspirations_enabled' => false,
         'platform_gift_fee_percent' => 4.99,
+        'gift_card_max_installments' => 12,
+        'gift_card_min_installment_amount' => 20.00,
+        'gift_card_simulated_monthly_interest_percent' => 2.99,
         'regional_highlight_monthly_price' => 69.90,
         'portfolio_monthly_price' => 39.90,
         'banner_cycle_months' => 2,
@@ -98,6 +104,9 @@ class PlatformSetting extends Model
         return [
             'paywall_pinterest_inspirations_enabled' => 'boolean',
             'platform_gift_fee_percent' => 'decimal:2',
+            'gift_card_max_installments' => 'integer',
+            'gift_card_min_installment_amount' => 'decimal:2',
+            'gift_card_simulated_monthly_interest_percent' => 'decimal:2',
             'regional_highlight_monthly_price' => 'decimal:2',
             'portfolio_monthly_price' => 'decimal:2',
             'banner_cycle_months' => 'integer',

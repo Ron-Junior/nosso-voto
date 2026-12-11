@@ -27,6 +27,9 @@ class PlatformSettingsTest extends TestCase
         $this->assertDatabaseCount('platform_settings', 1);
         $this->assertFalse($setting->paywall_pinterest_inspirations_enabled);
         $this->assertSame('4.99', (string) $setting->platform_gift_fee_percent);
+        $this->assertSame(12, $setting->gift_card_max_installments);
+        $this->assertSame('20.00', (string) $setting->gift_card_min_installment_amount);
+        $this->assertSame('2.99', (string) $setting->gift_card_simulated_monthly_interest_percent);
         $this->assertSame('69.90', (string) $setting->regional_highlight_monthly_price);
         $this->assertSame('39.90', (string) $setting->portfolio_monthly_price);
         $this->assertSame(2, $setting->banner_cycle_months);
@@ -69,6 +72,9 @@ class PlatformSettingsTest extends TestCase
         Livewire::test(PlatformSettings::class)
             ->set('paywall_pinterest_inspirations_enabled', false)
             ->set('platform_gift_fee_percent', '3.99')
+            ->set('gift_card_max_installments', 10)
+            ->set('gift_card_min_installment_amount', '30.00')
+            ->set('gift_card_simulated_monthly_interest_percent', '2.49')
             ->set('regional_highlight_monthly_price', '89.90')
             ->set('portfolio_monthly_price', '49.90')
             ->set('banner_cycle_months', 3)
@@ -84,11 +90,19 @@ class PlatformSettingsTest extends TestCase
 
         $this->assertFalse($updated->paywall_pinterest_inspirations_enabled);
         $this->assertSame('3.99', (string) $updated->platform_gift_fee_percent);
+        $this->assertSame(10, $updated->gift_card_max_installments);
+        $this->assertSame('30.00', (string) $updated->gift_card_min_installment_amount);
+        $this->assertSame('2.49', (string) $updated->gift_card_simulated_monthly_interest_percent);
         $this->assertSame('89.90', (string) $updated->regional_highlight_monthly_price);
         $this->assertSame('49.90', (string) $updated->portfolio_monthly_price);
         $this->assertSame(3, $updated->banner_cycle_months);
         $this->assertSame(5, $updated->banner_max_slots);
         $this->assertSame('199.90', (string) $updated->banner_cycle_price);
+
+        Livewire::test(PlatformSettings::class)
+            ->set('gift_card_max_installments', 15)
+            ->call('save')
+            ->assertHasErrors(['gift_card_max_installments']);
     }
 
     public function test_database_seeder_is_idempotent(): void

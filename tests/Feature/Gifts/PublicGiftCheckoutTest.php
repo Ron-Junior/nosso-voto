@@ -10,13 +10,18 @@ use App\Models\PlatformSetting;
 use App\Models\User;
 use App\Models\Wedding;
 use App\Services\GiftWalletService;
+use App\Services\Payments\InstallmentCalculator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as HttpClientRequest;
+use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
 use Tests\TestCase;
 
 class PublicGiftCheckoutTest extends TestCase
 {
     use RefreshDatabase;
+
+    private const VALID_TEST_CPF = '52998224725';
 
     public function test_welcome_page_and_public_gifts_never_expose_fee_or_pass_to_guest_copy(): void
     {
@@ -78,6 +83,7 @@ class PublicGiftCheckoutTest extends TestCase
             ->assertSet('checkoutStep', 'payment')
             ->assertSee('350,00')
             ->assertDontSee('taxa', false)
+            ->assertDontSee('tarifa', false)
             ->assertDontSee('4,99%');
     }
 
@@ -102,9 +108,14 @@ class PublicGiftCheckoutTest extends TestCase
         $this->assertSame(150.0, $breakdownZero['net_couple_amount']);
     }
 
-    public function test_simulated_checkout_credits_net_amount_increments_quota_and_shows_message_on_couple_wall(): void
+    public function test_simulated_pix_and_1x_card_charge_exact_base_price_with_zero_interest(): void
     {
-        PlatformSetting::current()->update(['platform_gift_fee_percent' => '4.99']);
+        PlatformSetting::current()->update([
+            'platform_gift_fee_percent' => '4.99',
+            'gift_card_max_installments' => 12,
+            'gift_card_min_installment_amount' => '20.00',
+            'gift_card_simulated_monthly_interest_percent' => '2.99',
+        ]);
         config(['services.payments.driver' => 'simulated']);
 
         $couple = User::factory()->couple()->create();
@@ -122,10 +133,33 @@ class PublicGiftCheckoutTest extends TestCase
             'wedding_id' => $wedding->id,
             'title' => 'Jantar Especial',
             'base_price' => 200.00,
-            'quota_total' => 2,
+            'quota_total' => 4,
             'quota_sold' => 0,
         ]);
 
+        // 1) Pix checkout
+        Livewire::test(PublicWeddingGifts::class, ['slug' => $wedding->slug])
+            ->call('openCheckout', $gift->id)
+            ->set('guest_name', 'Tio Paulo')
+            ->set('guest_email', 'paulo@exemplo.com')
+            ->set('guest_message', 'Felicidades ao casal!')
+            ->set('payment_method', GiftPurchase::METHOD_PIX)
+            ->call('startCheckout')
+            ->assertSet('checkoutStep', 'payment')
+            ->assertDontSee('taxa', false)
+            ->call('confirmSimulatedPayment')
+            ->assertSet('checkoutStep', 'confirmed')
+            ->assertDontSee('9,98')
+            ->assertDontSee('190,02');
+
+        $pixPurchase = GiftPurchase::query()->where('guest_name', 'Tio Paulo')->firstOrFail();
+        $this->assertSame(GiftPurchase::STATUS_PAID, $pixPurchase->status);
+        $this->assertSame(1, $pixPurchase->installments);
+        $this->assertSame('0.00', (string) $pixPurchase->installment_interest_amount);
+        $this->assertSame('200.00', (string) $pixPurchase->buyer_total_amount);
+        $this->assertNotNull($pixPurchase->pix_qr_code);
+
+        // 2) 1x Credit Card checkout (zero interest)
         Livewire::test(PublicWeddingGifts::class, ['slug' => $wedding->slug])
             ->call('openCheckout', $gift->id)
             ->set('guest_name', 'Padrinho Marcos')
@@ -134,8 +168,19 @@ class PublicGiftCheckoutTest extends TestCase
             ->set('payment_method', GiftPurchase::METHOD_CREDIT_CARD)
             ->call('startCheckout')
             ->assertSet('checkoutStep', 'payment')
-            ->call('confirmSimulatedPayment')
+            ->call('submitCardPayment', [
+                'card_token' => 'tok_sim_1x_valid',
+                'installments' => 1,
+                'payment_method_id' => 'visa',
+                'card_brand' => 'visa',
+                'card_last_four' => '4242',
+                'payer_email' => 'marcos@exemplo.com',
+                'payer_cpf' => self::VALID_TEST_CPF,
+                'simulated_scenario' => 'approved',
+            ])
+            ->assertHasNoErrors()
             ->assertSet('checkoutStep', 'confirmed')
+            ->assertSee('1x de R$ 200,00 sem juros')
             ->assertDontSee('taxa', false)
             ->assertDontSee('9,98')
             ->assertDontSee('190,02');
@@ -143,28 +188,557 @@ class PublicGiftCheckoutTest extends TestCase
         $gift->refresh();
         $wedding->refresh();
 
-        $this->assertSame(1, $gift->quota_sold);
-        $this->assertSame('190.02', (string) $wedding->wallet_balance_available);
-        $this->assertSame('190.02', (string) $wedding->wallet_total_received);
+        $this->assertSame(2, $gift->quota_sold);
+        $this->assertSame('380.04', (string) $wedding->wallet_balance_available);
+        $this->assertSame('380.04', (string) $wedding->wallet_total_received);
 
-        $purchase = GiftPurchase::query()->where('gift_item_id', $gift->id)->firstOrFail();
-        $this->assertSame(GiftPurchase::STATUS_PAID, $purchase->status);
-        $this->assertSame('200.00', (string) $purchase->gross_amount);
-        $this->assertSame('9.98', (string) $purchase->platform_fee_amount);
-        $this->assertSame('190.02', (string) $purchase->net_couple_amount);
-        $this->assertSame(Wedding::GIFT_FEE_MODE_ABSORB, $purchase->fee_mode_snapshot);
-        $this->assertSame('4.99', (string) $purchase->fee_percent_snapshot);
+        $cardPurchase = GiftPurchase::query()->where('guest_name', 'Padrinho Marcos')->firstOrFail();
+        $this->assertSame(GiftPurchase::STATUS_PAID, $cardPurchase->status);
+        $this->assertSame(1, $cardPurchase->installments);
+        $this->assertSame('0.00', (string) $cardPurchase->installment_interest_amount);
+        $this->assertSame('200.00', (string) $cardPurchase->buyer_total_amount);
+        $this->assertSame('200.00', (string) $cardPurchase->gross_amount);
+        $this->assertSame('9.98', (string) $cardPurchase->platform_fee_amount);
+        $this->assertSame('190.02', (string) $cardPurchase->net_couple_amount);
+        $this->assertSame('visa', $cardPurchase->card_brand);
+        $this->assertSame('4242', $cardPurchase->card_last_four);
+    }
 
-        // Couple sees guest message and received value on /presentes, without payment method or installments
+    public function test_installments_respect_limits_pass_interest_to_buyer_and_preserve_couple_net_on_base_price(): void
+    {
+        $settings = PlatformSetting::current();
+        $settings->update([
+            'platform_gift_fee_percent' => '5.00',
+            'gift_card_max_installments' => 6,
+            'gift_card_min_installment_amount' => '20.00',
+            'gift_card_simulated_monthly_interest_percent' => '2.99',
+        ]);
+        config(['services.payments.driver' => 'simulated']);
+
+        // Gift of R$ 50.00 with min installment R$ 20.00 allows up to 2x (50 / 3 < 20)
+        $smallOptions = InstallmentCalculator::calculate(50.00, $settings->fresh());
+        $this->assertCount(2, $smallOptions);
+        $this->assertSame(2, InstallmentCalculator::maxEligibleInstallments(50.00, $settings->fresh()));
+
+        $wedding = Wedding::factory()->create([
+            'slug' => 'camila-e-pedro',
+            'wallet_balance_available' => 0,
+            'wallet_total_received' => 0,
+        ]);
+
+        $smallGift = GiftItem::factory()->create([
+            'wedding_id' => $wedding->id,
+            'title' => 'Brinde Especial',
+            'base_price' => 50.00,
+            'quota_total' => 3,
+            'quota_sold' => 0,
+        ]);
+
+        $largeGift = GiftItem::factory()->create([
+            'wedding_id' => $wedding->id,
+            'title' => 'Lua de Mel Completa',
+            'base_price' => 600.00,
+            'quota_total' => 3,
+            'quota_sold' => 0,
+        ]);
+
+        // Trying 3x on R$ 50.00 must be rejected
+        Livewire::test(PublicWeddingGifts::class, ['slug' => $wedding->slug])
+            ->call('openCheckout', $smallGift->id)
+            ->set('guest_name', 'Convidado Teste')
+            ->set('guest_email', 'teste@exemplo.com')
+            ->set('payment_method', GiftPurchase::METHOD_CREDIT_CARD)
+            ->call('startCheckout')
+            ->call('submitCardPayment', [
+                'card_token' => 'tok_sim_small_invalid',
+                'installments' => 3,
+                'payer_email' => 'teste@exemplo.com',
+                'payer_cpf' => self::VALID_TEST_CPF,
+            ])
+            ->assertHasErrors(['installments']);
+
+        // 6x on R$ 600.00 applies buyer interest while keeping platform fee and couple net strictly over R$ 600.00
+        $expected6x = InstallmentCalculator::forInstallmentCount(600.00, 6, $settings->fresh());
+        $this->assertNotNull($expected6x);
+        $this->assertGreaterThan(600.00, $expected6x->totalAmount);
+        $this->assertGreaterThan(0.0, $expected6x->interestAmount);
+
+        Livewire::test(PublicWeddingGifts::class, ['slug' => $wedding->slug])
+            ->call('openCheckout', $largeGift->id)
+            ->set('guest_name', 'Tia Clara')
+            ->set('guest_email', 'clara@exemplo.com')
+            ->set('guest_message', 'Aproveitem cada instante!')
+            ->set('payment_method', GiftPurchase::METHOD_CREDIT_CARD)
+            ->call('startCheckout')
+            ->call('submitCardPayment', [
+                'card_token' => 'tok_sim_6x_valid',
+                'installments' => 6,
+                'payment_method_id' => 'master',
+                'card_brand' => 'master',
+                'card_last_four' => '8899',
+                'payer_email' => 'clara@exemplo.com',
+                'payer_cpf' => self::VALID_TEST_CPF,
+                'simulated_scenario' => 'approved',
+            ])
+            ->assertHasNoErrors()
+            ->assertSet('checkoutStep', 'confirmed')
+            ->assertSee('6x de R$');
+
+        $purchase = GiftPurchase::query()->where('gift_item_id', $largeGift->id)->firstOrFail();
+        $this->assertSame(6, $purchase->installments);
+        $this->assertSame(number_format($expected6x->installmentAmount, 2, '.', ''), (string) $purchase->installment_amount);
+        $this->assertSame(number_format($expected6x->interestAmount, 2, '.', ''), (string) $purchase->installment_interest_amount);
+        $this->assertSame(number_format($expected6x->totalAmount, 2, '.', ''), (string) $purchase->buyer_total_amount);
+
+        // Couple net and platform fee remain exclusively calculated on base_price = 600.00 (5% = 30.00 -> net 570.00)
+        $this->assertSame('600.00', (string) $purchase->gross_amount);
+        $this->assertSame('30.00', (string) $purchase->platform_fee_amount);
+        $this->assertSame('570.00', (string) $purchase->net_couple_amount);
+        $this->assertSame('570.00', (string) $wedding->fresh()->wallet_balance_available);
+    }
+
+    public function test_pci_dss_rejects_raw_card_fields_and_never_binds_wire_model_to_card_inputs(): void
+    {
+        $wedding = Wedding::factory()->create(['slug' => 'pci-teste']);
+        $gift = GiftItem::factory()->create([
+            'wedding_id' => $wedding->id,
+            'base_price' => 250.00,
+        ]);
+
+        // Blade view must never use wire:model for card PAN, CVV, or expiry
+        $bladeContent = file_get_contents(resource_path('views/livewire/gifts/public-wedding-gifts.blade.php'));
+        $this->assertIsString($bladeContent);
+        $this->assertStringNotContainsString('wire:model="card_number"', $bladeContent);
+        $this->assertStringNotContainsString('wire:model="cvv"', $bladeContent);
+        $this->assertStringNotContainsString('wire:model="card_cvv"', $bladeContent);
+        $this->assertStringNotContainsString('wire:model="card_expiry"', $bladeContent);
+
+        // Submitting forbidden raw PAN/CVV keys is rejected and persists zero rows
+        Livewire::test(PublicWeddingGifts::class, ['slug' => $wedding->slug])
+            ->call('openCheckout', $gift->id)
+            ->set('guest_name', 'Convidado PCI')
+            ->set('guest_email', 'pci@exemplo.com')
+            ->set('payment_method', GiftPurchase::METHOD_CREDIT_CARD)
+            ->call('startCheckout')
+            ->call('submitCardPayment', [
+                'card_number' => '4111111111114242',
+                'cvv' => '123',
+                'card_token' => 'tok_sim_should_block',
+                'installments' => 1,
+                'payer_email' => 'pci@exemplo.com',
+                'payer_cpf' => self::VALID_TEST_CPF,
+            ])
+            ->assertHasErrors(['card_token']);
+
+        // Submitting raw 16-digit PAN inside card_token is also rejected
+        Livewire::test(PublicWeddingGifts::class, ['slug' => $wedding->slug])
+            ->call('openCheckout', $gift->id)
+            ->set('guest_name', 'Convidado PCI')
+            ->set('guest_email', 'pci@exemplo.com')
+            ->set('payment_method', GiftPurchase::METHOD_CREDIT_CARD)
+            ->call('startCheckout')
+            ->call('submitCardPayment', [
+                'card_token' => '4111111111114242',
+                'installments' => 1,
+                'payer_email' => 'pci@exemplo.com',
+                'payer_cpf' => self::VALID_TEST_CPF,
+            ])
+            ->assertHasErrors(['card_token']);
+
+        $this->assertDatabaseCount('gift_purchases', 0);
+    }
+
+    public function test_simulated_in_process_and_rejected_scenarios_preserve_guest_details_and_allow_retry_or_pix(): void
+    {
+        config(['services.payments.driver' => 'simulated']);
+
+        $wedding = Wedding::factory()->create([
+            'slug' => 'julia-e-andre',
+            'wallet_balance_available' => 0,
+        ]);
+
+        $gift = GiftItem::factory()->create([
+            'wedding_id' => $wedding->id,
+            'title' => 'Passeio de Veleiro',
+            'base_price' => 300.00,
+            'quota_total' => 2,
+            'quota_sold' => 0,
+        ]);
+
+        // 1) In-process keeps purchase pending without crediting wallet or consuming quota
+        Livewire::test(PublicWeddingGifts::class, ['slug' => $wedding->slug])
+            ->call('openCheckout', $gift->id)
+            ->set('guest_name', 'Madrinha Sofia')
+            ->set('guest_email', 'sofia@exemplo.com')
+            ->set('guest_message', 'Um brinde ao amor!')
+            ->set('payment_method', GiftPurchase::METHOD_CREDIT_CARD)
+            ->call('startCheckout')
+            ->call('submitCardPayment', [
+                'card_token' => 'tok_sim_in_process',
+                'installments' => 2,
+                'card_brand' => 'visa',
+                'card_last_four' => '1111',
+                'payer_email' => 'sofia@exemplo.com',
+                'payer_cpf' => self::VALID_TEST_CPF,
+                'simulated_scenario' => 'in_process',
+            ])
+            ->assertSet('checkoutStep', 'in_process')
+            ->assertSee('Pagamento em análise pela operadora');
+
+        $pendingPurchase = GiftPurchase::query()->where('guest_name', 'Madrinha Sofia')->firstOrFail();
+        $this->assertSame(GiftPurchase::STATUS_PENDING, $pendingPurchase->status);
+        $this->assertSame('in_process', $pendingPurchase->gateway_status);
+        $this->assertSame(0, $gift->fresh()->quota_sold);
+        $this->assertSame('0.00', (string) $wedding->fresh()->wallet_balance_available);
+
+        // 2) Rejected marks failed without consuming quota and allows switching to Pix preserving name & message
+        Livewire::test(PublicWeddingGifts::class, ['slug' => $wedding->slug])
+            ->call('openCheckout', $gift->id)
+            ->set('guest_name', 'Primo Lucas')
+            ->set('guest_email', 'lucas@exemplo.com')
+            ->set('guest_message', 'Muita felicidade para vocês dois!')
+            ->set('payment_method', GiftPurchase::METHOD_CREDIT_CARD)
+            ->call('startCheckout')
+            ->call('submitCardPayment', [
+                'card_token' => 'tok_sim_rejected',
+                'installments' => 3,
+                'card_brand' => 'elo',
+                'card_last_four' => '9999',
+                'payer_email' => 'lucas@exemplo.com',
+                'payer_cpf' => self::VALID_TEST_CPF,
+                'simulated_scenario' => 'rejected',
+            ])
+            ->assertSet('checkoutStep', 'failed')
+            ->assertSee('Saldo ou limite insuficiente no cartão')
+            ->assertSet('guest_name', 'Primo Lucas')
+            ->assertSet('guest_message', 'Muita felicidade para vocês dois!')
+            ->call('retryCardPayment')
+            ->assertSet('checkoutStep', 'payment')
+            ->assertSet('payment_method', GiftPurchase::METHOD_CREDIT_CARD)
+            ->assertSet('guest_name', 'Primo Lucas')
+            ->assertSet('guest_message', 'Muita felicidade para vocês dois!')
+            ->call('switchToPix')
+            ->assertSet('checkoutStep', 'payment')
+            ->assertSet('payment_method', GiftPurchase::METHOD_PIX)
+            ->assertSet('guest_name', 'Primo Lucas')
+            ->assertSet('guest_message', 'Muita felicidade para vocês dois!')
+            ->call('confirmSimulatedPayment')
+            ->assertSet('checkoutStep', 'confirmed');
+
+        $failedAttempt = GiftPurchase::query()
+            ->where('guest_name', 'Primo Lucas')
+            ->where('status', GiftPurchase::STATUS_FAILED)
+            ->firstOrFail();
+
+        $this->assertSame('rejected', $failedAttempt->gateway_status);
+        $this->assertSame('cc_rejected_insufficient_amount', $failedAttempt->gateway_status_detail);
+
+        $paidPix = GiftPurchase::query()
+            ->where('guest_name', 'Primo Lucas')
+            ->where('status', GiftPurchase::STATUS_PAID)
+            ->firstOrFail();
+
+        $this->assertSame(GiftPurchase::METHOD_PIX, $paidPix->payment_method);
+        $this->assertSame('Muita felicidade para vocês dois!', $paidPix->guest_message);
+        $this->assertSame(1, $gift->fresh()->quota_sold);
+    }
+
+    public function test_mercadopago_gateway_handles_approved_in_process_webhook_rejected_and_pix_with_http_fake(): void
+    {
+        PlatformSetting::current()->update([
+            'platform_gift_fee_percent' => '5.00',
+            'gift_card_max_installments' => 12,
+            'gift_card_min_installment_amount' => '20.00',
+        ]);
+
+        config([
+            'services.payments.driver' => 'mercadopago',
+            'services.payments.mercadopago.public_key' => 'TEST-public-key',
+            'services.payments.mercadopago.access_token' => 'TEST-access-token',
+            'services.payments.mercadopago.webhook_secret' => 'mp_hmac_secret',
+            'services.payments.mercadopago.base_url' => 'https://api.mercadopago.com',
+        ]);
+
+        $wedding = Wedding::factory()->create([
+            'slug' => 'mp-casamento',
+            'wallet_balance_available' => 0,
+            'wallet_total_received' => 0,
+        ]);
+
+        $gift = GiftItem::factory()->create([
+            'wedding_id' => $wedding->id,
+            'title' => 'Fundo Lua de Mel',
+            'base_price' => 300.00,
+            'quota_total' => 5,
+            'quota_sold' => 0,
+        ]);
+
+        Http::fake([
+            'https://api.mercadopago.com/v1/payments/99887702' => Http::response([
+                'id' => 99887702,
+                'status' => 'approved',
+                'status_detail' => 'accredited',
+                'transaction_amount' => 300.00,
+                'installments' => 2,
+                'payment_method_id' => 'master',
+                'card' => ['last_four_digits' => '1234'],
+                'transaction_details' => [
+                    'installment_amount' => 157.50,
+                    'total_paid_amount' => 315.00,
+                ],
+            ], 200),
+            'https://api.mercadopago.com/v1/payments' => function (HttpClientRequest $request) {
+                $payload = $request->data();
+
+                if (($payload['payment_method_id'] ?? null) === 'pix') {
+                    return Http::response([
+                        'id' => 99887704,
+                        'status' => 'pending',
+                        'status_detail' => 'pending_waiting_transfer',
+                        'transaction_amount' => 300.00,
+                        'payment_method_id' => 'pix',
+                        'point_of_interaction' => [
+                            'transaction_data' => [
+                                'qr_code' => '00020101021226870014br.gov.bcb.pixMPQR123',
+                                'qr_code_base64' => 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+                            ],
+                        ],
+                    ], 201);
+                }
+
+                return match ($payload['token'] ?? null) {
+                    'mp_tok_in_process_123' => Http::response([
+                        'id' => 99887702,
+                        'status' => 'in_process',
+                        'status_detail' => 'pending_contingency',
+                        'transaction_amount' => 300.00,
+                        'installments' => 2,
+                        'payment_method_id' => 'master',
+                        'card' => ['last_four_digits' => '1234'],
+                        'transaction_details' => [
+                            'installment_amount' => 157.50,
+                            'total_paid_amount' => 315.00,
+                        ],
+                    ], 201),
+                    'mp_tok_rejected_123' => Http::response([
+                        'id' => 99887703,
+                        'status' => 'rejected',
+                        'status_detail' => 'cc_rejected_insufficient_amount',
+                        'transaction_amount' => 300.00,
+                        'installments' => 1,
+                        'payment_method_id' => 'visa',
+                        'card' => ['last_four_digits' => '0000'],
+                    ], 201),
+                    default => Http::response([
+                        'id' => 99887701,
+                        'status' => 'approved',
+                        'status_detail' => 'accredited',
+                        'transaction_amount' => 300.00,
+                        'installments' => 3,
+                        'payment_method_id' => 'visa',
+                        'card' => ['last_four_digits' => '5544'],
+                        'transaction_details' => [
+                            'installment_amount' => 108.50,
+                            'total_paid_amount' => 325.50,
+                        ],
+                    ], 201),
+                };
+            },
+        ]);
+
+        // A) Immediate approval in 3x with buyer interest
+        Livewire::test(PublicWeddingGifts::class, ['slug' => $wedding->slug])
+            ->call('openCheckout', $gift->id)
+            ->set('guest_name', 'Convidada MP Aprovado')
+            ->set('guest_email', 'aprovado@exemplo.com')
+            ->set('guest_message', 'Parabéns!')
+            ->set('payment_method', GiftPurchase::METHOD_CREDIT_CARD)
+            ->call('startCheckout')
+            ->call('submitCardPayment', [
+                'card_token' => 'mp_tok_approved_123',
+                'installments' => 3,
+                'payment_method_id' => 'visa',
+                'issuer_id' => '1',
+                'payer_email' => 'aprovado@exemplo.com',
+                'payer_cpf' => self::VALID_TEST_CPF,
+            ])
+            ->assertHasNoErrors()
+            ->assertSet('checkoutStep', 'confirmed')
+            ->assertSee('3x de R$ 108,50')
+            ->assertSee('325,50')
+            ->assertSee('5544');
+
+        Http::assertSent(function (HttpClientRequest $request): bool {
+            return $request->url() === 'https://api.mercadopago.com/v1/payments'
+                && $request->hasHeader('X-Idempotency-Key')
+                && (float) $request['transaction_amount'] === 300.0
+                && (int) $request['installments'] === 3
+                && $request['token'] === 'mp_tok_approved_123';
+        });
+
+        $approvedPurchase = GiftPurchase::query()->where('gateway_transaction_id', '99887701')->firstOrFail();
+        $this->assertSame(GiftPurchase::STATUS_PAID, $approvedPurchase->status);
+        $this->assertSame('300.00', (string) $approvedPurchase->gross_amount);
+        $this->assertSame('15.00', (string) $approvedPurchase->platform_fee_amount);
+        $this->assertSame('285.00', (string) $approvedPurchase->net_couple_amount);
+        $this->assertSame('25.50', (string) $approvedPurchase->installment_interest_amount);
+        $this->assertSame('325.50', (string) $approvedPurchase->buyer_total_amount);
+        $this->assertSame(1, $gift->fresh()->quota_sold);
+        $this->assertSame('285.00', (string) $wedding->fresh()->wallet_balance_available);
+
+        // B) Async analysis: in_process -> official webhook GET /v1/payments/{id} approved
+        Livewire::test(PublicWeddingGifts::class, ['slug' => $wedding->slug])
+            ->call('openCheckout', $gift->id)
+            ->set('guest_name', 'Convidada MP Analise')
+            ->set('guest_email', 'analise@exemplo.com')
+            ->set('payment_method', GiftPurchase::METHOD_CREDIT_CARD)
+            ->call('startCheckout')
+            ->call('submitCardPayment', [
+                'card_token' => 'mp_tok_in_process_123',
+                'installments' => 2,
+                'payment_method_id' => 'master',
+                'payer_email' => 'analise@exemplo.com',
+                'payer_cpf' => self::VALID_TEST_CPF,
+            ])
+            ->assertSet('checkoutStep', 'in_process');
+
+        $inProcessPurchase = GiftPurchase::query()->where('gateway_transaction_id', '99887702')->firstOrFail();
+        $this->assertSame(GiftPurchase::STATUS_PENDING, $inProcessPurchase->status);
+        $this->assertSame(1, $gift->fresh()->quota_sold);
+
+        $ts = '1733930000';
+        $requestId = 'req-mp-001';
+        $validHmac = hash_hmac('sha256', "id:99887702;request-id:{$requestId};ts:{$ts};", 'mp_hmac_secret');
+
+        // Invalid x-signature returns 401
+        $this->postJson('/api/v1/webhooks/payments/mercadopago?data.id=99887702', [
+            'action' => 'payment.updated',
+            'data' => ['id' => '99887702'],
+        ], [
+            'x-request-id' => $requestId,
+            'x-signature' => "ts={$ts},v1=deadbeef",
+        ])->assertUnauthorized();
+
+        // Valid x-signature fetches GET /v1/payments/99887702 and confirms idempotently
+        $this->postJson('/api/v1/webhooks/payments/mercadopago?data.id=99887702', [
+            'action' => 'payment.updated',
+            'data' => ['id' => '99887702'],
+        ], [
+            'x-request-id' => $requestId,
+            'x-signature' => "ts={$ts},v1={$validHmac}",
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'paid')
+            ->assertJsonPath('data.quota_sold', 2);
+
+        // Idempotent replay does not double-credit
+        $this->postJson('/api/v1/webhooks/payments/mercadopago?data.id=99887702', [
+            'action' => 'payment.updated',
+            'data' => ['id' => '99887702'],
+        ], [
+            'x-request-id' => $requestId,
+            'x-signature' => "ts={$ts},v1={$validHmac}",
+        ])->assertOk();
+
+        $this->assertSame(2, $gift->fresh()->quota_sold);
+        $this->assertSame('570.00', (string) $wedding->fresh()->wallet_balance_available);
+
+        // C) Rejected card marks failed without consuming quota
+        Livewire::test(PublicWeddingGifts::class, ['slug' => $wedding->slug])
+            ->call('openCheckout', $gift->id)
+            ->set('guest_name', 'Convidado Recusado')
+            ->set('guest_email', 'recusado@exemplo.com')
+            ->set('payment_method', GiftPurchase::METHOD_CREDIT_CARD)
+            ->call('startCheckout')
+            ->call('submitCardPayment', [
+                'card_token' => 'mp_tok_rejected_123',
+                'installments' => 1,
+                'payment_method_id' => 'visa',
+                'payer_email' => 'recusado@exemplo.com',
+                'payer_cpf' => self::VALID_TEST_CPF,
+            ])
+            ->assertSet('checkoutStep', 'failed')
+            ->assertSee('Saldo ou limite insuficiente no cartão');
+
+        $rejectedPurchase = GiftPurchase::query()->where('gateway_transaction_id', '99887703')->firstOrFail();
+        $this->assertSame(GiftPurchase::STATUS_FAILED, $rejectedPurchase->status);
+        $this->assertSame('cc_rejected_insufficient_amount', $rejectedPurchase->gateway_status_detail);
+        $this->assertSame(2, $gift->fresh()->quota_sold);
+
+        // D) Pix with QR Code & Copia e Cola
+        Livewire::test(PublicWeddingGifts::class, ['slug' => $wedding->slug])
+            ->call('openCheckout', $gift->id)
+            ->set('guest_name', 'Convidada Pix MP')
+            ->set('guest_email', 'pixmp@exemplo.com')
+            ->set('payment_method', GiftPurchase::METHOD_PIX)
+            ->call('startCheckout')
+            ->assertSet('checkoutStep', 'payment')
+            ->assertSee('00020101021226870014br.gov.bcb.pixMPQR123')
+            ->assertSee('data:image/png;base64,iVBORw0KGgoAAAANSUhEUg');
+
+        $pixMpPurchase = GiftPurchase::query()->where('gateway_transaction_id', '99887704')->firstOrFail();
+        $this->assertSame('00020101021226870014br.gov.bcb.pixMPQR123', $pixMpPurchase->pix_qr_code);
+        $this->assertNotNull($pixMpPurchase->pix_qr_code_base64);
+    }
+
+    public function test_couple_wallet_wall_never_exposes_payment_method_installments_card_details_or_failed_attempts(): void
+    {
+        $couple = User::factory()->couple()->create();
+        $wedding = Wedding::factory()->create([
+            'user_id' => $couple->id,
+            'gift_fee_acknowledged_at' => now(),
+            'wallet_balance_available' => 570.00,
+            'wallet_total_received' => 570.00,
+        ]);
+
+        $gift = GiftItem::factory()->create([
+            'wedding_id' => $wedding->id,
+            'title' => 'Jantar em Veneza',
+            'base_price' => 600.00,
+            'quota_total' => 2,
+            'quota_sold' => 1,
+        ]);
+
+        GiftPurchase::factory()->paid()->create([
+            'wedding_id' => $wedding->id,
+            'gift_item_id' => $gift->id,
+            'guest_name' => 'Tia Beatriz',
+            'guest_message' => 'Curtam muito Veneza!',
+            'payment_method' => GiftPurchase::METHOD_CREDIT_CARD,
+            'installments' => 6,
+            'installment_amount' => 110.75,
+            'installment_interest_amount' => 64.50,
+            'buyer_total_amount' => 664.50,
+            'card_brand' => 'visa',
+            'card_last_four' => '4242',
+            'gross_amount' => 600.00,
+            'platform_fee_amount' => 30.00,
+            'net_couple_amount' => 570.00,
+            'fee_percent_snapshot' => 5.00,
+        ]);
+
+        GiftPurchase::factory()->failed()->create([
+            'wedding_id' => $wedding->id,
+            'gift_item_id' => $gift->id,
+            'guest_name' => 'Tentativa Recusada Oculta',
+            'guest_message' => 'Nao deve aparecer',
+        ]);
+
         $this->actingAs($couple);
 
         Livewire::test(CoupleGiftsWallet::class)
-            ->assertSee('Padrinho Marcos')
-            ->assertSee('Aproveitem muito cada momento juntos!')
-            ->assertSee('200,00')
-            ->assertSee('9,98')
-            ->assertSee('190,02')
-            ->assertDontSee('Cartão de Crédito');
+            ->assertSee('Tia Beatriz')
+            ->assertSee('Curtam muito Veneza!')
+            ->assertSee('600,00')
+            ->assertSee('30,00')
+            ->assertSee('570,00')
+            ->assertDontSee('Cartão de Crédito')
+            ->assertDontSee('6x')
+            ->assertDontSee('parcelas', false)
+            ->assertDontSee('664,50')
+            ->assertDontSee('visa', false)
+            ->assertDontSee('4242')
+            ->assertDontSee('Tentativa Recusada Oculta');
     }
 
     public function test_payment_webhooks_confirm_asaas_and_mercadopago_idempotently_and_validate_secrets(): void
@@ -172,6 +746,7 @@ class PublicGiftCheckoutTest extends TestCase
         config([
             'services.payments.asaas.webhook_token' => 'asaas_secret_123',
             'services.payments.mercadopago.webhook_secret' => 'mp_secret_456',
+            'services.payments.mercadopago.access_token' => null,
         ]);
 
         $wedding = Wedding::factory()->create([

@@ -25,6 +25,12 @@ class PlatformSettings extends Component
 
     public string $platform_gift_fee_percent = '4.99';
 
+    public int $gift_card_max_installments = 12;
+
+    public string $gift_card_min_installment_amount = '20.00';
+
+    public string $gift_card_simulated_monthly_interest_percent = '2.99';
+
     public string $regional_highlight_monthly_price = '69.90';
 
     public string $portfolio_monthly_price = '39.90';
@@ -62,6 +68,9 @@ class PlatformSettings extends Component
 
         $this->paywall_pinterest_inspirations_enabled = (bool) $settings->paywall_pinterest_inspirations_enabled;
         $this->platform_gift_fee_percent = (string) $settings->platform_gift_fee_percent;
+        $this->gift_card_max_installments = max(1, min(12, (int) $settings->gift_card_max_installments));
+        $this->gift_card_min_installment_amount = (string) $settings->gift_card_min_installment_amount;
+        $this->gift_card_simulated_monthly_interest_percent = (string) $settings->gift_card_simulated_monthly_interest_percent;
         $this->regional_highlight_monthly_price = (string) $settings->regional_highlight_monthly_price;
         $this->portfolio_monthly_price = (string) $settings->portfolio_monthly_price;
         $this->banner_cycle_months = (int) $settings->banner_cycle_months;
@@ -115,12 +124,16 @@ class PlatformSettings extends Component
         $validated = $this->validate([
             'paywall_pinterest_inspirations_enabled' => ['boolean'],
             'platform_gift_fee_percent' => ['required', 'numeric', 'min:0', 'max:100'],
+            'gift_card_max_installments' => ['required', 'integer', 'min:1', 'max:12'],
+            'gift_card_min_installment_amount' => ['required', 'numeric', 'min:1', 'max:10000'],
+            'gift_card_simulated_monthly_interest_percent' => ['required', 'numeric', 'min:0', 'max:25'],
             'regional_highlight_monthly_price' => ['required', 'numeric', 'min:0'],
             'portfolio_monthly_price' => ['required', 'numeric', 'min:0'],
             'banner_cycle_months' => ['required', 'integer', 'min:1', 'max:24'],
             'banner_max_slots' => ['required', 'integer', 'min:1', 'max:'.BannerCycle::HARD_MAX_SLOTS],
             'banner_cycle_price' => ['required', 'numeric', 'min:0'],
         ], [
+            'gift_card_max_installments.max' => 'O parcelamento máximo permitido no cartão é de 12x.',
             'banner_max_slots.max' => 'O Banner Principal permite no máximo '.BannerCycle::HARD_MAX_SLOTS.' vagas por ciclo.',
         ]);
 

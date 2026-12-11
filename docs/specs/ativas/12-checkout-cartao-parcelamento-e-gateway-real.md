@@ -1,7 +1,7 @@
 # Spec 12 — Checkout de Cartão com Parcelamento (Juros ao Comprador) e Gateway Real
 
-- **Status:** Ativa
-- **Dependências:** [08-lista-de-presentes-taxas-e-carteira-pix](../arquivadas/08-lista-de-presentes-taxas-e-carteira-pix.md)
+- **Status:** Concluída
+- **Dependências:** [08-lista-de-presentes-taxas-e-carteira-pix](08-lista-de-presentes-taxas-e-carteira-pix.md)
 
 ## 1. Objetivo
 Implementar o checkout completo de **Cartão de Crédito com parcelamento (1x a 12x, juros repassados ao comprador a partir de 2x)** e a integração real com o **Mercado Pago (Checkout Bricks + Payments API)** para Cartão e Pix na página pública `/casamento/{slug}`, mantendo o driver `simulated` para testes locais, garantindo conformidade **PCI-DSS** (tokenização no navegador) e preservando a **privacidade no painel dos noivos** (que exibe apenas o valor recebido e a mensagem do convidado, nunca forma de pagamento ou número de parcelas).
@@ -62,8 +62,8 @@ Implementar o checkout completo de **Cartão de Crédito com parcelamento (1x a 
 - `/admin/configuracoes` (`PlatformSettings`): novos campos para configurar `gift_card_max_installments`, `gift_card_min_installment_amount` e `gift_card_simulated_monthly_interest_percent`.
 
 ## 6. Critérios de Aceite
-- [ ] Pix e Cartão `1x` cobram exatamente `base_price` (`installment_interest_amount = 0`, `buyer_total_amount = gross_amount`), sem exibir taxa da plataforma ao convidado.
-- [ ] Cartão em `2x` a `12x` respeita o limite máximo e parcela mínima configurados, aplica juros do parcelamento ao convidado (`buyer_total_amount > gross_amount`) e mantém `platform_fee_amount` e `net_couple_amount` calculados sobre `base_price`.
-- [ ] Nenhum dado completo de cartão (PAN, CVV, validade) trafega ao backend ou é salvo no banco (apenas token, bandeira e últimos 4 dígitos).
-- [ ] `MercadoPagoPaymentGateway` coberto por testes com `Http::fake()` para aprovação imediata, análise assíncrona (`in_process` → webhook `approved`), recusa (`rejected` → `failed` sem consumir cota) e Pix com QR Code.
-- [ ] Painel `/presentes` exibe apenas valor recebido e mensagem dos convidados, sem expor forma de pagamento nem número de parcelas.
+- [x] Pix e Cartão `1x` cobram exatamente `base_price` (`installment_interest_amount = 0`, `buyer_total_amount = gross_amount`), sem exibir taxa da plataforma ao convidado.
+- [x] Cartão em `2x` a `12x` respeita o limite máximo e parcela mínima configurados, aplica juros do parcelamento ao convidado (`buyer_total_amount > gross_amount`) e mantém `platform_fee_amount` e `net_couple_amount` calculados sobre `base_price`.
+- [x] Nenhum dado completo de cartão (PAN, CVV, validade) trafega ao backend ou é salvo no banco (apenas token, bandeira e últimos 4 dígitos).
+- [x] `MercadoPagoPaymentGateway` coberto por testes com `Http::fake()` para aprovação imediata, análise assíncrona (`in_process` → webhook `approved`), recusa (`rejected` → `failed` sem consumir cota) e Pix com QR Code.
+- [x] Painel `/presentes` exibe apenas valor recebido e mensagem dos convidados, sem expor forma de pagamento nem número de parcelas.

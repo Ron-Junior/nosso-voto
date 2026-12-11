@@ -86,6 +86,53 @@
             </div>
 
             <div>
+                <label for="gift_card_max_installments" class="block text-sm font-medium text-[#2C2523] mb-1.5">
+                    Máximo de Parcelas no Cartão (1x a 12x)
+                </label>
+                <input id="gift_card_max_installments"
+                       type="number"
+                       min="1"
+                       max="12"
+                       wire:model="gift_card_max_installments"
+                       class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-3 min-h-[48px] text-sm tabular-nums text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
+                @error('gift_card_max_installments')
+                    <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
+                @enderror
+            </div>
+
+            <div>
+                <label for="gift_card_min_installment_amount" class="block text-sm font-medium text-[#2C2523] mb-1.5">
+                    Valor Mínimo da Parcela (R$)
+                </label>
+                <input id="gift_card_min_installment_amount"
+                       type="number"
+                       step="0.01"
+                       min="1"
+                       max="10000"
+                       wire:model="gift_card_min_installment_amount"
+                       class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-3 min-h-[48px] text-sm tabular-nums text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
+                @error('gift_card_min_installment_amount')
+                    <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
+                @enderror
+            </div>
+
+            <div>
+                <label for="gift_card_simulated_monthly_interest_percent" class="block text-sm font-medium text-[#2C2523] mb-1.5">
+                    Juros Mensal Simulado no Cartão (% a partir de 2x)
+                </label>
+                <input id="gift_card_simulated_monthly_interest_percent"
+                       type="number"
+                       step="0.01"
+                       min="0"
+                       max="25"
+                       wire:model="gift_card_simulated_monthly_interest_percent"
+                       class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-3 min-h-[48px] text-sm tabular-nums text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
+                @error('gift_card_simulated_monthly_interest_percent')
+                    <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
+                @enderror
+            </div>
+
+            <div>
                 <label for="regional_highlight_monthly_price" class="block text-sm font-medium text-[#2C2523] mb-1.5">
                     Destaque Regional Mensal (R$)
                 </label>

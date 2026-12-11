@@ -16,6 +16,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'guest_email',
     'guest_message',
     'payment_method',
+    'installments',
+    'installment_amount',
+    'installment_interest_amount',
+    'buyer_total_amount',
+    'card_brand',
+    'card_last_four',
     'gross_amount',
     'platform_fee_amount',
     'net_couple_amount',
@@ -23,6 +29,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'fee_mode_snapshot',
     'gateway_provider',
     'gateway_transaction_id',
+    'gateway_status',
+    'gateway_status_detail',
+    'pix_qr_code',
+    'pix_qr_code_base64',
     'status',
     'paid_at',
 ])]
@@ -44,16 +54,27 @@ class GiftPurchase extends Model
 
     public const STATUS_PAID = 'paid';
 
+    public const STATUS_FAILED = 'failed';
+
     public const STATUSES = [
         self::STATUS_PENDING,
         self::STATUS_PAID,
+        self::STATUS_FAILED,
     ];
 
     public const PROVIDER_ASAAS = 'asaas';
 
     public const PROVIDER_MERCADOPAGO = 'mercadopago';
 
+    public const PROVIDER_SIMULATED = 'simulated';
+
     public const PROVIDERS = [
+        self::PROVIDER_ASAAS,
+        self::PROVIDER_MERCADOPAGO,
+        self::PROVIDER_SIMULATED,
+    ];
+
+    public const WEBHOOK_PROVIDERS = [
         self::PROVIDER_ASAAS,
         self::PROVIDER_MERCADOPAGO,
     ];
@@ -69,6 +90,22 @@ class GiftPurchase extends Model
             $purchase->gateway_provider = filled($purchase->gateway_provider)
                 ? $purchase->gateway_provider
                 : self::PROVIDER_ASAAS;
+            $purchase->installments = max(1, (int) ($purchase->installments ?? 1));
+            $purchase->installment_interest_amount = round(max(0.0, (float) ($purchase->installment_interest_amount ?? 0)), 2);
+
+            if ($purchase->buyer_total_amount === null) {
+                $purchase->buyer_total_amount = round(
+                    (float) $purchase->gross_amount + (float) $purchase->installment_interest_amount,
+                    2,
+                );
+            }
+
+            if ($purchase->installment_amount === null && (float) $purchase->buyer_total_amount > 0) {
+                $purchase->installment_amount = round(
+                    (float) $purchase->buyer_total_amount / $purchase->installments,
+                    2,
+                );
+            }
         });
     }
 
@@ -87,9 +124,24 @@ class GiftPurchase extends Model
         return $query->where('status', self::STATUS_PAID);
     }
 
+    public function scopeFailed(Builder $query): Builder
+    {
+        return $query->where('status', self::STATUS_FAILED);
+    }
+
     public function isPaid(): bool
     {
         return $this->status === self::STATUS_PAID;
+    }
+
+    public function isPending(): bool
+    {
+        return $this->status === self::STATUS_PENDING;
+    }
+
+    public function isFailed(): bool
+    {
+        return $this->status === self::STATUS_FAILED;
     }
 
     public function paymentMethodLabel(): string
@@ -104,6 +156,7 @@ class GiftPurchase extends Model
     {
         return match ($this->status) {
             self::STATUS_PAID => 'Confirmado',
+            self::STATUS_FAILED => 'Recusado',
             default => 'Aguardando pagamento',
         };
     }
@@ -116,6 +169,10 @@ class GiftPurchase extends Model
     protected function casts(): array
     {
         return [
+            'installments' => 'integer',
+            'installment_amount' => 'decimal:2',
+            'installment_interest_amount' => 'decimal:2',
+            'buyer_total_amount' => 'decimal:2',
             'gross_amount' => 'decimal:2',
             'platform_fee_amount' => 'decimal:2',
             'net_couple_amount' => 'decimal:2',

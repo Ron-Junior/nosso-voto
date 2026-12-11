@@ -9,6 +9,7 @@ use App\Models\GiftPurchase;
 use App\Models\PlatformSetting;
 use App\Models\WalletWithdrawal;
 use App\Models\Wedding;
+use App\Services\Payments\Data\PaymentResult;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -56,8 +57,18 @@ class GiftWalletService
      *     guest_email?: ?string,
      *     guest_message?: ?string,
      *     payment_method: string,
+     *     installments?: int,
+     *     installment_amount?: ?float,
+     *     installment_interest_amount?: float,
+     *     buyer_total_amount?: ?float,
+     *     card_brand?: ?string,
+     *     card_last_four?: ?string,
      *     gateway_provider?: ?string,
      *     gateway_transaction_id?: ?string,
+     *     gateway_status?: ?string,
+     *     gateway_status_detail?: ?string,
+     *     pix_qr_code?: ?string,
+     *     pix_qr_code_base64?: ?string,
      * }  $data
      *
      * @throws GiftQuotaExhaustedException
@@ -91,6 +102,15 @@ class GiftWalletService
                 ? trim((string) $data['gateway_transaction_id'])
                 : 'pay_'.Str::lower(Str::random(24));
 
+            $installments = max(1, (int) ($data['installments'] ?? 1));
+            $interestAmount = round(max(0.0, (float) ($data['installment_interest_amount'] ?? 0)), 2);
+            $buyerTotalAmount = isset($data['buyer_total_amount'])
+                ? round((float) $data['buyer_total_amount'], 2)
+                : round($breakdown['gross_amount'] + $interestAmount, 2);
+            $installmentAmount = isset($data['installment_amount'])
+                ? round((float) $data['installment_amount'], 2)
+                : round($buyerTotalAmount / $installments, 2);
+
             return GiftPurchase::query()->create([
                 'wedding_id' => $wedding->id,
                 'gift_item_id' => $lockedItem->id,
@@ -98,6 +118,12 @@ class GiftWalletService
                 'guest_email' => filled($data['guest_email'] ?? null) ? trim((string) $data['guest_email']) : null,
                 'guest_message' => filled($data['guest_message'] ?? null) ? trim((string) $data['guest_message']) : null,
                 'payment_method' => $data['payment_method'],
+                'installments' => $installments,
+                'installment_amount' => $installmentAmount,
+                'installment_interest_amount' => $interestAmount,
+                'buyer_total_amount' => $buyerTotalAmount,
+                'card_brand' => filled($data['card_brand'] ?? null) ? trim((string) $data['card_brand']) : null,
+                'card_last_four' => filled($data['card_last_four'] ?? null) ? trim((string) $data['card_last_four']) : null,
                 'gross_amount' => $breakdown['gross_amount'],
                 'platform_fee_amount' => $breakdown['platform_fee_amount'],
                 'net_couple_amount' => $breakdown['net_couple_amount'],
@@ -105,6 +131,10 @@ class GiftWalletService
                 'fee_mode_snapshot' => $breakdown['fee_mode'],
                 'gateway_provider' => $provider,
                 'gateway_transaction_id' => $transactionId,
+                'gateway_status' => filled($data['gateway_status'] ?? null) ? trim((string) $data['gateway_status']) : 'pending',
+                'gateway_status_detail' => filled($data['gateway_status_detail'] ?? null) ? trim((string) $data['gateway_status_detail']) : null,
+                'pix_qr_code' => $data['pix_qr_code'] ?? null,
+                'pix_qr_code_base64' => $data['pix_qr_code_base64'] ?? null,
                 'status' => GiftPurchase::STATUS_PENDING,
                 'paid_at' => null,
             ]);
@@ -145,6 +175,9 @@ class GiftWalletService
 
             $lockedPurchase->update([
                 'status' => GiftPurchase::STATUS_PAID,
+                'gateway_status' => filled($lockedPurchase->gateway_status) && $lockedPurchase->gateway_status !== 'pending'
+                    ? $lockedPurchase->gateway_status
+                    : 'approved',
                 'paid_at' => $lockedPurchase->paid_at ?? now(),
             ]);
 
@@ -161,6 +194,88 @@ class GiftWalletService
 
             return $lockedPurchase->fresh(['giftItem', 'wedding']);
         });
+    }
+
+    /**
+     * Mark a purchase attempt as failed without consuming quotas or crediting the couple wallet.
+     */
+    public function markPurchaseFailed(
+        GiftPurchase $purchase,
+        ?string $gatewayStatus = 'rejected',
+        ?string $gatewayStatusDetail = null,
+    ): GiftPurchase {
+        return DB::transaction(function () use ($purchase, $gatewayStatus, $gatewayStatusDetail): GiftPurchase {
+            $lockedPurchase = GiftPurchase::query()
+                ->whereKey($purchase->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedPurchase->status === GiftPurchase::STATUS_PAID) {
+                return $lockedPurchase->fresh(['giftItem', 'wedding']);
+            }
+
+            $lockedPurchase->update([
+                'status' => GiftPurchase::STATUS_FAILED,
+                'gateway_status' => filled($gatewayStatus) ? $gatewayStatus : 'rejected',
+                'gateway_status_detail' => $gatewayStatusDetail,
+            ]);
+
+            return $lockedPurchase->fresh(['giftItem', 'wedding']);
+        });
+    }
+
+    /**
+     * Persist gateway response metadata and apply status transition (paid, failed, or pending).
+     *
+     * Never alters gross_amount, platform_fee_amount, or net_couple_amount (which always come from base_price).
+     *
+     * @throws GiftQuotaExhaustedException
+     */
+    public function applyPaymentResult(GiftPurchase $purchase, PaymentResult $result): GiftPurchase
+    {
+        $updatedPurchase = DB::transaction(function () use ($purchase, $result): GiftPurchase {
+            $lockedPurchase = GiftPurchase::query()
+                ->whereKey($purchase->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $grossAmount = round((float) $lockedPurchase->gross_amount, 2);
+            $installments = max(1, $result->installments);
+            $interestAmount = $installments === 1 ? 0.0 : round(max(0.0, $result->interestAmount), 2);
+            $buyerTotalAmount = $installments === 1
+                ? $grossAmount
+                : ($result->buyerTotalAmount > 0 ? round($result->buyerTotalAmount, 2) : round($grossAmount + $interestAmount, 2));
+            $installmentAmount = $installments === 1
+                ? $grossAmount
+                : ($result->installmentAmount > 0 ? round($result->installmentAmount, 2) : round($buyerTotalAmount / $installments, 2));
+
+            $lockedPurchase->update([
+                'gateway_provider' => $result->provider,
+                'gateway_transaction_id' => $result->transactionId,
+                'gateway_status' => $result->status,
+                'gateway_status_detail' => $result->statusDetail,
+                'installments' => $installments,
+                'installment_amount' => $installmentAmount,
+                'installment_interest_amount' => $interestAmount,
+                'buyer_total_amount' => $buyerTotalAmount,
+                'card_brand' => $result->cardBrand ?? $lockedPurchase->card_brand,
+                'card_last_four' => $result->cardLastFour ?? $lockedPurchase->card_last_four,
+                'pix_qr_code' => $result->pixQrCode ?? $lockedPurchase->pix_qr_code,
+                'pix_qr_code_base64' => $result->pixQrCodeBase64 ?? $lockedPurchase->pix_qr_code_base64,
+            ]);
+
+            return $lockedPurchase;
+        });
+
+        if ($result->isApproved()) {
+            return $this->confirmPurchase($updatedPurchase);
+        }
+
+        if ($result->isRejected()) {
+            return $this->markPurchaseFailed($updatedPurchase, $result->status, $result->statusDetail);
+        }
+
+        return $updatedPurchase->fresh(['giftItem', 'wedding']);
     }
 
     /**

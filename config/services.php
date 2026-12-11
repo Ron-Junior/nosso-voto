@@ -61,7 +61,11 @@ return [
             'webhook_token' => env('ASAAS_WEBHOOK_TOKEN'),
         ],
         'mercadopago' => [
+            'public_key' => env('MERCADOPAGO_PUBLIC_KEY'),
+            'access_token' => env('MERCADOPAGO_ACCESS_TOKEN'),
             'webhook_secret' => env('MERCADOPAGO_WEBHOOK_SECRET'),
+            'base_url' => env('MERCADOPAGO_API_BASE_URL', 'https://api.mercadopago.com'),
+            'timeout' => (int) env('MERCADOPAGO_API_TIMEOUT', 15),
         ],
     ],
 

@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Api;
 
 use App\Exceptions\GiftQuotaExhaustedException;
+use App\Exceptions\PaymentGatewayException;
 use App\Http\Controllers\Controller;
 use App\Models\GiftPurchase;
 use App\Services\GiftWalletService;
+use App\Services\Payments\MercadoPagoPaymentGateway;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -16,10 +18,11 @@ class PaymentWebhookController extends Controller
         Request $request,
         string $provider,
         GiftWalletService $giftWalletService,
+        MercadoPagoPaymentGateway $mercadoPagoGateway,
     ): JsonResponse {
         $normalizedProvider = Str::lower(trim($provider));
 
-        if (! in_array($normalizedProvider, GiftPurchase::PROVIDERS, true)) {
+        if (! in_array($normalizedProvider, GiftPurchase::WEBHOOK_PROVIDERS, true)) {
             return response()->json([
                 'message' => 'Provedor de pagamento não suportado.',
             ], 404);
@@ -31,12 +34,42 @@ class PaymentWebhookController extends Controller
             ], 401);
         }
 
+        if (
+            $normalizedProvider === GiftPurchase::PROVIDER_MERCADOPAGO
+            && filled(config('services.payments.mercadopago.access_token'))
+        ) {
+            return $this->handleOfficialMercadoPagoWebhook($request, $giftWalletService, $mercadoPagoGateway);
+        }
+
         $purchase = $this->resolvePurchase($request, $normalizedProvider);
 
         if ($purchase === null) {
             return response()->json([
                 'message' => 'Transação de presente não encontrada.',
             ], 404);
+        }
+
+        if ($this->isRejectedNotification($request, $normalizedProvider)) {
+            $statusDetail = (string) (
+                $request->input('payment.status_detail')
+                ?? $request->input('data.status_detail')
+                ?? $request->input('status_detail')
+                ?? ''
+            );
+
+            $failed = $giftWalletService->markPurchaseFailed(
+                $purchase,
+                'rejected',
+                $statusDetail !== '' ? $statusDetail : null,
+            );
+
+            return response()->json([
+                'message' => 'Pagamento recusado pelo provedor.',
+                'data' => [
+                    'purchase_id' => $failed->id,
+                    'status' => $failed->status,
+                ],
+            ], 200);
         }
 
         if (! $this->isPaidNotification($request, $normalizedProvider)) {
@@ -68,6 +101,88 @@ class PaymentWebhookController extends Controller
         ], 200);
     }
 
+    private function handleOfficialMercadoPagoWebhook(
+        Request $request,
+        GiftWalletService $giftWalletService,
+        MercadoPagoPaymentGateway $mercadoPagoGateway,
+    ): JsonResponse {
+        $paymentId = trim((string) (
+            $request->input('data.id')
+            ?? $request->query('data_id')
+            ?? $request->query('data.id')
+            ?? $request->input('id')
+            ?? ''
+        ));
+
+        if ($paymentId === '') {
+            return response()->json([
+                'message' => 'Identificador do pagamento não informado no webhook.',
+            ], 400);
+        }
+
+        try {
+            $result = $mercadoPagoGateway->fetchPaymentStatus($paymentId);
+        } catch (PaymentGatewayException $exception) {
+            return response()->json([
+                'message' => $exception->getMessage(),
+            ], 502);
+        }
+
+        $purchase = GiftPurchase::query()
+            ->where('gateway_transaction_id', $result->transactionId)
+            ->first();
+
+        if ($purchase === null && is_numeric($result->externalReference)) {
+            $purchase = GiftPurchase::query()->find((int) $result->externalReference);
+        }
+
+        if ($purchase === null) {
+            return response()->json([
+                'message' => 'Transação de presente não encontrada.',
+            ], 404);
+        }
+
+        try {
+            $updated = $giftWalletService->applyPaymentResult($purchase, $result);
+        } catch (GiftQuotaExhaustedException $exception) {
+            return response()->json([
+                'message' => $exception->getMessage(),
+            ], 409);
+        }
+
+        if ($updated->isPaid()) {
+            return response()->json([
+                'message' => 'Pagamento confirmado com sucesso.',
+                'data' => [
+                    'purchase_id' => $updated->id,
+                    'status' => $updated->status,
+                    'quota_sold' => $updated->giftItem?->quota_sold,
+                    'wallet_balance_available' => (float) ($updated->wedding?->wallet_balance_available ?? 0),
+                ],
+            ], 200);
+        }
+
+        if ($updated->isFailed()) {
+            return response()->json([
+                'message' => 'Pagamento recusado pelo provedor.',
+                'data' => [
+                    'purchase_id' => $updated->id,
+                    'status' => $updated->status,
+                    'gateway_status' => $updated->gateway_status,
+                ],
+            ], 200);
+        }
+
+        return response()->json([
+            'message' => 'Evento recebido aguardando aprovação.',
+            'data' => [
+                'purchase_id' => $updated->id,
+                'status' => $updated->status,
+                'gateway_status' => $updated->gateway_status,
+            ],
+        ], 202);
+    }
+
     private function hasValidSecret(Request $request, string $provider): bool
     {
         if ($provider === GiftPurchase::PROVIDER_ASAAS) {
@@ -86,6 +201,10 @@ class PaymentWebhookController extends Controller
 
         if ($expected === '') {
             return true;
+        }
+
+        if ($request->hasHeader('x-signature')) {
+            return MercadoPagoPaymentGateway::validateWebhookSignature($request, $expected);
         }
 
         $provided = (string) ($request->header('x-webhook-secret') ?? $request->header('X-Webhook-Token') ?? '');
@@ -155,5 +274,21 @@ class PaymentWebhookController extends Controller
 
         return in_array($event, ['PAYMENT_APPROVED', 'PAYMENT_PAID'], true)
             || ($action === 'payment.updated' && $status === 'approved');
+    }
+
+    private function isRejectedNotification(Request $request, string $provider): bool
+    {
+        $status = Str::lower(trim((string) (
+            $request->input('payment.status')
+            ?? $request->input('data.status')
+            ?? $request->input('status')
+            ?? ''
+        )));
+
+        if ($provider === GiftPurchase::PROVIDER_ASAAS) {
+            return in_array($status, ['refunded', 'chargeback_requested', 'failed'], true);
+        }
+
+        return in_array($status, ['rejected', 'cancelled', 'failed'], true);
     }
 }
