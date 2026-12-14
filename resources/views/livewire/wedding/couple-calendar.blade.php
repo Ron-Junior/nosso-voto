@@ -1,10 +1,5 @@
 <div class="space-y-6"
-     x-data="{
-         closeEventModal() {
-             $wire.showEventModal = false;
-         }
-     }"
-     @keydown.escape.window="if ($wire.showEventModal) closeEventModal()">
+     @keydown.escape.window="if ($wire.showEventModal) { $wire.closeEventModal(); }">
     <x-toast :message="$statusMessage" />
 
     {{-- Header --}}
@@ -611,7 +606,7 @@
 
     {{-- New / Edit Event Modal --}}
     @if ($showEventModal)
-        <div @click.self="closeEventModal()"
+        <div @click.self="$wire.closeEventModal()"
              class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#2C2523]/50 p-0 sm:p-4"
              role="dialog"
              aria-modal="true"
@@ -623,7 +618,7 @@
                     {{ $editingEventId !== null ? 'Editar Compromisso' : 'Novo Compromisso no Calendário' }}
                 </h2>
                 <button type="button"
-                        @click="closeEventModal()"
+                        wire:click="closeEventModal"
                         aria-label="Fechar modal"
                         class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[#EAE0DA] text-[#6E625F] hover:text-[#2C2523] cursor-pointer">
                     <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -783,7 +778,7 @@
 
                 <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 pt-2">
                     <button type="button"
-                            @click="closeEventModal()"
+                            wire:click="closeEventModal"
                             class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-5 py-2.5 min-h-[44px] text-sm font-medium text-[#2C2523] cursor-pointer">
                         Cancelar
                     </button>
