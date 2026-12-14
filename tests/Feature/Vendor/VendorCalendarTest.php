@@ -10,6 +10,7 @@ use App\Models\Wedding;
 use App\Models\WeddingVendor;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -284,5 +285,37 @@ class VendorCalendarTest extends TestCase
             ->assertNotFound();
 
         $this->assertDatabaseHas('vendor_blocked_dates', ['id' => $blockA->id]);
+    }
+
+    public function test_vendor_schedule_in_calendar_mode_skips_list_query_and_excludes_user_panel_snapshot_props(): void
+    {
+        $vendorUser = User::factory()->vendor()->create();
+        $profile = VendorProfile::factory()->create(['user_id' => $vendorUser->id]);
+        WeddingVendor::factory()->autonomousForVendor($profile)->create([
+            'event_date' => now()->addDays(5)->toDateString(),
+        ]);
+
+        $this->actingAs($vendorUser);
+        $component = Livewire::test(VendorSchedule::class)
+            ->call('setViewMode', 'calendar');
+
+        $snapshotData = $component->snapshot['data'] ?? [];
+        foreach (['activeTab', 'banner_headline', 'business_name', 'profile_categories'] as $orphanKey) {
+            $this->assertArrayNotHasKey($orphanKey, $snapshotData);
+        }
+
+        $queries = [];
+        DB::listen(static function ($query) use (&$queries): void {
+            $queries[] = $query->sql;
+        });
+
+        $component->call('nextMonth');
+
+        $listModeQueries = array_filter(
+            $queries,
+            static fn (string $sql): bool => str_contains($sql, 'NULLS LAST'),
+        );
+
+        $this->assertCount(0, $listModeQueries);
     }
 }

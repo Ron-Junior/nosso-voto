@@ -60,4 +60,10 @@ Este documento define os padrões obrigatórios de interface, arquitetura e qual
    - Manter métodos estáticos estritamente puros/stateless (ex.: labels, constantes e cálculos sem estado).
    - Para estado compartilhado dentro de uma única requisição, registrar serviços com `$this->app->scoped(...)`, usar `Context` ou `Cache::memo()`.
    - Não reter `Request`, `Auth::user()`, configurações mutáveis ou instâncias de `Application` em `singleton()`.
+5. **Arquitetura & Performance em Livewire 4:**
+   - **Estado mínimo em `public`:** guardar em propriedades públicas apenas entradas de formulário, filtros, flags de exibição, IDs e parâmetros `#[Locked]`; nunca guardar `Model` ou `Collection` em `public`.
+   - **`#[Computed]` + `@if` em modais/abas:** usar `#[Computed]` para memoização por request (substituindo `$cached*` manuais) e carregamento lazy; envolver conteúdo condicional de modais com `@if` no Blade (não apenas `x-show`) para não avaliar queries quando fechados.
+   - **`render()` puro:** não mutar propriedades públicas durante `render()`.
+   - **Alpine.js em previews puros:** usar Alpine.js no lugar de `wire:model.live` para cálculos instantâneos no cliente (como simulação de taxa ou datas finais).
+   - **Isolamento com `@island` e subcomponentes:** usar `@island` + `#[Computed]` para isolar widgets/seções independentes, e quebrar domínios distintos ou fluxos de escala em subcomponentes + Services (nunca herança entre componentes Livewire), com paginação e testes de regressão de queries via `DB::listen()`.
 

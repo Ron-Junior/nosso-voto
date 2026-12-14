@@ -25,6 +25,22 @@
                  selectEl.value = '';
                  $wire.cycle_city = '';
              }
+         },
+         syncCycleEndDateClient() {
+             const startVal = String($wire.cycle_starts_at || '').trim();
+             if (!/^\d{4}-\d{2}-\d{2}$/.test(startVal)) return;
+             const [year, month, day] = startVal.split('-').map(Number);
+             const months = Math.max(1, parseInt($wire.cycle_duration_months || '1', 10) || 1);
+             const targetMonthIndex = (month - 1) + months;
+             const targetYear = year + Math.floor(targetMonthIndex / 12);
+             const targetMonth = (targetMonthIndex % 12) + 1;
+             const maxDay = new Date(targetYear, targetMonth, 0).getDate();
+             const clampedDay = Math.min(day, maxDay);
+             const formatted = `${String(targetYear).padStart(4, '0')}-${String(targetMonth).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
+             $wire.cycle_ends_at = formatted;
+             if (this.$refs.cycleEndsAtInput) {
+                 this.$refs.cycleEndsAtInput.value = formatted;
+             }
          }
      }">
     <x-toast :message="$statusMessage" />
@@ -312,7 +328,8 @@
                            type="number"
                            min="1"
                            max="24"
-                           wire:model.live="cycle_duration_months"
+                           wire:model="cycle_duration_months"
+                           @input="syncCycleEndDateClient()"
                            class="w-full rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-4 py-2.5 min-h-[44px] text-sm tabular-nums text-[#2C2523] focus:border-[#C25E38] focus:outline-none">
                     @error('cycle_duration_months')
                         <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
@@ -356,7 +373,8 @@
                         </label>
                         <input id="cycle_starts_at"
                                type="date"
-                               wire:model.live="cycle_starts_at"
+                               wire:model="cycle_starts_at"
+                               @change="syncCycleEndDateClient()"
                                class="w-full rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-3 py-2.5 min-h-[44px] text-xs text-[#2C2523] focus:border-[#C25E38] focus:outline-none">
                     </div>
                     <div>
@@ -364,6 +382,7 @@
                             Término
                         </label>
                         <input id="cycle_ends_at"
+                               x-ref="cycleEndsAtInput"
                                type="date"
                                wire:model="cycle_ends_at"
                                class="w-full rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-3 py-2.5 min-h-[44px] text-xs text-[#2C2523] focus:border-[#C25E38] focus:outline-none">
@@ -387,116 +406,122 @@
         </form>
 
         {{-- Existing Cycles & Submissions --}}
-        @if ($bannerCycles->isEmpty())
-            <div class="rounded-xl border border-dashed border-[#EAE0DA] bg-[#FBF9F7] p-5 text-sm text-[#6E625F]">
-                Nenhum ciclo de banner cadastrado ainda. Crie um ciclo acima para receber candidaturas regionais.
-            </div>
-        @else
-            <div class="space-y-4">
-                @foreach ($bannerCycles as $cycle)
-                    @php
-                        $activeCount = $cycle->activeSlotsCount();
-                        $maxSlots = $cycle->effectiveMaxSlots();
-                    @endphp
-                    <article wire:key="admin-cycle-{{ $cycle->id }}"
-                             class="rounded-2xl border border-[#EAE0DA] bg-[#FBF9F7] p-5 space-y-4">
-                        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                            <div class="space-y-1">
-                                <div class="flex flex-wrap items-center gap-2">
-                                    <span class="inline-flex items-center rounded-lg px-2.5 py-1 text-xs font-semibold tabular-nums {{ $activeCount >= $maxSlots ? 'bg-[#F9EBE6] text-[#C25E38]' : 'bg-[#EBF3F0] text-[#5A8F7B]' }}">
-                                        {{ $activeCount }} / {{ $maxSlots }} vagas ativas
-                                    </span>
-                                    <span class="inline-flex items-center rounded-lg px-2.5 py-1 text-xs font-medium {{ $cycle->is_active ? 'bg-[#FFFFFF] border border-[#EAE0DA] text-[#2C2523]' : 'bg-[#EAE0DA]/60 text-[#6E625F]' }}">
-                                        {{ $cycle->is_active ? 'Ciclo Ativo' : 'Pausado' }}
-                                    </span>
+        @island(name: 'banner-cycles', always: $this->shouldRenderBannerCycles())
+            @php
+                $bannerCycles = $this->bannerCycles;
+                $submissionStatusLabels = \App\Models\BannerSubmission::statusLabels();
+            @endphp
+            @if ($bannerCycles->isEmpty())
+                <div class="rounded-xl border border-dashed border-[#EAE0DA] bg-[#FBF9F7] p-5 text-sm text-[#6E625F]">
+                    Nenhum ciclo de banner cadastrado ainda. Crie um ciclo acima para receber candidaturas regionais.
+                </div>
+            @else
+                <div class="space-y-4">
+                    @foreach ($bannerCycles as $cycle)
+                        @php
+                            $activeCount = $cycle->activeSlotsCount();
+                            $maxSlots = $cycle->effectiveMaxSlots();
+                        @endphp
+                        <article wire:key="admin-cycle-{{ $cycle->id }}"
+                                 class="rounded-2xl border border-[#EAE0DA] bg-[#FBF9F7] p-5 space-y-4">
+                            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                <div class="space-y-1">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <span class="inline-flex items-center rounded-lg px-2.5 py-1 text-xs font-semibold tabular-nums {{ $activeCount >= $maxSlots ? 'bg-[#F9EBE6] text-[#C25E38]' : 'bg-[#EBF3F0] text-[#5A8F7B]' }}">
+                                            {{ $activeCount }} / {{ $maxSlots }} vagas ativas
+                                        </span>
+                                        <span class="inline-flex items-center rounded-lg px-2.5 py-1 text-xs font-medium {{ $cycle->is_active ? 'bg-[#FFFFFF] border border-[#EAE0DA] text-[#2C2523]' : 'bg-[#EAE0DA]/60 text-[#6E625F]' }}">
+                                            {{ $cycle->is_active ? 'Ciclo Ativo' : 'Pausado' }}
+                                        </span>
+                                    </div>
+                                    <h3 class="font-serif text-lg font-semibold text-[#2C2523]">
+                                        {{ $cycle->title }}
+                                    </h3>
+                                    <p class="text-xs text-[#6E625F] tabular-nums">
+                                        {{ $cycle->city }} - {{ $cycle->state }} • {{ $cycle->periodLabel() }} • {{ $cycle->duration_months }} meses • R$ {{ number_format((float) $cycle->price, 2, ',', '.') }}
+                                    </p>
                                 </div>
-                                <h3 class="font-serif text-lg font-semibold text-[#2C2523]">
-                                    {{ $cycle->title }}
-                                </h3>
-                                <p class="text-xs text-[#6E625F] tabular-nums">
-                                    {{ $cycle->city }} - {{ $cycle->state }} • {{ $cycle->periodLabel() }} • {{ $cycle->duration_months }} meses • R$ {{ number_format((float) $cycle->price, 2, ',', '.') }}
-                                </p>
+
+                                <button type="button"
+                                        wire:click="toggleBannerCycleActive({{ $cycle->id }})"
+                                        class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-4 py-2 min-h-[44px] text-xs font-semibold text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors cursor-pointer shrink-0">
+                                    {{ $cycle->is_active ? 'Pausar Ciclo' : 'Reativar Ciclo' }}
+                                </button>
                             </div>
 
-                            <button type="button"
-                                    wire:click="toggleBannerCycleActive({{ $cycle->id }})"
-                                    class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-4 py-2 min-h-[44px] text-xs font-semibold text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors cursor-pointer shrink-0">
-                                {{ $cycle->is_active ? 'Pausar Ciclo' : 'Reativar Ciclo' }}
-                            </button>
-                        </div>
-
-                        @if ($cycle->submissions->isEmpty())
-                            <p class="text-xs text-[#6E625F]">
-                                Nenhuma candidatura enviada para este ciclo até o momento.
-                            </p>
-                        @else
-                            <div class="space-y-2.5">
-                                @foreach ($cycle->submissions as $submission)
-                                    @php
-                                        $subBadge = match ($submission->status) {
-                                            \App\Models\BannerSubmission::STATUS_ACTIVE => 'bg-[#EBF3F0] text-[#5A8F7B]',
-                                            \App\Models\BannerSubmission::STATUS_WAITLIST => 'bg-[#F9EBE6] text-[#C25E38]',
-                                            \App\Models\BannerSubmission::STATUS_REJECTED => 'bg-[#EAE0DA]/70 text-[#6E625F]',
-                                            default => 'bg-[#FFFFFF] border border-[#EAE0DA] text-[#2C2523]',
-                                        };
-                                    @endphp
-                                    <div wire:key="admin-submission-{{ $submission->id }}"
-                                         class="rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-                                        <div class="space-y-1 min-w-0">
-                                            <div class="flex flex-wrap items-center gap-2">
-                                                <span class="inline-flex items-center rounded-lg px-2.5 py-0.5 text-[11px] font-semibold {{ $subBadge }}">
-                                                    {{ $submissionStatusLabels[$submission->status] ?? $submission->status }}
-                                                    @if ($submission->isActive() && $submission->slot_number !== null)
-                                                        • Vaga #{{ $submission->slot_number }}
-                                                    @endif
-                                                </span>
-                                                @if ($submission->vendorProfile !== null)
-                                                    <span class="text-xs text-[#6E625F]">
-                                                        {{ $submission->vendorProfile->city }} - {{ $submission->vendorProfile->state }}
+                            @if ($cycle->submissions->isEmpty())
+                                <p class="text-xs text-[#6E625F]">
+                                    Nenhuma candidatura enviada para este ciclo até o momento.
+                                </p>
+                            @else
+                                <div class="space-y-2.5">
+                                    @foreach ($cycle->submissions as $submission)
+                                        @php
+                                            $subBadge = match ($submission->status) {
+                                                \App\Models\BannerSubmission::STATUS_ACTIVE => 'bg-[#EBF3F0] text-[#5A8F7B]',
+                                                \App\Models\BannerSubmission::STATUS_WAITLIST => 'bg-[#F9EBE6] text-[#C25E38]',
+                                                \App\Models\BannerSubmission::STATUS_REJECTED => 'bg-[#EAE0DA]/70 text-[#6E625F]',
+                                                default => 'bg-[#FFFFFF] border border-[#EAE0DA] text-[#2C2523]',
+                                            };
+                                        @endphp
+                                        <div wire:key="admin-submission-{{ $submission->id }}"
+                                             class="rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+                                            <div class="space-y-1 min-w-0">
+                                                <div class="flex flex-wrap items-center gap-2">
+                                                    <span class="inline-flex items-center rounded-lg px-2.5 py-0.5 text-[11px] font-semibold {{ $subBadge }}">
+                                                        {{ $submissionStatusLabels[$submission->status] ?? $submission->status }}
+                                                        @if ($submission->isActive() && $submission->slot_number !== null)
+                                                            • Vaga #{{ $submission->slot_number }}
+                                                        @endif
                                                     </span>
+                                                    @if ($submission->vendorProfile !== null)
+                                                        <span class="text-xs text-[#6E625F]">
+                                                            {{ $submission->vendorProfile->city }} - {{ $submission->vendorProfile->state }}
+                                                        </span>
+                                                    @endif
+                                                </div>
+                                                <p class="font-serif text-base font-semibold text-[#2C2523]">
+                                                    {{ $submission->vendorProfile?->business_name ?? 'Fornecedor' }}
+                                                </p>
+                                                <p class="text-xs text-[#6E625F]">
+                                                    {{ $submission->headline }}
+                                                </p>
+                                            </div>
+
+                                            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                                                @if ($submission->status !== \App\Models\BannerSubmission::STATUS_ACTIVE)
+                                                    <button type="button"
+                                                            wire:click="approveBannerSubmission({{ $submission->id }})"
+                                                            class="inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-3.5 py-2 min-h-[44px] text-xs font-semibold text-white hover:bg-[#A84D2B] transition-colors cursor-pointer">
+                                                        Aprovar Vaga
+                                                    </button>
+                                                @endif
+
+                                                @if ($submission->status !== \App\Models\BannerSubmission::STATUS_WAITLIST)
+                                                    <button type="button"
+                                                            wire:click="waitlistBannerSubmission({{ $submission->id }})"
+                                                            class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-3.5 py-2 min-h-[44px] text-xs font-semibold text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors cursor-pointer">
+                                                        Lista de Espera
+                                                    </button>
+                                                @endif
+
+                                                @if ($submission->status !== \App\Models\BannerSubmission::STATUS_REJECTED)
+                                                    <button type="button"
+                                                            wire:click="rejectBannerSubmission({{ $submission->id }})"
+                                                            class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-3.5 py-2 min-h-[44px] text-xs font-semibold text-[#6E625F] hover:text-red-600 transition-colors cursor-pointer">
+                                                        Recusar
+                                                    </button>
                                                 @endif
                                             </div>
-                                            <p class="font-serif text-base font-semibold text-[#2C2523]">
-                                                {{ $submission->vendorProfile?->business_name ?? 'Fornecedor' }}
-                                            </p>
-                                            <p class="text-xs text-[#6E625F]">
-                                                {{ $submission->headline }}
-                                            </p>
                                         </div>
-
-                                        <div class="flex flex-wrap items-center gap-2 shrink-0">
-                                            @if ($submission->status !== \App\Models\BannerSubmission::STATUS_ACTIVE)
-                                                <button type="button"
-                                                        wire:click="approveBannerSubmission({{ $submission->id }})"
-                                                        class="inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-3.5 py-2 min-h-[44px] text-xs font-semibold text-white hover:bg-[#A84D2B] transition-colors cursor-pointer">
-                                                    Aprovar Vaga
-                                                </button>
-                                            @endif
-
-                                            @if ($submission->status !== \App\Models\BannerSubmission::STATUS_WAITLIST)
-                                                <button type="button"
-                                                        wire:click="waitlistBannerSubmission({{ $submission->id }})"
-                                                        class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-3.5 py-2 min-h-[44px] text-xs font-semibold text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors cursor-pointer">
-                                                    Lista de Espera
-                                                </button>
-                                            @endif
-
-                                            @if ($submission->status !== \App\Models\BannerSubmission::STATUS_REJECTED)
-                                                <button type="button"
-                                                        wire:click="rejectBannerSubmission({{ $submission->id }})"
-                                                        class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-3.5 py-2 min-h-[44px] text-xs font-semibold text-[#6E625F] hover:text-red-600 transition-colors cursor-pointer">
-                                                    Recusar
-                                                </button>
-                                            @endif
-                                        </div>
-                                    </div>
-                                @endforeach
-                            </div>
-                        @endif
-                    </article>
-                @endforeach
-            </div>
-        @endif
+                                    @endforeach
+                                </div>
+                            @endif
+                        </article>
+                    @endforeach
+                </div>
+            @endif
+        @endisland
     </section>
 
     {{-- Pix Wallet Withdrawals Queue --}}
@@ -510,48 +535,51 @@
             </p>
         </div>
 
-        @if ($walletWithdrawals->isEmpty())
-            <p class="text-sm text-[#6E625F]">
-                Nenhuma solicitação de saque Pix registrada até o momento.
-            </p>
-        @else
-            <div class="space-y-3">
-                @foreach ($walletWithdrawals as $withdrawal)
-                    <article wire:key="admin-withdrawal-{{ $withdrawal->id }}"
-                             class="rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                        <div class="space-y-1 min-w-0">
-                            <div class="flex flex-wrap items-center gap-2">
-                                <span class="inline-flex items-center rounded-lg px-2.5 py-0.5 text-xs font-semibold {{ $withdrawal->isApprovedPaid() ? 'bg-[#EBF3F0] text-[#5A8F7B]' : 'bg-[#F9EBE6] text-[#C25E38]' }}">
-                                    {{ $withdrawal->statusLabel() }}
-                                </span>
-                                <span class="text-xs text-[#6E625F]">
-                                    {{ $withdrawal->requested_at?->format('d/m/Y H:i') }}
-                                </span>
+        @island(name: 'wallet-withdrawals', always: $this->shouldRenderWalletWithdrawals())
+            @php($walletWithdrawals = $this->walletWithdrawals)
+            @if ($walletWithdrawals->isEmpty())
+                <p class="text-sm text-[#6E625F]">
+                    Nenhuma solicitação de saque Pix registrada até o momento.
+                </p>
+            @else
+                <div class="space-y-3">
+                    @foreach ($walletWithdrawals as $withdrawal)
+                        <article wire:key="admin-withdrawal-{{ $withdrawal->id }}"
+                                 class="rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                            <div class="space-y-1 min-w-0">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="inline-flex items-center rounded-lg px-2.5 py-0.5 text-xs font-semibold {{ $withdrawal->isApprovedPaid() ? 'bg-[#EBF3F0] text-[#5A8F7B]' : 'bg-[#F9EBE6] text-[#C25E38]' }}">
+                                        {{ $withdrawal->statusLabel() }}
+                                    </span>
+                                    <span class="text-xs text-[#6E625F]">
+                                        {{ $withdrawal->requested_at?->format('d/m/Y H:i') }}
+                                    </span>
+                                </div>
+                                <p class="font-serif text-base font-semibold text-[#2C2523]">
+                                    {{ $withdrawal->wedding?->coupleTitle() ?? 'Casamento' }}
+                                </p>
+                                <p class="text-xs text-[#6E625F]">
+                                    {{ $withdrawal->pixKeyTypeLabel() }}: <strong class="text-[#2C2523]">{{ $withdrawal->pix_key }}</strong>
+                                </p>
                             </div>
-                            <p class="font-serif text-base font-semibold text-[#2C2523]">
-                                {{ $withdrawal->wedding?->coupleTitle() ?? 'Casamento' }}
-                            </p>
-                            <p class="text-xs text-[#6E625F]">
-                                {{ $withdrawal->pixKeyTypeLabel() }}: <strong class="text-[#2C2523]">{{ $withdrawal->pix_key }}</strong>
-                            </p>
-                        </div>
 
-                        <div class="flex items-center gap-3 shrink-0">
-                            <span class="text-base font-bold tabular-nums text-[#2C2523]">
-                                R$ {{ number_format((float) $withdrawal->amount, 2, ',', '.') }}
-                            </span>
+                            <div class="flex items-center gap-3 shrink-0">
+                                <span class="text-base font-bold tabular-nums text-[#2C2523]">
+                                    R$ {{ number_format((float) $withdrawal->amount, 2, ',', '.') }}
+                                </span>
 
-                            @if (! $withdrawal->isApprovedPaid())
-                                <button type="button"
-                                        wire:click="approveWalletWithdrawal({{ $withdrawal->id }})"
-                                        class="inline-flex items-center justify-center rounded-xl bg-[#5A8F7B] px-4 py-2 min-h-[44px] text-xs font-semibold text-white hover:bg-[#4b7a68] transition-colors cursor-pointer">
-                                    Marcar como Pago
-                                </button>
-                            @endif
-                        </div>
-                    </article>
-                @endforeach
-            </div>
-        @endif
+                                @if (! $withdrawal->isApprovedPaid())
+                                    <button type="button"
+                                            wire:click="approveWalletWithdrawal({{ $withdrawal->id }})"
+                                            class="inline-flex items-center justify-center rounded-xl bg-[#5A8F7B] px-4 py-2 min-h-[44px] text-xs font-semibold text-white hover:bg-[#4b7a68] transition-colors cursor-pointer">
+                                        Marcar como Pago
+                                    </button>
+                                @endif
+                            </div>
+                        </article>
+                    @endforeach
+                </div>
+            @endif
+        @endisland
     </section>
 </div>

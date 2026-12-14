@@ -11,9 +11,11 @@ use App\Models\WalletWithdrawal;
 use App\Models\Wedding;
 use App\Services\GiftWalletService;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
+use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
@@ -48,12 +50,10 @@ class CoupleGiftsWallet extends Component
 
     public string $statusMessage = '';
 
-    private ?Wedding $cachedWedding = null;
-
     public function mount(): void
     {
-        $user = $this->authorizeCoupleAccess();
-        $wedding = $this->resolveWedding($user);
+        $this->authorizeCoupleAccess();
+        $wedding = $this->wedding;
 
         $this->feeAcknowledgedCheckbox = $wedding->hasAcknowledgedGiftFee();
         $this->pix_key_type = filled($wedding->pix_key_type) ? $wedding->pix_key_type : Wedding::PIX_KEY_CPF;
@@ -79,7 +79,7 @@ class CoupleGiftsWallet extends Component
                 'gift_fee_acknowledged_at' => now(),
             ])->save();
 
-            $this->cachedWedding = $wedding->fresh();
+            unset($this->wedding);
         }
 
         $this->resetErrorBag('feeAcknowledgedCheckbox');
@@ -140,8 +140,8 @@ class CoupleGiftsWallet extends Component
                 'gift_fee_acknowledged_at' => now(),
             ])->save();
 
-            $wedding = $wedding->fresh();
-            $this->cachedWedding = $wedding;
+            unset($this->wedding);
+            $wedding = $this->wedding;
         }
 
         $validated = $this->validate([
@@ -198,6 +198,8 @@ class CoupleGiftsWallet extends Component
 
         $this->showGiftModal = false;
         $this->resetGiftForm();
+        unset($this->giftItems);
+        $this->renderIsland('gift-items');
         $this->notify($message);
     }
 
@@ -207,6 +209,8 @@ class CoupleGiftsWallet extends Component
         $item = $wedding->giftItems()->findOrFail($giftItemId);
 
         $item->update(['is_active' => ! $item->is_active]);
+        unset($this->giftItems);
+        $this->renderIsland('gift-items');
 
         $this->notify(
             $item->is_active
@@ -236,6 +240,8 @@ class CoupleGiftsWallet extends Component
             $this->resetGiftForm();
         }
 
+        unset($this->giftItems);
+        $this->renderIsland('gift-items');
         $this->notify('Presente removido da lista.');
     }
 
@@ -264,7 +270,7 @@ class CoupleGiftsWallet extends Component
             'pix_key' => $validated['pix_key'],
         ]);
 
-        $this->cachedWedding = $wedding->fresh();
+        unset($this->wedding);
         $this->notify('Chave Pix salva com sucesso.');
     }
 
@@ -295,7 +301,9 @@ class CoupleGiftsWallet extends Component
             return;
         }
 
-        $this->cachedWedding = $wedding->fresh();
+        unset($this->wedding, $this->withdrawals, $this->pendingWithdrawalsAmount);
+        $this->renderIsland('wallet-kpis');
+        $this->renderIsland('wallet-withdrawals');
         $this->withdrawal_amount = '';
         $this->resetErrorBag('withdrawal_amount');
 
@@ -309,48 +317,99 @@ class CoupleGiftsWallet extends Component
         $this->notify('Link da sua lista de presentes copiado para a área de transferência.');
     }
 
-    public function render(GiftWalletService $giftWalletService): View
+    public function render(): View
     {
         $wedding = $this->requireWedding();
-        $settings = PlatformSetting::current();
-        $feePercent = round((float) $settings->platform_gift_fee_percent, 2);
 
+        return view('livewire.gifts.couple-gifts-wallet', [
+            'wedding' => $wedding,
+            'feePercent' => $this->feePercent,
+            'categoryLabels' => GiftItem::categoryLabels(),
+            'pixKeyTypeLabels' => Wedding::pixKeyTypeLabels(),
+            'publicGiftsUrl' => $wedding->publicGiftsUrl(),
+        ]);
+    }
+
+    #[Computed]
+    public function wedding(): Wedding
+    {
+        return $this->authorizeCoupleAccess()->resolveOrCreateWedding();
+    }
+
+    #[Computed]
+    public function feePercent(): float
+    {
+        return round((float) PlatformSetting::current()->platform_gift_fee_percent, 2);
+    }
+
+    /**
+     * @return array{gross_amount: float, fee_percent: float, platform_fee_amount: float, net_couple_amount: float, fee_mode: string}
+     */
+    #[Computed]
+    public function previewBreakdown(): array
+    {
         $previewBasePrice = is_numeric($this->base_price) ? max(0.0, (float) $this->base_price) : 0.0;
-        $previewBreakdown = $giftWalletService->calculateBreakdown($previewBasePrice, $feePercent);
 
-        $giftItems = $wedding->giftItems()
+        return app(GiftWalletService::class)->calculateBreakdown($previewBasePrice, $this->feePercent);
+    }
+
+    /**
+     * @return Collection<int, GiftItem>
+     */
+    #[Computed]
+    public function giftItems(): Collection
+    {
+        return $this->wedding
+            ->giftItems()
             ->orderByDesc('is_active')
             ->latest('id')
             ->get();
+    }
 
-        $paidPurchases = $wedding->giftPurchases()
+    /**
+     * @return Collection<int, GiftPurchase>
+     */
+    #[Computed]
+    public function paidPurchases(): Collection
+    {
+        return $this->wedding
+            ->giftPurchases()
             ->with('giftItem')
             ->paid()
             ->latest('paid_at')
             ->latest('id')
             ->get();
+    }
 
-        $withdrawals = $wedding->walletWithdrawals()
+    #[Computed]
+    public function paidPurchasesCount(): int
+    {
+        return $this->wedding
+            ->giftPurchases()
+            ->paid()
+            ->count();
+    }
+
+    /**
+     * @return Collection<int, WalletWithdrawal>
+     */
+    #[Computed]
+    public function withdrawals(): Collection
+    {
+        return $this->wedding
+            ->walletWithdrawals()
             ->latest('requested_at')
             ->latest('id')
             ->get();
+    }
 
-        $pendingWithdrawalsAmount = round((float) $withdrawals
+    #[Computed]
+    public function pendingWithdrawalsAmount(): float
+    {
+        return round((float) $this->wedding
+            ->walletWithdrawals()
             ->where('status', WalletWithdrawal::STATUS_REQUESTED)
             ->sum('amount'), 2);
-
-        return view('livewire.gifts.couple-gifts-wallet', [
-            'wedding' => $wedding,
-            'feePercent' => $feePercent,
-            'previewBreakdown' => $previewBreakdown,
-            'giftItems' => $giftItems,
-            'paidPurchases' => $paidPurchases,
-            'withdrawals' => $withdrawals,
-            'pendingWithdrawalsAmount' => $pendingWithdrawalsAmount,
-            'categoryLabels' => GiftItem::categoryLabels(),
-            'pixKeyTypeLabels' => Wedding::pixKeyTypeLabels(),
-            'publicGiftsUrl' => $wedding->publicGiftsUrl(),
-        ]);
     }
 
     private function authorizeCoupleAccess(): User
@@ -362,20 +421,9 @@ class CoupleGiftsWallet extends Component
         return $user;
     }
 
-    private function resolveWedding(User $user): Wedding
-    {
-        if ($this->cachedWedding !== null) {
-            return $this->cachedWedding;
-        }
-
-        return $this->cachedWedding = $user->resolveOrCreateWedding();
-    }
-
     private function requireWedding(): Wedding
     {
-        $user = $this->authorizeCoupleAccess();
-
-        return $this->resolveWedding($user);
+        return $this->wedding;
     }
 
     private function resetGiftForm(): void

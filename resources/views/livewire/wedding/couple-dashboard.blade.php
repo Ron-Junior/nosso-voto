@@ -400,107 +400,116 @@
         @endif
 
         {{-- Checklist Quick Summary --}}
-        @if ($checklistSummary !== null)
-            <section class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 shadow-sm space-y-3"
-                     aria-label="Resumo do checklist do Grande Dia">
-                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                    <div class="space-y-1">
-                        <div class="flex flex-wrap items-center gap-2">
-                            <h2 class="font-serif text-lg font-semibold text-[#2C2523]">
-                                Checklist do Grande Dia
-                            </h2>
-                            @if ($checklistSummary['recommended_phase'] !== null)
-                                <span class="inline-flex items-center rounded-lg bg-[#F9EBE6] px-2.5 py-0.5 text-xs font-semibold text-[#C25E38]">
-                                    Fase atual: {{ $checklistPhaseLabels[$checklistSummary['recommended_phase']] ?? $checklistSummary['recommended_phase'] }}
-                                </span>
-                            @endif
+        @island(name: 'checklist-summary')
+            @php
+                $checklistSummary = $this->checklistSummary;
+                $checklistPhaseLabels = \App\Models\WeddingChecklistItem::timelinePhaseLabels();
+            @endphp
+            @if ($checklistSummary !== null)
+                <section class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 shadow-sm space-y-3"
+                         aria-label="Resumo do checklist do Grande Dia">
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                        <div class="space-y-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <h2 class="font-serif text-lg font-semibold text-[#2C2523]">
+                                    Checklist do Grande Dia
+                                </h2>
+                                @if ($checklistSummary['recommended_phase'] !== null)
+                                    <span class="inline-flex items-center rounded-lg bg-[#F9EBE6] px-2.5 py-0.5 text-xs font-semibold text-[#C25E38]">
+                                        Fase atual: {{ $checklistPhaseLabels[$checklistSummary['recommended_phase']] ?? $checklistSummary['recommended_phase'] }}
+                                    </span>
+                                @endif
+                            </div>
+
+                            <p class="text-xs sm:text-sm text-[#6E625F] tabular-nums">
+                                <strong class="font-semibold text-[#2C2523]">{{ $checklistSummary['completed_items'] }} de {{ $checklistSummary['total_items'] }} itens prontos</strong>
+                                •
+                                <strong class="font-semibold text-[#C25E38]">{{ $checklistSummary['essential_completed_items'] }} de {{ $checklistSummary['essential_total_items'] }} indispensáveis prontos</strong>
+                                @if ($checklistSummary['overdue_essential_count'] > 0)
+                                    • <span class="font-semibold text-[#C25E38]">{{ $checklistSummary['overdue_essential_count'] }} em atraso</span>
+                                @endif
+                            </p>
                         </div>
 
-                        <p class="text-xs sm:text-sm text-[#6E625F] tabular-nums">
-                            <strong class="font-semibold text-[#2C2523]">{{ $checklistSummary['completed_items'] }} de {{ $checklistSummary['total_items'] }} itens prontos</strong>
-                            •
-                            <strong class="font-semibold text-[#C25E38]">{{ $checklistSummary['essential_completed_items'] }} de {{ $checklistSummary['essential_total_items'] }} indispensáveis prontos</strong>
-                            @if ($checklistSummary['overdue_essential_count'] > 0)
-                                • <span class="font-semibold text-[#C25E38]">{{ $checklistSummary['overdue_essential_count'] }} em atraso</span>
-                            @endif
+                        <div class="flex items-center gap-3 shrink-0">
+                            <span class="font-serif text-xl font-semibold tabular-nums text-[#5A8F7B]">
+                                {{ $checklistSummary['completion_percentage'] }}%
+                            </span>
+                            <a href="{{ route('checklist.index') }}"
+                               wire:navigate
+                               class="inline-flex items-center justify-center rounded-xl border border-[#C25E38] bg-[#F9EBE6] px-4 py-2 min-h-[44px] text-xs sm:text-sm font-semibold text-[#C25E38] hover:bg-[#C25E38] hover:text-white transition-colors">
+                                Abrir Checklist
+                            </a>
+                        </div>
+                    </div>
+
+                    <div class="h-2.5 w-full overflow-hidden rounded-full bg-[#EAE0DA]/70">
+                        <div class="h-full rounded-full transition-all duration-300 {{ $checklistSummary['completion_percentage'] >= 100 ? 'bg-[#5A8F7B]' : 'bg-[#C25E38]' }}"
+                             style="width: {{ min(100, $checklistSummary['completion_percentage']) }}%"></div>
+                    </div>
+                </section>
+            @endif
+        @endisland
+
+        {{-- Upcoming Calendar Events Summary --}}
+        @island(name: 'upcoming-events')
+            @php($upcomingEvents = $this->upcomingEvents)
+            <section class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 shadow-sm space-y-3"
+                     aria-label="Próximos compromissos do casamento"
+                     data-upcoming-events-card>
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div class="space-y-0.5">
+                        <h2 class="font-serif text-lg font-semibold text-[#2C2523]">
+                            Próximos Compromissos
+                        </h2>
+                        <p class="text-xs sm:text-sm text-[#6E625F]">
+                            Reuniões, degustações, provas e vencimentos agendados no calendário.
                         </p>
                     </div>
 
-                    <div class="flex items-center gap-3 shrink-0">
-                        <span class="font-serif text-xl font-semibold tabular-nums text-[#5A8F7B]">
-                            {{ $checklistSummary['completion_percentage'] }}%
-                        </span>
-                        <a href="{{ route('checklist.index') }}"
-                           wire:navigate
-                           class="inline-flex items-center justify-center rounded-xl border border-[#C25E38] bg-[#F9EBE6] px-4 py-2 min-h-[44px] text-xs sm:text-sm font-semibold text-[#C25E38] hover:bg-[#C25E38] hover:text-white transition-colors">
-                            Abrir Checklist
-                        </a>
+                    <a href="{{ route('calendar.index') }}"
+                       wire:navigate
+                       class="inline-flex items-center justify-center rounded-xl border border-[#C25E38] bg-[#F9EBE6] px-4 py-2 min-h-[44px] text-xs sm:text-sm font-semibold text-[#C25E38] hover:bg-[#C25E38] hover:text-white transition-colors shrink-0">
+                        Abrir Calendário
+                    </a>
+                </div>
+
+                @if ($upcomingEvents->isEmpty())
+                    <div class="rounded-xl border border-dashed border-[#EAE0DA] bg-[#FBF9F7] px-4 py-3 text-xs text-[#6E625F]">
+                        Nenhum compromisso futuro agendado ainda. Use o calendário para organizar reuniões e provas com fornecedores.
                     </div>
-                </div>
-
-                <div class="h-2.5 w-full overflow-hidden rounded-full bg-[#EAE0DA]/70">
-                    <div class="h-full rounded-full transition-all duration-300 {{ $checklistSummary['completion_percentage'] >= 100 ? 'bg-[#5A8F7B]' : 'bg-[#C25E38]' }}"
-                         style="width: {{ min(100, $checklistSummary['completion_percentage']) }}%"></div>
-                </div>
+                @else
+                    <div class="grid gap-3 sm:grid-cols-3">
+                        @foreach ($upcomingEvents as $upcomingEvent)
+                            <article wire:key="dashboard-upcoming-event-{{ $upcomingEvent->id }}"
+                                     class="rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] p-3.5 space-y-1.5">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="inline-flex items-center rounded-lg bg-[#F9EBE6] px-2 py-0.5 text-[11px] font-semibold text-[#C25E38]">
+                                        {{ $upcomingEvent->eventTypeLabel() }}
+                                    </span>
+                                    <span class="text-xs font-semibold tabular-nums text-[#2C2523]">
+                                        {{ $upcomingEvent->event_date->format('d/m/Y') }}
+                                    </span>
+                                </div>
+                                <h3 class="font-serif text-sm font-semibold text-[#2C2523] truncate">
+                                    {{ $upcomingEvent->title }}
+                                </h3>
+                                <p class="text-xs text-[#6E625F] truncate">
+                                    @if ($upcomingEvent->timeRangeLabel() !== null)
+                                        <span class="tabular-nums font-medium text-[#2C2523]">{{ $upcomingEvent->timeRangeLabel() }}</span>
+                                    @endif
+                                    @if ($upcomingEvent->vendor !== null)
+                                        {{ $upcomingEvent->timeRangeLabel() !== null ? '• ' : '' }}{{ $upcomingEvent->vendor->vendor_name }}
+                                    @elseif (filled($upcomingEvent->location))
+                                        {{ $upcomingEvent->timeRangeLabel() !== null ? '• ' : '' }}{{ $upcomingEvent->location }}
+                                    @endif
+                                </p>
+                            </article>
+                        @endforeach
+                    </div>
+                @endif
             </section>
-        @endif
-
-        {{-- Upcoming Calendar Events Summary --}}
-        <section class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 shadow-sm space-y-3"
-                 aria-label="Próximos compromissos do casamento"
-                 data-upcoming-events-card>
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                <div class="space-y-0.5">
-                    <h2 class="font-serif text-lg font-semibold text-[#2C2523]">
-                        Próximos Compromissos
-                    </h2>
-                    <p class="text-xs sm:text-sm text-[#6E625F]">
-                        Reuniões, degustações, provas e vencimentos agendados no calendário.
-                    </p>
-                </div>
-
-                <a href="{{ route('calendar.index') }}"
-                   wire:navigate
-                   class="inline-flex items-center justify-center rounded-xl border border-[#C25E38] bg-[#F9EBE6] px-4 py-2 min-h-[44px] text-xs sm:text-sm font-semibold text-[#C25E38] hover:bg-[#C25E38] hover:text-white transition-colors shrink-0">
-                    Abrir Calendário
-                </a>
-            </div>
-
-            @if ($upcomingEvents->isEmpty())
-                <div class="rounded-xl border border-dashed border-[#EAE0DA] bg-[#FBF9F7] px-4 py-3 text-xs text-[#6E625F]">
-                    Nenhum compromisso futuro agendado ainda. Use o calendário para organizar reuniões e provas com fornecedores.
-                </div>
-            @else
-                <div class="grid gap-3 sm:grid-cols-3">
-                    @foreach ($upcomingEvents as $upcomingEvent)
-                        <article wire:key="dashboard-upcoming-event-{{ $upcomingEvent->id }}"
-                                 class="rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] p-3.5 space-y-1.5">
-                            <div class="flex items-center justify-between gap-2">
-                                <span class="inline-flex items-center rounded-lg bg-[#F9EBE6] px-2 py-0.5 text-[11px] font-semibold text-[#C25E38]">
-                                    {{ $upcomingEvent->eventTypeLabel() }}
-                                </span>
-                                <span class="text-xs font-semibold tabular-nums text-[#2C2523]">
-                                    {{ $upcomingEvent->event_date->format('d/m/Y') }}
-                                </span>
-                            </div>
-                            <h3 class="font-serif text-sm font-semibold text-[#2C2523] truncate">
-                                {{ $upcomingEvent->title }}
-                            </h3>
-                            <p class="text-xs text-[#6E625F] truncate">
-                                @if ($upcomingEvent->timeRangeLabel() !== null)
-                                    <span class="tabular-nums font-medium text-[#2C2523]">{{ $upcomingEvent->timeRangeLabel() }}</span>
-                                @endif
-                                @if ($upcomingEvent->vendor !== null)
-                                    {{ $upcomingEvent->timeRangeLabel() !== null ? '• ' : '' }}{{ $upcomingEvent->vendor->vendor_name }}
-                                @elseif (filled($upcomingEvent->location))
-                                    {{ $upcomingEvent->timeRangeLabel() !== null ? '• ' : '' }}{{ $upcomingEvent->location }}
-                                @endif
-                            </p>
-                        </article>
-                    @endforeach
-                </div>
-            @endif
-        </section>
+        @endisland
 
         {{-- Vendors & Autonomous Contracts List --}}
         <section class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-sm space-y-5">

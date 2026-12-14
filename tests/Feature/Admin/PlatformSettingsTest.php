@@ -157,4 +157,31 @@ class PlatformSettingsTest extends TestCase
 
         $this->assertSame('6.50', (string) PlatformSetting::current()->platform_gift_fee_percent);
     }
+
+    public function test_saving_global_settings_does_not_query_banner_cycles_or_withdrawals(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin);
+
+        $component = Livewire::test(PlatformSettings::class);
+
+        $queries = [];
+        DB::listen(static function ($query) use (&$queries): void {
+            $queries[] = $query->sql;
+        });
+
+        $component
+            ->set('platform_gift_fee_percent', '5.25')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $unrelatedQueries = array_filter(
+            $queries,
+            static fn (string $sql): bool => str_contains($sql, 'banner_cycles')
+                || str_contains($sql, 'banner_submissions')
+                || str_contains($sql, 'wallet_withdrawals'),
+        );
+
+        $this->assertCount(0, $unrelatedQueries);
+    }
 }

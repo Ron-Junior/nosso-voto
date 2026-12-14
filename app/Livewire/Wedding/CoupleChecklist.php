@@ -5,12 +5,14 @@ namespace App\Livewire\Wedding;
 use App\Models\User;
 use App\Models\Wedding;
 use App\Models\WeddingChecklistItem;
+use App\Models\WeddingVendor;
 use App\Services\WeddingChecklistService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
@@ -67,12 +69,10 @@ class CoupleChecklist extends Component
 
     public string $statusMessage = '';
 
-    private ?Wedding $cachedWedding = null;
-
     public function mount(): void
     {
-        $user = $this->authorizeCoupleAccess();
-        $this->resolveWedding($user);
+        $this->authorizeCoupleAccess();
+        $wedding = $this->wedding;
     }
 
     public function setPhaseFilter(string $phase): void
@@ -382,7 +382,7 @@ class CoupleChecklist extends Component
     public function render(): View
     {
         $user = $this->authorizeCoupleAccess();
-        $wedding = $this->resolveWedding($user);
+        $wedding = $this->wedding;
         $service = app(WeddingChecklistService::class);
 
         $allItems = $wedding->checklistItems()
@@ -417,7 +417,6 @@ class CoupleChecklist extends Component
             $groupedPhases[$phase] = $phaseItems;
         }
 
-        $vendors = $wedding->vendors()->orderBy('vendor_name')->get();
         $hasGeneralItems = $allItems->contains(
             fn (WeddingChecklistItem $item): bool => $item->task_type === WeddingChecklistItem::TASK_TYPE_GENERAL
         );
@@ -430,7 +429,6 @@ class CoupleChecklist extends Component
             'groupedPhases' => $groupedPhases,
             'hasGeneralItems' => $hasGeneralItems,
             'summary' => $summary,
-            'vendors' => $vendors,
             'daysUntilWedding' => $wedding->daysUntilWedding(),
             'phaseLabels' => WeddingChecklistItem::timelinePhaseLabels(),
             'phaseShortLabels' => WeddingChecklistItem::timelinePhaseShortLabels(),
@@ -440,6 +438,21 @@ class CoupleChecklist extends Component
             'assignedToLabels' => WeddingChecklistItem::assignedToLabels($wedding),
             'taskTypeLabels' => WeddingChecklistItem::taskTypeLabels(),
         ]);
+    }
+
+    #[Computed]
+    public function wedding(): Wedding
+    {
+        return $this->authorizeCoupleAccess()->resolveOrCreateWedding();
+    }
+
+    /**
+     * @return Collection<int, WeddingVendor>
+     */
+    #[Computed]
+    public function vendors(): Collection
+    {
+        return $this->wedding->vendors()->orderBy('vendor_name')->get();
     }
 
     /**
@@ -496,18 +509,9 @@ class CoupleChecklist extends Component
         return $user;
     }
 
-    private function resolveWedding(User $user): Wedding
-    {
-        if ($this->cachedWedding !== null) {
-            return $this->cachedWedding;
-        }
-
-        return $this->cachedWedding = $user->resolveOrCreateWedding();
-    }
-
     private function requireWedding(): Wedding
     {
-        return $this->resolveWedding($this->authorizeCoupleAccess());
+        return $this->wedding;
     }
 
     private function resetItemForm(?Wedding $wedding = null, ?string $presetPhase = null): void

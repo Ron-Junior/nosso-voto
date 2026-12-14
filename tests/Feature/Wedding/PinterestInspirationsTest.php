@@ -3,6 +3,8 @@
 namespace Tests\Feature\Wedding;
 
 use App\Livewire\Admin\PlatformSettings;
+use App\Livewire\Wedding\Access\CerimonialistaVendorsTab;
+use App\Livewire\Wedding\Access\VendorPinterestTab;
 use App\Livewire\Wedding\PinterestBoard;
 use App\Livewire\Wedding\PwaShareTarget;
 use App\Livewire\Wedding\VendorWeddingAccess;
@@ -517,7 +519,7 @@ class PinterestInspirationsTest extends TestCase
             ->assertDontSee('Vestido Renda Boho')
             ->assertDontSeeHtml('data-pinterest-paywall');
 
-        Livewire::test(VendorWeddingAccess::class, ['token' => $decorador->invite_token])
+        Livewire::test(VendorPinterestTab::class, ['token' => $decorador->invite_token])
             ->call('selectInspirationCategory', PinterestInspiration::CATEGORY_BUQUE_FLORES)
             ->assertSee('Buquê Assimétrico Terracota')
             ->assertDontSee('Altar Minimalista Terracota');
@@ -531,7 +533,7 @@ class PinterestInspirationsTest extends TestCase
             ->assertDontSee('Pose Golden Hour com Véu')
             ->assertDontSeeHtml('data-pinterest-paywall');
 
-        Livewire::test(VendorWeddingAccess::class, ['token' => $penteadista->invite_token])
+        Livewire::test(VendorPinterestTab::class, ['token' => $penteadista->invite_token])
             ->assertSee('Pele Glow Natural')
             ->assertSee('Semi-Preso Ondulado')
             ->assertDontSee('Altar Minimalista Terracota')
@@ -562,7 +564,7 @@ class PinterestInspirationsTest extends TestCase
             ->assertDontSee('Pose Golden Hour com Véu')
             ->assertDontSee('Pele Glow Natural');
 
-        Livewire::test(VendorWeddingAccess::class, ['token' => $espaco->invite_token])
+        Livewire::test(VendorPinterestTab::class, ['token' => $espaco->invite_token])
             ->call('selectInspirationCategory', PinterestInspiration::CATEGORY_CERIMONIA_ESPACO)
             ->assertSee('Layout Jardim Pôr do Sol')
             ->assertDontSee('Altar Minimalista Terracota');
@@ -611,13 +613,13 @@ class PinterestInspirationsTest extends TestCase
             ->assertDontSee('Semi-Preso Ondulado');
 
         // Unlocking a vendor reveals the segmented moodboard
-        Livewire::test(VendorWeddingAccess::class, ['token' => $decorador->invite_token])
+        Livewire::test(VendorPinterestTab::class, ['token' => $decorador->invite_token])
             ->call('unlockPinterestMoodboard')
             ->assertDispatched('toast', message: 'Acesso às inspirações do Pinterest desbloqueado com sucesso.')
             ->assertSee('Altar Minimalista Terracota')
             ->assertDontSeeHtml('data-pinterest-paywall');
 
-        Livewire::test(VendorWeddingAccess::class, ['token' => $fotografo->invite_token])
+        Livewire::test(VendorPinterestTab::class, ['token' => $fotografo->invite_token])
             ->call('unlockPinterestMoodboard')
             ->assertDispatched('toast', message: 'Acesso às inspirações do Pinterest desbloqueado com sucesso.')
             ->assertSee('Pose Golden Hour com Véu')
@@ -718,13 +720,22 @@ class PinterestInspirationsTest extends TestCase
         }
 
         // Filtering inspirations never interferes with vendor filters and vice versa
-        $component = Livewire::test(VendorWeddingAccess::class, ['token' => $cerimonialista->invite_token])
+        $vendorsTab = Livewire::test(CerimonialistaVendorsTab::class, ['token' => $cerimonialista->invite_token])
             ->set('categoryFilter', 'fotografia')
             ->set('search', 'Foto')
             ->assertSee('Foto & Luz Studio')
-            ->assertDontSee('Buffet Gastronomia')
+            ->assertDontSee('Buffet Gastronomia');
+
+        Livewire::test(VendorWeddingAccess::class, ['token' => $cerimonialista->invite_token])
             ->call('setActiveSection', 'inspirations')
             ->assertSet('activeSection', 'inspirations')
+            ->assertSee('Ref Exclusiva Fotografia')
+            ->assertSee('Ref Exclusiva Vestido & Trajes')
+            ->call('setActiveSection', 'vendors')
+            ->assertSet('activeSection', 'vendors')
+            ->assertSee('Foto & Luz Studio');
+
+        Livewire::test(VendorPinterestTab::class, ['token' => $cerimonialista->invite_token])
             ->assertSee('Ref Exclusiva Fotografia')
             ->assertSee('Ref Exclusiva Vestido & Trajes')
             ->call('selectInspirationCategory', PinterestInspiration::CATEGORY_FOTOGRAFIA)
@@ -732,12 +743,11 @@ class PinterestInspirationsTest extends TestCase
             ->assertDontSee('Ref Exclusiva Vestido & Trajes')
             ->call('selectInspirationCategory', PinterestInspiration::CATEGORY_ALIANCAS_ACESSORIOS)
             ->assertSee('Ref Exclusiva Alianças & Acessórios')
-            ->assertDontSee('Ref Exclusiva Fotografia')
+            ->assertDontSee('Ref Exclusiva Fotografia');
+
+        $vendorsTab
             ->assertSet('categoryFilter', 'fotografia')
-            ->assertSet('search', 'Foto')
-            ->call('setActiveSection', 'vendors')
-            ->assertSee('Foto & Luz Studio')
-            ->assertDontSee('Buffet Gastronomia');
+            ->assertSet('search', 'Foto');
 
         // Paywall & authorization apply to Cerimonialista too
         $admin = User::factory()->admin()->create();
@@ -745,8 +755,7 @@ class PinterestInspirationsTest extends TestCase
         Livewire::test(PlatformSettings::class)->call('togglePinterestPaywall');
         auth()->logout();
 
-        Livewire::test(VendorWeddingAccess::class, ['token' => $cerimonialista->invite_token])
-            ->call('setActiveSection', 'inspirations')
+        Livewire::test(VendorPinterestTab::class, ['token' => $cerimonialista->invite_token])
             ->assertSeeHtml('data-pinterest-paywall')
             ->assertSee('10 referências prontas')
             ->assertDontSee('Ref Exclusiva Fotografia')
@@ -760,8 +769,7 @@ class PinterestInspirationsTest extends TestCase
             ->call('toggleVendorPinterestAuthorization', $cerimonialista->id);
         auth()->logout();
 
-        Livewire::test(VendorWeddingAccess::class, ['token' => $cerimonialista->invite_token])
-            ->call('setActiveSection', 'inspirations')
+        Livewire::test(VendorPinterestTab::class, ['token' => $cerimonialista->invite_token])
             ->assertSee('Acesso ao moodboard não autorizado no momento')
             ->assertDontSee('Ref Exclusiva Fotografia');
 
@@ -1036,5 +1044,39 @@ class PinterestInspirationsTest extends TestCase
         Http::assertNotSent(fn ($request) => str_contains($request->url(), '127.0.0.1'));
         Http::assertNotSent(fn ($request) => str_contains($request->url(), 'evil.example'));
         Http::assertNotSent(fn ($request) => str_contains($request->url(), 'oembed.json'));
+    }
+
+    public function test_pinterest_board_filtering_pins_does_not_requery_specialty_vendors(): void
+    {
+        $couple = User::factory()->couple()->create();
+        $wedding = Wedding::factory()->create(['user_id' => $couple->id]);
+        WeddingVendor::factory()->create([
+            'wedding_id' => $wedding->id,
+            'category' => 'decoracao',
+        ]);
+        PinterestInspiration::factory()->create([
+            'wedding_id' => $wedding->id,
+            'category' => PinterestInspiration::CATEGORY_DECORACAO,
+            'title' => 'Mesa Terracota',
+        ]);
+
+        $this->actingAs($couple);
+        $component = Livewire::test(PinterestBoard::class);
+
+        $queries = [];
+        DB::listen(static function ($query) use (&$queries): void {
+            $queries[] = $query->sql;
+        });
+
+        $component
+            ->set('search', 'Terracota')
+            ->call('selectCategory', PinterestInspiration::CATEGORY_DECORACAO);
+
+        $vendorQueries = array_filter(
+            $queries,
+            static fn (string $sql): bool => str_contains($sql, 'wedding_vendors'),
+        );
+
+        $this->assertCount(0, $vendorQueries);
     }
 }

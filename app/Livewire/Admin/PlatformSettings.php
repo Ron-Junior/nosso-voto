@@ -12,9 +12,11 @@ use App\Services\GiftWalletService;
 use App\Support\BrazilLocations;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
@@ -59,6 +61,10 @@ class PlatformSettings extends Component
     public string $cycle_starts_at = '';
 
     public string $cycle_ends_at = '';
+
+    private bool $refreshBannerCyclesInline = false;
+
+    private bool $refreshWithdrawalsInline = false;
 
     public function mount(): void
     {
@@ -182,6 +188,8 @@ class PlatformSettings extends Component
 
         $this->cycle_title = '';
         $this->resetCycleDefaults(PlatformSetting::current());
+        unset($this->bannerCycles);
+        $this->refreshBannerCyclesInline = true;
 
         $this->statusMessage = 'Ciclo do banner criado com sucesso.';
         $this->dispatch('toast', message: $this->statusMessage);
@@ -193,6 +201,8 @@ class PlatformSettings extends Component
 
         $cycle = BannerCycle::query()->findOrFail($cycleId);
         $cycle->update(['is_active' => ! $cycle->is_active]);
+        unset($this->bannerCycles);
+        $this->refreshBannerCyclesInline = true;
 
         $this->statusMessage = $cycle->is_active
             ? "Ciclo {$cycle->title} reativado."
@@ -215,6 +225,8 @@ class PlatformSettings extends Component
                 $bannerCycleService->moveToWaitlist($submission);
             }
 
+            unset($this->bannerCycles);
+            $this->refreshBannerCyclesInline = true;
             $this->addError('banner_slot_limit', $exception->getMessage());
             $this->statusMessage = $exception->getMessage();
             $this->dispatch('toast', message: $this->statusMessage);
@@ -222,6 +234,8 @@ class PlatformSettings extends Component
             return;
         }
 
+        unset($this->bannerCycles);
+        $this->refreshBannerCyclesInline = true;
         $this->statusMessage = "Candidatura de {$vendorName} aprovada na Vaga #{$activated->slot_number}.";
         $this->dispatch('toast', message: $this->statusMessage);
     }
@@ -232,6 +246,8 @@ class PlatformSettings extends Component
 
         $submission = BannerSubmission::query()->with('vendorProfile')->findOrFail($submissionId);
         $bannerCycleService->moveToWaitlist($submission);
+        unset($this->bannerCycles);
+        $this->refreshBannerCyclesInline = true;
 
         $vendorName = $submission->vendorProfile?->business_name ?? 'Fornecedor';
         $this->statusMessage = "{$vendorName} movido para a Lista de Espera.";
@@ -244,6 +260,8 @@ class PlatformSettings extends Component
 
         $submission = BannerSubmission::query()->with('vendorProfile')->findOrFail($submissionId);
         $bannerCycleService->rejectSubmission($submission);
+        unset($this->bannerCycles);
+        $this->refreshBannerCyclesInline = true;
 
         $vendorName = $submission->vendorProfile?->business_name ?? 'Fornecedor';
         $this->statusMessage = "Candidatura de {$vendorName} recusada.";
@@ -256,6 +274,8 @@ class PlatformSettings extends Component
 
         $withdrawal = WalletWithdrawal::query()->with('wedding')->findOrFail($withdrawalId);
         $approved = $giftWalletService->approveWithdrawal($withdrawal);
+        unset($this->walletWithdrawals);
+        $this->refreshWithdrawalsInline = true;
         $coupleName = $approved->wedding?->coupleTitle() ?? 'Casal';
         $amountFormatted = number_format((float) $approved->amount, 2, ',', '.');
 
@@ -263,9 +283,33 @@ class PlatformSettings extends Component
         $this->dispatch('toast', message: $this->statusMessage);
     }
 
+    public function shouldRenderBannerCycles(): bool
+    {
+        return $this->refreshBannerCyclesInline;
+    }
+
+    public function shouldRenderWalletWithdrawals(): bool
+    {
+        return $this->refreshWithdrawalsInline;
+    }
+
     public function render(): View
     {
-        $bannerCycles = BannerCycle::query()
+        return view('livewire.admin.platform-settings', [
+            'states' => BrazilLocations::states(),
+            'citiesForCycleState' => BrazilLocations::citiesForState($this->cycle_state),
+            'citiesByState' => BrazilLocations::allCitiesByState(),
+            'submissionStatusLabels' => BannerSubmission::statusLabels(),
+        ]);
+    }
+
+    /**
+     * @return Collection<int, BannerCycle>
+     */
+    #[Computed]
+    public function bannerCycles(): Collection
+    {
+        return BannerCycle::query()
             ->with([
                 'submissions' => fn ($query) => $query
                     ->with('vendorProfile')
@@ -276,23 +320,21 @@ class PlatformSettings extends Component
             ->latest('starts_at')
             ->latest('id')
             ->get();
+    }
 
-        $walletWithdrawals = WalletWithdrawal::query()
+    /**
+     * @return Collection<int, WalletWithdrawal>
+     */
+    #[Computed]
+    public function walletWithdrawals(): Collection
+    {
+        return WalletWithdrawal::query()
             ->with('wedding')
             ->orderByRaw("CASE status WHEN 'requested' THEN 1 ELSE 2 END")
             ->latest('requested_at')
             ->latest('id')
             ->limit(25)
             ->get();
-
-        return view('livewire.admin.platform-settings', [
-            'bannerCycles' => $bannerCycles,
-            'walletWithdrawals' => $walletWithdrawals,
-            'states' => BrazilLocations::states(),
-            'citiesForCycleState' => BrazilLocations::citiesForState($this->cycle_state),
-            'citiesByState' => BrazilLocations::allCitiesByState(),
-            'submissionStatusLabels' => BannerSubmission::statusLabels(),
-        ]);
     }
 
     private function resetCycleDefaults(PlatformSetting $settings): void

@@ -5,6 +5,7 @@ namespace Tests\Feature\Vendor;
 use App\Exceptions\BannerCycleFullException;
 use App\Livewire\Admin\PlatformSettings;
 use App\Livewire\Dashboard\UserPanel;
+use App\Livewire\Vendor\VendorProfileModal;
 use App\Models\BannerCycle;
 use App\Models\BannerSubmission;
 use App\Models\User;
@@ -33,20 +34,23 @@ class BannerCyclesAndMonetizationTest extends TestCase
         $this->actingAs($vendorUser);
 
         // Cannot save empty categories
-        Livewire::test(UserPanel::class)
+        Livewire::test(VendorProfileModal::class)
             ->call('openProfileModal')
             ->set('profile_categories', [])
             ->call('saveVendorProfile')
             ->assertHasErrors(['profile_categories']);
 
         // Can update to multiple categories
-        Livewire::test(UserPanel::class)
+        Livewire::test(VendorProfileModal::class)
             ->call('openProfileModal')
             ->set('profile_categories', ['buffet', 'espaco', 'decoracao'])
             ->set('profile_category', 'buffet')
             ->call('saveVendorProfile')
             ->assertHasNoErrors()
-            ->assertDispatched('toast', message: 'Perfil profissional atualizado com sucesso.')
+            ->assertDispatched('vendor-profile-updated')
+            ->assertDispatched('toast', message: 'Perfil profissional atualizado com sucesso.');
+
+        Livewire::test(UserPanel::class)
             ->assertSee('Buffet & Gastronomia')
             ->assertSee('Espaço & Recepção')
             ->assertSee('Decoração');

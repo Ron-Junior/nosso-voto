@@ -116,172 +116,182 @@
     </section>
 
     {{-- Wallet KPIs --}}
-    <section class="grid gap-4 sm:grid-cols-3">
-        <article class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 shadow-sm space-y-1.5">
-            <p class="text-xs font-semibold uppercase tracking-wider text-[#5A8F7B]">
-                Saldo Disponível para Saque
-            </p>
-            <p class="text-2xl sm:text-3xl font-bold tabular-nums text-[#5A8F7B]">
-                R$ {{ number_format((float) $wedding->wallet_balance_available, 2, ',', '.') }}
-            </p>
-            <p class="text-xs text-[#6E625F]">
-                Valor líquido já descontado da taxa e pronto para resgate via Pix.
-            </p>
-        </article>
+    @island(name: 'wallet-kpis')
+        @php($kpiWedding = $this->wedding)
+        <section class="grid gap-4 sm:grid-cols-3">
+            <article class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 shadow-sm space-y-1.5">
+                <p class="text-xs font-semibold uppercase tracking-wider text-[#5A8F7B]">
+                    Saldo Disponível para Saque
+                </p>
+                <p class="text-2xl sm:text-3xl font-bold tabular-nums text-[#5A8F7B]">
+                    R$ {{ number_format((float) $kpiWedding->wallet_balance_available, 2, ',', '.') }}
+                </p>
+                <p class="text-xs text-[#6E625F]">
+                    Valor líquido já descontado da taxa e pronto para resgate via Pix.
+                </p>
+            </article>
 
-        <article class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 shadow-sm space-y-1.5">
-            <p class="text-xs font-semibold uppercase tracking-wider text-[#6E625F]">
-                Total Líquido Recebido
-            </p>
-            <p class="text-2xl sm:text-3xl font-bold tabular-nums text-[#2C2523]">
-                R$ {{ number_format((float) $wedding->wallet_total_received, 2, ',', '.') }}
-            </p>
-            <p class="text-xs text-[#6E625F] tabular-nums">
-                {{ $paidPurchases->count() }} {{ $paidPurchases->count() === 1 ? 'presente confirmado' : 'presentes confirmados' }}.
-            </p>
-        </article>
+            <article class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 shadow-sm space-y-1.5">
+                <p class="text-xs font-semibold uppercase tracking-wider text-[#6E625F]">
+                    Total Líquido Recebido
+                </p>
+                <p class="text-2xl sm:text-3xl font-bold tabular-nums text-[#2C2523]">
+                    R$ {{ number_format((float) $kpiWedding->wallet_total_received, 2, ',', '.') }}
+                </p>
+                <p class="text-xs text-[#6E625F] tabular-nums">
+                    {{ $this->paidPurchasesCount }} {{ $this->paidPurchasesCount === 1 ? 'presente confirmado' : 'presentes confirmados' }}.
+                </p>
+            </article>
 
-        <article class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 shadow-sm space-y-1.5">
-            <p class="text-xs font-semibold uppercase tracking-wider text-[#6E625F]">
-                Saques &amp; Resgates
-            </p>
-            <p class="text-2xl sm:text-3xl font-bold tabular-nums text-[#2C2523]">
-                R$ {{ number_format((float) $wedding->wallet_total_withdrawn, 2, ',', '.') }}
-            </p>
-            <p class="text-xs text-[#6E625F] tabular-nums">
-                @if ($pendingWithdrawalsAmount > 0)
-                    Em processamento: R$ {{ number_format($pendingWithdrawalsAmount, 2, ',', '.') }}
-                @else
-                    Nenhum saque pendente de liquidação.
-                @endif
-            </p>
-        </article>
-    </section>
+            <article class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 shadow-sm space-y-1.5">
+                <p class="text-xs font-semibold uppercase tracking-wider text-[#6E625F]">
+                    Saques &amp; Resgates
+                </p>
+                <p class="text-2xl sm:text-3xl font-bold tabular-nums text-[#2C2523]">
+                    R$ {{ number_format((float) $kpiWedding->wallet_total_withdrawn, 2, ',', '.') }}
+                </p>
+                <p class="text-xs text-[#6E625F] tabular-nums">
+                    @if ($this->pendingWithdrawalsAmount > 0)
+                        Em processamento: R$ {{ number_format($this->pendingWithdrawalsAmount, 2, ',', '.') }}
+                    @else
+                        Nenhum saque pendente de liquidação.
+                    @endif
+                </p>
+            </article>
+        </section>
+    @endisland
 
     {{-- Gift Items Catalog CRUD --}}
-    <section class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-sm space-y-5">
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div>
-                <h2 class="font-serif text-xl font-semibold text-[#2C2523]">
-                    Presentes e Cotas Cadastradas
-                </h2>
-                <p class="text-sm text-[#6E625F]">
-                    Cada item mostra o preço pago pelo convidado e o valor líquido que entra na sua carteira.
-                </p>
-            </div>
+    @island(name: 'gift-items')
+        @php
+            $islandFeePercent = $this->feePercent;
+            $islandGiftItems = $this->giftItems;
+            $islandCategoryLabels = \App\Models\GiftItem::categoryLabels();
+        @endphp
+        <section class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-sm space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div>
+                    <h2 class="font-serif text-xl font-semibold text-[#2C2523]">
+                        Presentes e Cotas Cadastradas
+                    </h2>
+                    <p class="text-sm text-[#6E625F]">
+                        Cada item mostra o preço pago pelo convidado e o valor líquido que entra na sua carteira.
+                    </p>
+                </div>
 
-            <button type="button"
-                    wire:click="openNewGiftModal"
-                    class="inline-flex items-center justify-center rounded-xl border border-[#C25E38] bg-[#F9EBE6] px-4 py-2.5 min-h-[44px] text-sm font-semibold text-[#C25E38] hover:bg-[#C25E38] hover:text-white transition-colors cursor-pointer shrink-0">
-                + Adicionar Presente
-            </button>
-        </div>
-
-        @if ($giftItems->isEmpty())
-            <div class="rounded-2xl border border-dashed border-[#EAE0DA] bg-[#FBF9F7] p-8 text-center space-y-3">
-                <p class="font-serif text-lg font-semibold text-[#2C2523]">
-                    Sua lista de presentes ainda está vazia
-                </p>
-                <p class="text-sm text-[#6E625F] max-w-md mx-auto">
-                    Crie cotas de lua de mel, jantares ou itens para a casa nova com simulação transparente do valor líquido.
-                </p>
                 <button type="button"
                         wire:click="openNewGiftModal"
-                        class="inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-5 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors cursor-pointer">
-                    Cadastrar Primeiro Presente
+                        class="inline-flex items-center justify-center rounded-xl border border-[#C25E38] bg-[#F9EBE6] px-4 py-2.5 min-h-[44px] text-sm font-semibold text-[#C25E38] hover:bg-[#C25E38] hover:text-white transition-colors cursor-pointer shrink-0">
+                    + Adicionar Presente
                 </button>
             </div>
-        @else
-            <div class="grid gap-4 md:grid-cols-2">
-                @foreach ($giftItems as $item)
-                    @php
-                        $itemBreakdown = app(\App\Services\GiftWalletService::class)->calculateBreakdown((float) $item->base_price, $feePercent);
-                        $soldOut = $item->isSoldOut();
-                    @endphp
-                    <article wire:key="gift-item-{{ $item->id }}"
-                             class="rounded-2xl border border-[#EAE0DA] bg-[#FBF9F7] p-5 flex flex-col justify-between gap-4">
-                        <div class="space-y-3">
-                            <div class="flex items-start justify-between gap-3">
-                                <div class="space-y-1 min-w-0">
-                                    <div class="flex flex-wrap items-center gap-2">
-                                        <span class="inline-flex items-center rounded-lg bg-[#FFFFFF] border border-[#EAE0DA] px-2.5 py-0.5 text-[11px] font-semibold text-[#6E625F]">
-                                            {{ $categoryLabels[$item->category] ?? 'Outros Presentes' }}
-                                        </span>
-                                        <span class="inline-flex items-center rounded-lg px-2.5 py-0.5 text-[11px] font-semibold {{ $item->is_active ? 'bg-[#EBF3F0] text-[#5A8F7B]' : 'bg-[#EAE0DA]/70 text-[#6E625F]' }}">
-                                            {{ $item->is_active ? 'Ativo' : 'Pausado' }}
-                                        </span>
-                                        @if ($soldOut)
-                                            <span class="inline-flex items-center rounded-lg bg-[#F9EBE6] px-2.5 py-0.5 text-[11px] font-semibold text-[#C25E38]">
-                                                Esgotado
+
+            @if ($islandGiftItems->isEmpty())
+                <div class="rounded-2xl border border-dashed border-[#EAE0DA] bg-[#FBF9F7] p-8 text-center space-y-3">
+                    <p class="font-serif text-lg font-semibold text-[#2C2523]">
+                        Sua lista de presentes ainda está vazia
+                    </p>
+                    <p class="text-sm text-[#6E625F] max-w-md mx-auto">
+                        Crie cotas de lua de mel, jantares ou itens para a casa nova com simulação transparente do valor líquido.
+                    </p>
+                    <button type="button"
+                            wire:click="openNewGiftModal"
+                            class="inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-5 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors cursor-pointer">
+                        Cadastrar Primeiro Presente
+                    </button>
+                </div>
+            @else
+                <div class="grid gap-4 md:grid-cols-2">
+                    @foreach ($islandGiftItems as $item)
+                        @php
+                            $itemBreakdown = app(\App\Services\GiftWalletService::class)->calculateBreakdown((float) $item->base_price, $islandFeePercent);
+                            $soldOut = $item->isSoldOut();
+                        @endphp
+                        <article wire:key="gift-item-{{ $item->id }}"
+                                 class="rounded-2xl border border-[#EAE0DA] bg-[#FBF9F7] p-5 flex flex-col justify-between gap-4">
+                            <div class="space-y-3">
+                                <div class="flex items-start justify-between gap-3">
+                                    <div class="space-y-1 min-w-0">
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <span class="inline-flex items-center rounded-lg bg-[#FFFFFF] border border-[#EAE0DA] px-2.5 py-0.5 text-[11px] font-semibold text-[#6E625F]">
+                                                {{ $islandCategoryLabels[$item->category] ?? 'Outros Presentes' }}
                                             </span>
-                                        @endif
+                                            <span class="inline-flex items-center rounded-lg px-2.5 py-0.5 text-[11px] font-semibold {{ $item->is_active ? 'bg-[#EBF3F0] text-[#5A8F7B]' : 'bg-[#EAE0DA]/70 text-[#6E625F]' }}">
+                                                {{ $item->is_active ? 'Ativo' : 'Pausado' }}
+                                            </span>
+                                            @if ($soldOut)
+                                                <span class="inline-flex items-center rounded-lg bg-[#F9EBE6] px-2.5 py-0.5 text-[11px] font-semibold text-[#C25E38]">
+                                                    Esgotado
+                                                </span>
+                                            @endif
+                                        </div>
+
+                                        <h3 class="font-serif text-lg font-semibold text-[#2C2523]">
+                                            {{ $item->title }}
+                                        </h3>
                                     </div>
-
-                                    <h3 class="font-serif text-lg font-semibold text-[#2C2523]">
-                                        {{ $item->title }}
-                                    </h3>
                                 </div>
-                            </div>
 
-                            @if (filled($item->description))
-                                <p class="text-xs sm:text-sm text-[#6E625F] leading-relaxed">
-                                    {{ $item->description }}
-                                </p>
-                            @endif
-
-                            <div class="rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] p-3.5 grid grid-cols-2 gap-3">
-                                <div>
-                                    <p class="text-[11px] font-medium text-[#6E625F]">Convidado paga</p>
-                                    <p class="text-base font-bold tabular-nums text-[#2C2523]">
-                                        R$ {{ number_format((float) $itemBreakdown['gross_amount'], 2, ',', '.') }}
+                                @if (filled($item->description))
+                                    <p class="text-xs sm:text-sm text-[#6E625F] leading-relaxed">
+                                        {{ $item->description }}
                                     </p>
+                                @endif
+
+                                <div class="rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] p-3.5 grid grid-cols-2 gap-3">
+                                    <div>
+                                        <p class="text-[11px] font-medium text-[#6E625F]">Convidado paga</p>
+                                        <p class="text-base font-bold tabular-nums text-[#2C2523]">
+                                            R$ {{ number_format((float) $itemBreakdown['gross_amount'], 2, ',', '.') }}
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <p class="text-[11px] font-medium text-[#5A8F7B]">Você recebe (líquido)</p>
+                                        <p class="text-base font-bold tabular-nums text-[#5A8F7B]">
+                                            R$ {{ number_format((float) $itemBreakdown['net_couple_amount'], 2, ',', '.') }}
+                                        </p>
+                                    </div>
                                 </div>
-                                <div>
-                                    <p class="text-[11px] font-medium text-[#5A8F7B]">Você recebe (líquido)</p>
-                                    <p class="text-base font-bold tabular-nums text-[#5A8F7B]">
-                                        R$ {{ number_format((float) $itemBreakdown['net_couple_amount'], 2, ',', '.') }}
-                                    </p>
+
+                                <div class="space-y-1.5">
+                                    <div class="flex items-center justify-between text-xs text-[#6E625F] tabular-nums">
+                                        <span>Cotas recebidas: {{ $item->quota_sold }} de {{ $item->quota_total }}</span>
+                                        <span>{{ $item->progressPercent() }}%</span>
+                                    </div>
+                                    <div class="h-2 w-full rounded-full bg-[#EAE0DA] overflow-hidden">
+                                        <div class="h-full rounded-full bg-[#C25E38] transition-all"
+                                             style="width: {{ $item->progressPercent() }}%"></div>
+                                    </div>
                                 </div>
                             </div>
 
-                            <div class="space-y-1.5">
-                                <div class="flex items-center justify-between text-xs text-[#6E625F] tabular-nums">
-                                    <span>Cotas recebidas: {{ $item->quota_sold }} de {{ $item->quota_total }}</span>
-                                    <span>{{ $item->progressPercent() }}%</span>
-                                </div>
-                                <div class="h-2 w-full rounded-full bg-[#EAE0DA] overflow-hidden">
-                                    <div class="h-full rounded-full bg-[#C25E38] transition-all"
-                                         style="width: {{ $item->progressPercent() }}%"></div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-[#EAE0DA]">
-                            <button type="button"
-                                    wire:click="editGiftItem({{ $item->id }})"
-                                    class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-3.5 py-2 min-h-[44px] text-xs font-semibold text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors cursor-pointer">
-                                Editar
-                            </button>
-
-                            <button type="button"
-                                    wire:click="toggleGiftItemActive({{ $item->id }})"
-                                    class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-3.5 py-2 min-h-[44px] text-xs font-semibold text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors cursor-pointer">
-                                {{ $item->is_active ? 'Pausar' : 'Ativar' }}
-                            </button>
-
-                            @if ((int) $item->quota_sold === 0)
+                            <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-[#EAE0DA]">
                                 <button type="button"
-                                        wire:click="deleteGiftItem({{ $item->id }})"
-                                        class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-3.5 py-2 min-h-[44px] text-xs font-semibold text-[#6E625F] hover:border-red-300 hover:text-red-600 transition-colors cursor-pointer">
-                                    Excluir
+                                        wire:click="editGiftItem({{ $item->id }})"
+                                        class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-3.5 py-2 min-h-[44px] text-xs font-semibold text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors cursor-pointer">
+                                    Editar
                                 </button>
-                            @endif
-                        </div>
-                    </article>
-                @endforeach
-            </div>
-        @endif
-    </section>
+
+                                <button type="button"
+                                        wire:click="toggleGiftItemActive({{ $item->id }})"
+                                        class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-3.5 py-2 min-h-[44px] text-xs font-semibold text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors cursor-pointer">
+                                    {{ $item->is_active ? 'Pausar' : 'Ativar' }}
+                                </button>
+
+                                @if ((int) $item->quota_sold === 0)
+                                    <button type="button"
+                                            wire:click="deleteGiftItem({{ $item->id }})"
+                                            class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-3.5 py-2 min-h-[44px] text-xs font-semibold text-[#6E625F] hover:border-red-300 hover:text-red-600 transition-colors cursor-pointer">
+                                        Excluir
+                                    </button>
+                                @endif
+                            </div>
+                        </article>
+                    @endforeach
+                </div>
+            @endif
+        </section>
+    @endisland
 
     {{-- Pix Settings & Withdrawals --}}
     <section class="grid gap-6 lg:grid-cols-2">
@@ -399,95 +409,101 @@
     </section>
 
     {{-- Withdrawals History --}}
-    @if ($withdrawals->isNotEmpty())
-        <section class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-sm space-y-4">
-            <h2 class="font-serif text-xl font-semibold text-[#2C2523]">
-                Histórico de Saques
-            </h2>
+    @island(name: 'wallet-withdrawals')
+        @php($islandWithdrawals = $this->withdrawals)
+        @if ($islandWithdrawals->isNotEmpty())
+            <section class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-sm space-y-4">
+                <h2 class="font-serif text-xl font-semibold text-[#2C2523]">
+                    Histórico de Saques
+                </h2>
 
-            <div class="space-y-3">
-                @foreach ($withdrawals as $withdrawal)
-                    <article wire:key="withdrawal-{{ $withdrawal->id }}"
-                             class="rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                        <div class="space-y-1">
-                            <div class="flex flex-wrap items-center gap-2">
-                                <span class="inline-flex items-center rounded-lg px-2.5 py-0.5 text-xs font-semibold {{ $withdrawal->isApprovedPaid() ? 'bg-[#EBF3F0] text-[#5A8F7B]' : 'bg-[#F9EBE6] text-[#C25E38]' }}">
-                                    {{ $withdrawal->statusLabel() }}
-                                </span>
-                                <span class="text-xs text-[#6E625F]">
-                                    Solicitado em {{ $withdrawal->requested_at?->format('d/m/Y H:i') }}
-                                </span>
-                            </div>
-                            <p class="text-xs text-[#6E625F]">
-                                {{ $withdrawal->pixKeyTypeLabel() }}: <span class="font-medium text-[#2C2523]">{{ $withdrawal->pix_key }}</span>
-                            </p>
-                        </div>
-
-                        <p class="text-lg font-bold tabular-nums text-[#2C2523]">
-                            R$ {{ number_format((float) $withdrawal->amount, 2, ',', '.') }}
-                        </p>
-                    </article>
-                @endforeach
-            </div>
-        </section>
-    @endif
-
-    {{-- Guest Messages Wall & Couple Financial Statement --}}
-    <section class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-sm space-y-4">
-        <div class="space-y-1">
-            <h2 class="font-serif text-xl font-semibold text-[#2C2523]">
-                Mural de Recados &amp; Presentes Recebidos
-            </h2>
-            <p class="text-sm text-[#6E625F]">
-                Mensagens enviadas pelos convidados e valor recebido na sua carteira.
-            </p>
-        </div>
-
-        @if ($paidPurchases->isEmpty())
-            <div class="rounded-xl border border-dashed border-[#EAE0DA] bg-[#FBF9F7] p-6 text-center text-sm text-[#6E625F]">
-                Quando os convidados presentearem vocês pelo link público, os recados e valores creditados aparecerão aqui.
-            </div>
-        @else
-            <div class="space-y-3">
-                @foreach ($paidPurchases as $purchase)
-                    <article wire:key="purchase-{{ $purchase->id }}"
-                             class="rounded-2xl border border-[#EAE0DA] bg-[#FBF9F7] p-5 space-y-3">
-                        <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
+                <div class="space-y-3">
+                    @foreach ($islandWithdrawals as $withdrawal)
+                        <article wire:key="withdrawal-{{ $withdrawal->id }}"
+                                 class="rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                             <div class="space-y-1">
                                 <div class="flex flex-wrap items-center gap-2">
-                                    <span class="font-serif text-base font-semibold text-[#2C2523]">
-                                        {{ $purchase->guest_name }}
+                                    <span class="inline-flex items-center rounded-lg px-2.5 py-0.5 text-xs font-semibold {{ $withdrawal->isApprovedPaid() ? 'bg-[#EBF3F0] text-[#5A8F7B]' : 'bg-[#F9EBE6] text-[#C25E38]' }}">
+                                        {{ $withdrawal->statusLabel() }}
+                                    </span>
+                                    <span class="text-xs text-[#6E625F]">
+                                        Solicitado em {{ $withdrawal->requested_at?->format('d/m/Y H:i') }}
                                     </span>
                                 </div>
                                 <p class="text-xs text-[#6E625F]">
-                                    Presente: <strong class="text-[#2C2523]">{{ $purchase->giftItem?->title ?? 'Presente' }}</strong>
-                                    @if ($purchase->paid_at !== null)
-                                        • {{ $purchase->paid_at->format('d/m/Y H:i') }}
-                                    @endif
+                                    {{ $withdrawal->pixKeyTypeLabel() }}: <span class="font-medium text-[#2C2523]">{{ $withdrawal->pix_key }}</span>
                                 </p>
                             </div>
 
-                            <span class="text-base font-bold tabular-nums text-[#5A8F7B]">
-                                + R$ {{ number_format((float) $purchase->net_couple_amount, 2, ',', '.') }} líquido
-                            </span>
-                        </div>
-
-                        @if (filled($purchase->guest_message))
-                            <blockquote class="rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] p-3.5 text-sm italic text-[#2C2523] leading-relaxed">
-                                “{{ $purchase->guest_message }}”
-                            </blockquote>
-                        @endif
-
-                        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#6E625F] tabular-nums">
-                            <span>Valor do presente: <strong class="text-[#2C2523]">R$ {{ number_format((float) $purchase->gross_amount, 2, ',', '.') }}</strong></span>
-                            <span>Taxa automática ({{ number_format((float) $purchase->fee_percent_snapshot, 2, ',', '.') }}%): <strong class="text-[#C25E38]">- R$ {{ number_format((float) $purchase->platform_fee_amount, 2, ',', '.') }}</strong></span>
-                            <span>Valor recebido na carteira: <strong class="text-[#5A8F7B]">R$ {{ number_format((float) $purchase->net_couple_amount, 2, ',', '.') }}</strong></span>
-                        </div>
-                    </article>
-                @endforeach
-            </div>
+                            <p class="text-lg font-bold tabular-nums text-[#2C2523]">
+                                R$ {{ number_format((float) $withdrawal->amount, 2, ',', '.') }}
+                            </p>
+                        </article>
+                    @endforeach
+                </div>
+            </section>
         @endif
-    </section>
+    @endisland
+
+    {{-- Guest Messages Wall & Couple Financial Statement --}}
+    @island(name: 'paid-purchases')
+        @php($islandPaidPurchases = $this->paidPurchases)
+        <section class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-sm space-y-4">
+            <div class="space-y-1">
+                <h2 class="font-serif text-xl font-semibold text-[#2C2523]">
+                    Mural de Recados &amp; Presentes Recebidos
+                </h2>
+                <p class="text-sm text-[#6E625F]">
+                    Mensagens enviadas pelos convidados e valor recebido na sua carteira.
+                </p>
+            </div>
+
+            @if ($islandPaidPurchases->isEmpty())
+                <div class="rounded-xl border border-dashed border-[#EAE0DA] bg-[#FBF9F7] p-6 text-center text-sm text-[#6E625F]">
+                    Quando os convidados presentearem vocês pelo link público, os recados e valores creditados aparecerão aqui.
+                </div>
+            @else
+                <div class="space-y-3">
+                    @foreach ($islandPaidPurchases as $purchase)
+                        <article wire:key="purchase-{{ $purchase->id }}"
+                                 class="rounded-2xl border border-[#EAE0DA] bg-[#FBF9F7] p-5 space-y-3">
+                            <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
+                                <div class="space-y-1">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <span class="font-serif text-base font-semibold text-[#2C2523]">
+                                            {{ $purchase->guest_name }}
+                                        </span>
+                                    </div>
+                                    <p class="text-xs text-[#6E625F]">
+                                        Presente: <strong class="text-[#2C2523]">{{ $purchase->giftItem?->title ?? 'Presente' }}</strong>
+                                        @if ($purchase->paid_at !== null)
+                                            • {{ $purchase->paid_at->format('d/m/Y H:i') }}
+                                        @endif
+                                    </p>
+                                </div>
+
+                                <span class="text-base font-bold tabular-nums text-[#5A8F7B]">
+                                    + R$ {{ number_format((float) $purchase->net_couple_amount, 2, ',', '.') }} líquido
+                                </span>
+                            </div>
+
+                            @if (filled($purchase->guest_message))
+                                <blockquote class="rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] p-3.5 text-sm italic text-[#2C2523] leading-relaxed">
+                                    “{{ $purchase->guest_message }}”
+                                </blockquote>
+                            @endif
+
+                            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#6E625F] tabular-nums">
+                                <span>Valor do presente: <strong class="text-[#2C2523]">R$ {{ number_format((float) $purchase->gross_amount, 2, ',', '.') }}</strong></span>
+                                <span>Taxa automática ({{ number_format((float) $purchase->fee_percent_snapshot, 2, ',', '.') }}%): <strong class="text-[#C25E38]">- R$ {{ number_format((float) $purchase->platform_fee_amount, 2, ',', '.') }}</strong></span>
+                                <span>Valor recebido na carteira: <strong class="text-[#5A8F7B]">R$ {{ number_format((float) $purchase->net_couple_amount, 2, ',', '.') }}</strong></span>
+                            </div>
+                        </article>
+                    @endforeach
+                </div>
+            @endif
+        </section>
+    @endisland
 
     {{-- Gift Item Create / Edit Modal --}}
     @if ($showGiftModal)
@@ -554,37 +570,60 @@
                         </div>
                     </div>
 
-                    <div>
-                        <label for="gift_base_price" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                            Valor Exibido ao Convidado (R$)
-                        </label>
-                        <input id="gift_base_price"
-                               type="number"
-                               step="0.01"
-                               min="10"
-                               wire:model.live.debounce.150ms="base_price"
-                               class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-3 min-h-[48px] text-sm font-semibold tabular-nums text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
-                        @error('base_price')
-                            <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
-                        @enderror
-                    </div>
+                    @php($previewBreakdown = $this->previewBreakdown)
+                    <div class="space-y-4"
+                         x-data="{
+                             price: $wire.entangle('base_price'),
+                             feePercent: @js($feePercent),
+                             numericPrice() {
+                                 const parsed = parseFloat(String(this.price || '0').replace(',', '.'));
+                                 return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+                             },
+                             feeAmount() {
+                                 return Math.round(this.numericPrice() * (this.feePercent / 100) * 100) / 100;
+                             },
+                             netAmount() {
+                                 return Math.max(0, Math.round((this.numericPrice() - this.feeAmount()) * 100) / 100);
+                             },
+                             formatBrl(value) {
+                                 return value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                             }
+                         }">
+                        <div>
+                            <label for="gift_base_price" class="block text-sm font-medium text-[#2C2523] mb-1.5">
+                                Valor Exibido ao Convidado (R$)
+                            </label>
+                            <input id="gift_base_price"
+                                   type="number"
+                                   step="0.01"
+                                   min="10"
+                                   wire:model="base_price"
+                                   class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-3 min-h-[48px] text-sm font-semibold tabular-nums text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
+                            @error('base_price')
+                                <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
+                            @enderror
+                        </div>
 
-                    {{-- Live Fee Absorption Simulation for Couple --}}
-                    <div class="rounded-2xl border border-[#EAE0DA] bg-[#FBF9F7] p-4 space-y-2">
-                        <p class="text-xs font-semibold uppercase tracking-wider text-[#C25E38]">
-                            Simulação por Cota (Desconto Automático)
-                        </p>
-                        <div class="flex items-center justify-between text-sm tabular-nums">
-                            <span class="text-[#6E625F]">Convidado vê e paga</span>
-                            <span class="font-semibold text-[#2C2523]">R$ {{ number_format((float) $previewBreakdown['gross_amount'], 2, ',', '.') }}</span>
-                        </div>
-                        <div class="flex items-center justify-between text-sm tabular-nums">
-                            <span class="text-[#6E625F]">Taxa automática ({{ number_format((float) $previewBreakdown['fee_percent'], 2, ',', '.') }}%)</span>
-                            <span class="font-semibold text-[#C25E38]">- R$ {{ number_format((float) $previewBreakdown['platform_fee_amount'], 2, ',', '.') }}</span>
-                        </div>
-                        <div class="pt-2 border-t border-[#EAE0DA] flex items-center justify-between text-sm tabular-nums">
-                            <span class="font-semibold text-[#2C2523]">Você recebe na Carteira Pix</span>
-                            <span class="text-base font-bold text-[#5A8F7B]">R$ {{ number_format((float) $previewBreakdown['net_couple_amount'], 2, ',', '.') }}</span>
+                        {{-- Live Fee Absorption Simulation for Couple --}}
+                        <div class="rounded-2xl border border-[#EAE0DA] bg-[#FBF9F7] p-4 space-y-2">
+                            <p class="text-xs font-semibold uppercase tracking-wider text-[#C25E38]">
+                                Simulação por Cota (Desconto Automático)
+                            </p>
+                            <div class="flex items-center justify-between text-sm tabular-nums">
+                                <span class="text-[#6E625F]">Convidado vê e paga</span>
+                                <span class="font-semibold text-[#2C2523]"
+                                      x-text="'R$ ' + formatBrl(numericPrice())">R$ {{ number_format((float) $previewBreakdown['gross_amount'], 2, ',', '.') }}</span>
+                            </div>
+                            <div class="flex items-center justify-between text-sm tabular-nums">
+                                <span class="text-[#6E625F]">Taxa automática ({{ number_format((float) $previewBreakdown['fee_percent'], 2, ',', '.') }}%)</span>
+                                <span class="font-semibold text-[#C25E38]"
+                                      x-text="'- R$ ' + formatBrl(feeAmount())">- R$ {{ number_format((float) $previewBreakdown['platform_fee_amount'], 2, ',', '.') }}</span>
+                            </div>
+                            <div class="pt-2 border-t border-[#EAE0DA] flex items-center justify-between text-sm tabular-nums">
+                                <span class="font-semibold text-[#2C2523]">Você recebe na Carteira Pix</span>
+                                <span class="text-base font-bold text-[#5A8F7B]"
+                                      x-text="'R$ ' + formatBrl(netAmount())">R$ {{ number_format((float) $previewBreakdown['net_couple_amount'], 2, ',', '.') }}</span>
+                            </div>
                         </div>
                     </div>
 

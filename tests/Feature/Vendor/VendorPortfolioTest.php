@@ -4,6 +4,7 @@ namespace Tests\Feature\Vendor;
 
 use App\Jobs\SyncVendorInstagramPortfoliosJob;
 use App\Livewire\Dashboard\UserPanel;
+use App\Livewire\Vendor\VendorPortfolioTab;
 use App\Models\PlatformSetting;
 use App\Models\User;
 use App\Models\VendorPortfolioItem;
@@ -54,7 +55,7 @@ class VendorPortfolioTest extends TestCase
             ->assertDontSee('Sem mensalidades');
 
         // Activate paid portfolio
-        Livewire::test(UserPanel::class, ['activeTab' => 'portfolio'])
+        Livewire::test(VendorPortfolioTab::class)
             ->call('activatePaidPortfolio')
             ->assertHasNoErrors()
             ->assertDispatched('toast', message: 'Portfólio Pago ativado por 30 dias! Conecte sua conta do Instagram abaixo para sincronizar seu feed.')
@@ -68,7 +69,7 @@ class VendorPortfolioTest extends TestCase
         $firstExpiry = $profile->portfolio_expires_at->copy();
 
         // Renew paid portfolio (+1 month on top of existing expiration)
-        Livewire::test(UserPanel::class, ['activeTab' => 'portfolio'])
+        Livewire::test(VendorPortfolioTab::class)
             ->call('activatePaidPortfolio')
             ->assertDispatched('toast', message: 'Portfólio Pago renovado por mais 30 dias! Sua galeria continua ativa na Vitrine.');
 
@@ -91,7 +92,7 @@ class VendorPortfolioTest extends TestCase
         ]);
 
         // Toggle visibility & reorder items
-        Livewire::test(UserPanel::class, ['activeTab' => 'portfolio'])
+        Livewire::test(VendorPortfolioTab::class)
             ->assertSee('Altar com flores secas ao entardecer')
             ->call('togglePortfolioItemVisibility', $firstItem->id)
             ->assertDispatched('toast', message: 'Item ocultado da Vitrine pública.')
@@ -108,21 +109,21 @@ class VendorPortfolioTest extends TestCase
         VendorProfile::factory()->paidPortfolio()->create(['user_id' => $otherVendor->id]);
         $this->actingAs($otherVendor);
 
-        Livewire::test(UserPanel::class, ['activeTab' => 'portfolio'])
+        Livewire::test(VendorPortfolioTab::class)
             ->call('togglePortfolioItemVisibility', $firstItem->id)
             ->assertNotFound();
 
-        Livewire::test(UserPanel::class, ['activeTab' => 'portfolio'])
+        Livewire::test(VendorPortfolioTab::class)
             ->call('movePortfolioItemUp', $secondItem->id)
             ->assertNotFound();
 
-        Livewire::test(UserPanel::class, ['activeTab' => 'portfolio'])
+        Livewire::test(VendorPortfolioTab::class)
             ->call('deletePortfolioItem', $firstItem->id)
             ->assertNotFound();
 
         // Owner deletes item
         $this->actingAs($vendorUser);
-        Livewire::test(UserPanel::class, ['activeTab' => 'portfolio'])
+        Livewire::test(VendorPortfolioTab::class)
             ->call('deletePortfolioItem', $firstItem->id)
             ->assertDispatched('toast', message: 'Item removido do portfólio.');
 
@@ -182,7 +183,7 @@ class VendorPortfolioTest extends TestCase
         $firstItem = $items->first();
         $fourthItem = $items->last();
 
-        Livewire::test(UserPanel::class, ['activeTab' => 'portfolio'])
+        Livewire::test(VendorPortfolioTab::class)
             ->call('togglePortfolioItemVisibility', $firstItem->id)
             ->call('movePortfolioItemUp', $fourthItem->id)
             ->call('syncInstagramFeed')
@@ -196,7 +197,7 @@ class VendorPortfolioTest extends TestCase
         $this->assertSame(3, $fourthItem->fresh()->display_order);
 
         // Disconnecting clears credentials while preserving imported items
-        Livewire::test(UserPanel::class, ['activeTab' => 'portfolio'])
+        Livewire::test(VendorPortfolioTab::class)
             ->call('disconnectInstagram')
             ->assertDispatched('toast', message: 'Conta do Instagram desconectada. Os itens já importados foram preservados no seu portfólio.');
 
@@ -347,5 +348,42 @@ class VendorPortfolioTest extends TestCase
         $this->assertTrue(
             $events->contains(fn ($event): bool => str_contains((string) ($event->description ?? ''), 'vendor-instagram-portfolio-sync'))
         );
+    }
+
+    public function test_user_panel_overview_counts_portfolio_only_and_portfolio_tab_skips_overview_queries(): void
+    {
+        $vendorUser = User::factory()->vendor()->create();
+        $profile = VendorProfile::factory()->paidPortfolio()->create(['user_id' => $vendorUser->id]);
+        VendorPortfolioItem::factory()->count(2)->create(['vendor_profile_id' => $profile->id]);
+
+        $this->actingAs($vendorUser);
+
+        $overviewQueries = [];
+        DB::listen(static function ($query) use (&$overviewQueries): void {
+            $overviewQueries[] = $query->sql;
+        });
+
+        Livewire::test(UserPanel::class)->assertOk();
+
+        $portfolioRowSelects = array_filter(
+            $overviewQueries,
+            static fn (string $sql): bool => str_contains($sql, 'vendor_portfolio_items') && ! str_contains(strtolower($sql), 'count('),
+        );
+        $this->assertCount(0, $portfolioRowSelects);
+
+        $tabQueries = [];
+        DB::listen(static function ($query) use (&$tabQueries): void {
+            $tabQueries[] = $query->sql;
+        });
+
+        Livewire::test(VendorPortfolioTab::class)->assertOk();
+
+        $unrelatedQueries = array_filter(
+            $tabQueries,
+            static fn (string $sql): bool => str_contains($sql, 'banner_cycles')
+                || str_contains($sql, 'banner_submissions')
+                || str_contains($sql, 'wedding_vendors'),
+        );
+        $this->assertCount(0, $unrelatedQueries);
     }
 }

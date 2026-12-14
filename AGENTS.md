@@ -21,6 +21,16 @@ A aplicação executa em workers persistentes do **Laravel Octane** — todo có
 - **Estado temporário por requisição:** usar `$this->app->scoped(...)`, `Illuminate\Support\Facades\Context` ou `Cache::memo()` (o Octane reinicia/limpa instâncias `scoped` e caches de request ao final de cada requisição).
 - **Singletons (`$this->app->singleton(...)`):** nunca injetar nem reter `Request`, `Auth::user()`, `Config` mutável ou `Application` dentro de um singleton; preferir `scoped()` ou resolução sob demanda via container.
 
+## Livewire 4: Estado, `#[Computed]`, `@island` e Componentização
+
+- **Propriedades `public` mínimas:** manter em `public` apenas estado mínimo de entrada/UI (filtros, campos de formulário, flags de modal, IDs e identificadores/seeds com `#[Locked]`). Nunca armazenar Eloquent `Model`, `Collection` ou listas derivadas em propriedades `public`.
+- **`#[Computed]` para memoização e carregamento lazy:** usar `#[Computed]` no lugar de propriedades manuais `private ?Model $cached...`, e para dados condicionais (modais, abas, modos de visualização). Sempre proteger modais condicionais com `@if ($showModal)` no Blade (nunca apenas `x-show`), para que `#[Computed]` não execute com o modal fechado.
+- **`render()` sem efeitos colaterais:** nunca mutar propriedades públicas dentro de `render()`; normalizações de estado pertencem a `mount()`, hooks `updated*` ou actions.
+- **Alpine.js antes de `wire:model.live`:** evitar `wire:model.live` para cálculos puros ou previews de data/valor que não dependam de consulta ao banco; calcular reativamente no cliente com Alpine.js.
+- **Isolamento com `@island`:** usar `@island` do Livewire 4 + `#[Computed]` para isolar seções/widgets independentes e atualizar apenas a ilha afetada com `$this->renderIsland(...)`, evitando re-queries em seções não relacionadas.
+- **Composição e paginação:** preferir composição (subcomponentes dedicados e Services) em vez de herança entre componentes Livewire (`extends OutroComponente`), e paginar listagens públicas ou crescentes com ordenação determinística compatível com Octane (sem `setseed()` de sessão).
+- **Regressão de queries:** adicionar testes com `DB::listen()` garantindo que otimizações críticas mantenham zero queries desnecessárias.
+
 ## Diretrizes de Interface & Dashboard
 
 Consulte as regras completas em [docs/DIRETRIZES_DASHBOARD.md](docs/DIRETRIZES_DASHBOARD.md) e na skill `.agents/skills/mobile-first-layout/SKILL.md`:

@@ -2,12 +2,15 @@
 
 namespace Tests\Feature\Wedding;
 
+use App\Livewire\Wedding\Access\CerimonialistaCalendarTab;
+use App\Livewire\Wedding\Access\CerimonialistaVendorsTab;
 use App\Livewire\Wedding\CoupleDashboard;
 use App\Livewire\Wedding\VendorWeddingAccess;
 use App\Models\User;
 use App\Models\Wedding;
 use App\Models\WeddingVendor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -96,11 +99,11 @@ class CerimonialistaCollaborationTest extends TestCase
             ->assertDontSee('Carteira de Presentes');
 
         // Cross-wedding mutations by ID must return 404
-        Livewire::test(VendorWeddingAccess::class, ['token' => $cerimonialista->invite_token])
+        Livewire::test(CerimonialistaVendorsTab::class, ['token' => $cerimonialista->invite_token])
             ->call('editVendor', $vendorFromWeddingB->id)
             ->assertNotFound();
 
-        Livewire::test(VendorWeddingAccess::class, ['token' => $cerimonialista->invite_token])
+        Livewire::test(CerimonialistaVendorsTab::class, ['token' => $cerimonialista->invite_token])
             ->call('updateVendorStatus', $vendorFromWeddingB->id, WeddingVendor::STATUS_PAID)
             ->assertNotFound();
 
@@ -161,7 +164,7 @@ class CerimonialistaCollaborationTest extends TestCase
             'paid_amount' => 5000.00,
         ]);
 
-        $component = Livewire::test(VendorWeddingAccess::class, ['token' => $cerimonialista->invite_token]);
+        $component = Livewire::test(CerimonialistaVendorsTab::class, ['token' => $cerimonialista->invite_token]);
 
         // Filter search, category, and status
         $component
@@ -296,21 +299,11 @@ class CerimonialistaCollaborationTest extends TestCase
             ->assertDontSee('Adicionar Fornecedor para o Casal')
             ->assertDontSee('Visão Consolidada do Cerimonialista');
 
-        Livewire::test(VendorWeddingAccess::class, ['token' => $fotografia->invite_token])
-            ->call('openNewVendorModal')
+        Livewire::test(CerimonialistaVendorsTab::class, ['token' => $fotografia->invite_token])
             ->assertForbidden();
 
         Livewire::test(VendorWeddingAccess::class, ['token' => $fotografia->invite_token])
-            ->call('editVendor', $decoracao->id)
-            ->assertForbidden();
-
-        Livewire::test(VendorWeddingAccess::class, ['token' => $fotografia->invite_token])
-            ->call('updateVendorStatus', $decoracao->id, WeddingVendor::STATUS_PAID)
-            ->assertForbidden();
-
-        Livewire::test(VendorWeddingAccess::class, ['token' => $fotografia->invite_token])
-            ->set('vendor_name', 'Fornecedor Não Autorizado')
-            ->call('saveVendor')
+            ->call('openNewVendorFromHeader')
             ->assertForbidden();
 
         $this->assertSame(WeddingVendor::STATUS_QUOTING, $decoracao->fresh()->status);
@@ -395,7 +388,7 @@ class CerimonialistaCollaborationTest extends TestCase
             'category' => 'cerimonialista',
         ]);
 
-        Livewire::test(VendorWeddingAccess::class, ['token' => $cerimonialista->invite_token])
+        Livewire::test(CerimonialistaVendorsTab::class, ['token' => $cerimonialista->invite_token])
             ->call('openNewVendorModal')
             ->set('vendor_name', '')
             ->set('contact_email', 'email-invalido')
@@ -410,5 +403,53 @@ class CerimonialistaCollaborationTest extends TestCase
 
         Livewire::test(\App\Livewire\Dashboard\VendorWeddingAccess::class, ['token' => $cerimonialista->invite_token])
             ->assertSee($wedding->coupleTitle());
+    }
+
+    public function test_cerimonialista_inactive_tabs_and_closed_calendar_modal_avoid_full_vendor_queries(): void
+    {
+        $wedding = Wedding::factory()->create();
+        $cerimonialista = WeddingVendor::factory()->create([
+            'wedding_id' => $wedding->id,
+            'category' => 'cerimonialista',
+        ]);
+        WeddingVendor::factory()->count(3)->create(['wedding_id' => $wedding->id]);
+
+        $component = Livewire::test(VendorWeddingAccess::class, ['token' => $cerimonialista->invite_token]);
+
+        $queries = [];
+        DB::listen(function ($query) use (&$queries): void {
+            $queries[] = $query->sql;
+        });
+
+        $component->call('setActiveSection', 'checklist');
+
+        $fullVendorListQueries = array_filter(
+            $queries,
+            fn (string $sql): bool => str_contains($sql, 'from "wedding_vendors"')
+                && str_contains($sql, '"wedding_id"')
+                && ! str_contains(strtolower($sql), 'count(')
+        );
+        $this->assertCount(0, $fullVendorListQueries);
+
+        $queries = [];
+        $calendarComponent = Livewire::test(CerimonialistaCalendarTab::class, [
+            'token' => $cerimonialista->invite_token,
+        ]);
+
+        $calendarVendorQueriesClosed = array_filter(
+            $queries,
+            fn (string $sql): bool => str_contains($sql, 'from "wedding_vendors"')
+                && str_contains($sql, '"wedding_id"')
+        );
+        $this->assertCount(0, $calendarVendorQueriesClosed);
+
+        $queries = [];
+        $calendarComponent->call('openNewCalendarEventModal');
+        $calendarVendorQueriesOpen = array_filter(
+            $queries,
+            fn (string $sql): bool => str_contains($sql, 'from "wedding_vendors"')
+                && str_contains($sql, '"wedding_id"')
+        );
+        $this->assertCount(1, $calendarVendorQueriesOpen);
     }
 }

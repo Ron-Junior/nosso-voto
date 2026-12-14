@@ -675,7 +675,7 @@
                                     wire:model="wedding_vendor_id"
                                     class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-2.5 min-h-[44px] text-sm text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
                                 <option value="">Sem vínculo com fornecedor</option>
-                                @foreach ($vendors as $vendorOption)
+                                @foreach ($this->vendors as $vendorOption)
                                     <option value="{{ $vendorOption->id }}">{{ $vendorOption->vendor_name }} ({{ $vendorOption->categoryLabel() }})</option>
                                 @endforeach
                             </select>

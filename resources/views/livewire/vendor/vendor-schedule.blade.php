@@ -221,6 +221,15 @@
         {{-- Agenda Content (Lista ou Calendário Mensal) --}}
         <div wire:loading.class="opacity-60 transition-opacity" wire:target="setViewMode,setPeriodFilter,search,statusFilter,previousMonth,nextMonth,goToToday,selectDate,calendarMonth,calendarYear">
             @if ($viewMode === 'calendar')
+                @php
+                    $calendar = $this->calendar;
+                    $calendarData = $this->calendarData;
+                    $calendarEntriesByDate = $calendarData['entriesByDate'];
+                    $undatedScheduleEntries = $calendarData['undatedEntries'];
+                    $blockedDatesByDate = $calendarData['blockedDatesByDate'];
+                    $selectedDateEntries = $calendarEntriesByDate->get($this->selectedDate, collect());
+                    $selectedDateBlock = $blockedDatesByDate->get($this->selectedDate);
+                @endphp
                 <div class="space-y-6">
                     {{-- Month Navigation & Legend --}}
                     <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 rounded-2xl border border-[#EAE0DA] bg-[#FBF9F7] p-4">
@@ -634,7 +643,11 @@
                         @endif
                     </section>
                 </div>
-            @elseif ($scheduleEntries->isEmpty())
+            @else
+                @php
+                    $scheduleEntries = $this->scheduleEntries;
+                @endphp
+                @if ($scheduleEntries->isEmpty())
                 <div class="rounded-2xl border border-dashed border-[#EAE0DA] bg-[#FBF9F7] p-8 text-center space-y-3">
                     <p class="font-serif text-lg font-semibold text-[#2C2523]">
                         @if ($scheduleSummary['totalEntriesCount'] === 0)
@@ -868,6 +881,7 @@
                     </article>
                 @endforeach
             </div>
+                @endif
             @endif
         </div>
     </section>
@@ -926,6 +940,13 @@
                             @enderror
                         </div>
 
+                        @php
+                            $conflictInfo = $showScheduleModal && $vendorProfile !== null && filled($event_date)
+                                ? $this->dateConflictInfo
+                                : ['blockedDateConflict' => null, 'sameDayWeddingsCount' => 0];
+                            $blockedDateConflict = $conflictInfo['blockedDateConflict'];
+                            $sameDayWeddingsCount = $conflictInfo['sameDayWeddingsCount'];
+                        @endphp
                         @if ($blockedDateConflict !== null || $sameDayWeddingsCount > 0)
                             <div class="sm:col-span-2 space-y-2">
                                 @if ($blockedDateConflict !== null)

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Wedding;
 
+use App\Livewire\Wedding\Access\CerimonialistaCalendarTab;
 use App\Livewire\Wedding\CoupleCalendar;
 use App\Livewire\Wedding\CoupleDashboard;
 use App\Livewire\Wedding\VendorWeddingAccess;
@@ -12,6 +13,7 @@ use App\Models\WeddingEvent;
 use App\Models\WeddingVendor;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -342,12 +344,15 @@ class WeddingCalendarTest extends TestCase
         $eventDate = CarbonImmutable::now()->startOfMonth()->addDays(16);
 
         // Cerimonialista views calendar tab, sees checklist deadline, creates, edits and completes event
-        $cerimonialComponent = Livewire::test(VendorWeddingAccess::class, ['token' => $cerimonialista->invite_token])
+        Livewire::test(VendorWeddingAccess::class, ['token' => $cerimonialista->invite_token])
             ->assertSee('Calendário do Casamento')
             ->assertDontSee('Chave Pix')
             ->assertDontSee('Carteira de Presentes')
             ->assertDontSee('100% Gratuito')
             ->call('setActiveSection', 'calendar')
+            ->assertSee('Confirmar lista final de padrinhos');
+
+        $cerimonialComponent = Livewire::test(CerimonialistaCalendarTab::class, ['token' => $cerimonialista->invite_token])
             ->call('selectCalendarDate', $dueDate->toDateString())
             ->assertSee('Prazo do Checklist')
             ->assertSee('Confirmar lista final de padrinhos')
@@ -399,12 +404,33 @@ class WeddingCalendarTest extends TestCase
             ->call('setActiveSection', 'calendar')
             ->assertForbidden();
 
-        Livewire::test(VendorWeddingAccess::class, ['token' => $photographer->invite_token])
-            ->call('openNewCalendarEventModal', $eventDate->toDateString())
+        Livewire::test(CerimonialistaCalendarTab::class, ['token' => $photographer->invite_token])
             ->assertForbidden();
+    }
 
-        Livewire::test(VendorWeddingAccess::class, ['token' => $photographer->invite_token])
-            ->call('toggleCalendarEventCompleted', $createdEvent->id)
-            ->assertForbidden();
+    public function test_couple_calendar_does_not_query_vendors_when_event_modal_is_closed(): void
+    {
+        $couple = User::factory()->couple()->create();
+        $wedding = Wedding::factory()->create(['user_id' => $couple->id]);
+        WeddingVendor::factory()->count(2)->create(['wedding_id' => $wedding->id]);
+
+        $this->actingAs($couple);
+        $component = Livewire::test(CoupleCalendar::class);
+
+        $queries = [];
+        DB::listen(static function ($query) use (&$queries): void {
+            $queries[] = $query->sql;
+        });
+
+        $component
+            ->call('nextMonth')
+            ->set('typeFilter', WeddingEvent::TYPE_REUNIAO);
+
+        $vendorQueries = array_filter(
+            $queries,
+            static fn (string $sql): bool => str_contains($sql, 'wedding_vendors'),
+        );
+
+        $this->assertCount(0, $vendorQueries);
     }
 }

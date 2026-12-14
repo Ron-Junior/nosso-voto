@@ -401,4 +401,34 @@ class BudgetTest extends TestCase
         $this->assertStringContainsString('app;dur=', $timing);
         $this->assertStringContainsString('runtime;desc="cfg:', $timing);
     }
+
+    public function test_couple_dashboard_vendor_filters_do_not_query_checklist_or_events_islands(): void
+    {
+        $couple = User::factory()->couple()->create();
+        $wedding = Wedding::factory()->create(['user_id' => $couple->id]);
+        WeddingVendor::factory()->create([
+            'wedding_id' => $wedding->id,
+            'vendor_name' => 'Buffet Horizonte',
+            'category' => 'buffet',
+        ]);
+
+        $this->actingAs($couple);
+        $component = Livewire::test(CoupleDashboard::class);
+
+        $queries = [];
+        DB::listen(static function ($query) use (&$queries): void {
+            $queries[] = $query->sql;
+        });
+
+        $component
+            ->set('search', 'Horizonte')
+            ->set('categoryFilter', 'buffet');
+
+        $unrelatedQueries = array_filter(
+            $queries,
+            static fn (string $sql): bool => str_contains($sql, 'wedding_checklist_items') || str_contains($sql, 'wedding_events'),
+        );
+
+        $this->assertCount(0, $unrelatedQueries);
+    }
 }

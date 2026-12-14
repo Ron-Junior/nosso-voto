@@ -3,6 +3,7 @@
 namespace Tests\Feature\Gifts;
 
 use App\Livewire\Gifts\CoupleGiftsWallet;
+use App\Livewire\Gifts\GiftCheckoutModal;
 use App\Livewire\Gifts\PublicWeddingGifts;
 use App\Models\GiftItem;
 use App\Models\GiftPurchase;
@@ -13,6 +14,7 @@ use App\Services\GiftWalletService;
 use App\Services\Payments\InstallmentCalculator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpClientRequest;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -71,6 +73,10 @@ class PublicGiftCheckoutTest extends TestCase
 
         // Checkout modal and payment step also never show any fee
         Livewire::test(PublicWeddingGifts::class, ['slug' => $wedding->slug])
+            ->call('openCheckout', $gift->id)
+            ->assertDispatched('open-gift-checkout', giftItemId: $gift->id);
+
+        Livewire::test(GiftCheckoutModal::class, ['weddingSlug' => $wedding->slug])
             ->call('openCheckout', $gift->id)
             ->assertDontSee('taxa', false)
             ->assertDontSee('4,99%')
@@ -138,7 +144,7 @@ class PublicGiftCheckoutTest extends TestCase
         ]);
 
         // 1) Pix checkout
-        Livewire::test(PublicWeddingGifts::class, ['slug' => $wedding->slug])
+        Livewire::test(GiftCheckoutModal::class, ['weddingSlug' => $wedding->slug])
             ->call('openCheckout', $gift->id)
             ->set('guest_name', 'Tio Paulo')
             ->set('guest_email', 'paulo@exemplo.com')
@@ -149,6 +155,7 @@ class PublicGiftCheckoutTest extends TestCase
             ->assertDontSee('taxa', false)
             ->call('confirmSimulatedPayment')
             ->assertSet('checkoutStep', 'confirmed')
+            ->assertDispatched('gift-purchased')
             ->assertDontSee('9,98')
             ->assertDontSee('190,02');
 
@@ -160,7 +167,7 @@ class PublicGiftCheckoutTest extends TestCase
         $this->assertNotNull($pixPurchase->pix_qr_code);
 
         // 2) 1x Credit Card checkout (zero interest)
-        Livewire::test(PublicWeddingGifts::class, ['slug' => $wedding->slug])
+        Livewire::test(GiftCheckoutModal::class, ['weddingSlug' => $wedding->slug])
             ->call('openCheckout', $gift->id)
             ->set('guest_name', 'Padrinho Marcos')
             ->set('guest_email', 'marcos@exemplo.com')
@@ -243,7 +250,7 @@ class PublicGiftCheckoutTest extends TestCase
         ]);
 
         // Trying 3x on R$ 50.00 must be rejected
-        Livewire::test(PublicWeddingGifts::class, ['slug' => $wedding->slug])
+        Livewire::test(GiftCheckoutModal::class, ['weddingSlug' => $wedding->slug])
             ->call('openCheckout', $smallGift->id)
             ->set('guest_name', 'Convidado Teste')
             ->set('guest_email', 'teste@exemplo.com')
@@ -263,7 +270,7 @@ class PublicGiftCheckoutTest extends TestCase
         $this->assertGreaterThan(600.00, $expected6x->totalAmount);
         $this->assertGreaterThan(0.0, $expected6x->interestAmount);
 
-        Livewire::test(PublicWeddingGifts::class, ['slug' => $wedding->slug])
+        Livewire::test(GiftCheckoutModal::class, ['weddingSlug' => $wedding->slug])
             ->call('openCheckout', $largeGift->id)
             ->set('guest_name', 'Tia Clara')
             ->set('guest_email', 'clara@exemplo.com')
@@ -305,16 +312,21 @@ class PublicGiftCheckoutTest extends TestCase
             'base_price' => 250.00,
         ]);
 
-        // Blade view must never use wire:model for card PAN, CVV, or expiry
-        $bladeContent = file_get_contents(resource_path('views/livewire/gifts/public-wedding-gifts.blade.php'));
-        $this->assertIsString($bladeContent);
-        $this->assertStringNotContainsString('wire:model="card_number"', $bladeContent);
-        $this->assertStringNotContainsString('wire:model="cvv"', $bladeContent);
-        $this->assertStringNotContainsString('wire:model="card_cvv"', $bladeContent);
-        $this->assertStringNotContainsString('wire:model="card_expiry"', $bladeContent);
+        // Blade views must never use wire:model for card PAN, CVV, or expiry
+        foreach ([
+            resource_path('views/livewire/gifts/public-wedding-gifts.blade.php'),
+            resource_path('views/livewire/gifts/gift-checkout-modal.blade.php'),
+        ] as $viewPath) {
+            $bladeContent = file_get_contents($viewPath);
+            $this->assertIsString($bladeContent);
+            $this->assertStringNotContainsString('wire:model="card_number"', $bladeContent);
+            $this->assertStringNotContainsString('wire:model="cvv"', $bladeContent);
+            $this->assertStringNotContainsString('wire:model="card_cvv"', $bladeContent);
+            $this->assertStringNotContainsString('wire:model="card_expiry"', $bladeContent);
+        }
 
         // Submitting forbidden raw PAN/CVV keys is rejected and persists zero rows
-        Livewire::test(PublicWeddingGifts::class, ['slug' => $wedding->slug])
+        Livewire::test(GiftCheckoutModal::class, ['weddingSlug' => $wedding->slug])
             ->call('openCheckout', $gift->id)
             ->set('guest_name', 'Convidado PCI')
             ->set('guest_email', 'pci@exemplo.com')
@@ -331,7 +343,7 @@ class PublicGiftCheckoutTest extends TestCase
             ->assertHasErrors(['card_token']);
 
         // Submitting raw 16-digit PAN inside card_token is also rejected
-        Livewire::test(PublicWeddingGifts::class, ['slug' => $wedding->slug])
+        Livewire::test(GiftCheckoutModal::class, ['weddingSlug' => $wedding->slug])
             ->call('openCheckout', $gift->id)
             ->set('guest_name', 'Convidado PCI')
             ->set('guest_email', 'pci@exemplo.com')
@@ -366,7 +378,7 @@ class PublicGiftCheckoutTest extends TestCase
         ]);
 
         // 1) In-process keeps purchase pending without crediting wallet or consuming quota
-        Livewire::test(PublicWeddingGifts::class, ['slug' => $wedding->slug])
+        Livewire::test(GiftCheckoutModal::class, ['weddingSlug' => $wedding->slug])
             ->call('openCheckout', $gift->id)
             ->set('guest_name', 'Madrinha Sofia')
             ->set('guest_email', 'sofia@exemplo.com')
@@ -392,7 +404,7 @@ class PublicGiftCheckoutTest extends TestCase
         $this->assertSame('0.00', (string) $wedding->fresh()->wallet_balance_available);
 
         // 2) Rejected marks failed without consuming quota and allows switching to Pix preserving name & message
-        Livewire::test(PublicWeddingGifts::class, ['slug' => $wedding->slug])
+        Livewire::test(GiftCheckoutModal::class, ['weddingSlug' => $wedding->slug])
             ->call('openCheckout', $gift->id)
             ->set('guest_name', 'Primo Lucas')
             ->set('guest_email', 'lucas@exemplo.com')
@@ -547,7 +559,7 @@ class PublicGiftCheckoutTest extends TestCase
         ]);
 
         // A) Immediate approval in 3x with buyer interest
-        Livewire::test(PublicWeddingGifts::class, ['slug' => $wedding->slug])
+        Livewire::test(GiftCheckoutModal::class, ['weddingSlug' => $wedding->slug])
             ->call('openCheckout', $gift->id)
             ->set('guest_name', 'Convidada MP Aprovado')
             ->set('guest_email', 'aprovado@exemplo.com')
@@ -587,7 +599,7 @@ class PublicGiftCheckoutTest extends TestCase
         $this->assertSame('285.00', (string) $wedding->fresh()->wallet_balance_available);
 
         // B) Async analysis: in_process -> official webhook GET /v1/payments/{id} approved
-        Livewire::test(PublicWeddingGifts::class, ['slug' => $wedding->slug])
+        Livewire::test(GiftCheckoutModal::class, ['weddingSlug' => $wedding->slug])
             ->call('openCheckout', $gift->id)
             ->set('guest_name', 'Convidada MP Analise')
             ->set('guest_email', 'analise@exemplo.com')
@@ -644,7 +656,7 @@ class PublicGiftCheckoutTest extends TestCase
         $this->assertSame('570.00', (string) $wedding->fresh()->wallet_balance_available);
 
         // C) Rejected card marks failed without consuming quota
-        Livewire::test(PublicWeddingGifts::class, ['slug' => $wedding->slug])
+        Livewire::test(GiftCheckoutModal::class, ['weddingSlug' => $wedding->slug])
             ->call('openCheckout', $gift->id)
             ->set('guest_name', 'Convidado Recusado')
             ->set('guest_email', 'recusado@exemplo.com')
@@ -666,7 +678,7 @@ class PublicGiftCheckoutTest extends TestCase
         $this->assertSame(2, $gift->fresh()->quota_sold);
 
         // D) Pix with QR Code & Copia e Cola
-        Livewire::test(PublicWeddingGifts::class, ['slug' => $wedding->slug])
+        Livewire::test(GiftCheckoutModal::class, ['weddingSlug' => $wedding->slug])
             ->call('openCheckout', $gift->id)
             ->set('guest_name', 'Convidada Pix MP')
             ->set('guest_email', 'pixmp@exemplo.com')
@@ -842,6 +854,11 @@ class PublicGiftCheckoutTest extends TestCase
         Livewire::test(PublicWeddingGifts::class, ['slug' => $wedding->slug])
             ->assertSee('Presente Esgotado')
             ->call('openCheckout', $soldOutGift->id)
+            ->assertNotDispatched('open-gift-checkout')
+            ->assertDispatched('toast');
+
+        Livewire::test(GiftCheckoutModal::class, ['weddingSlug' => $wedding->slug])
+            ->call('openCheckout', $soldOutGift->id)
             ->assertSet('showCheckoutModal', false)
             ->assertDispatched('toast');
 
@@ -864,5 +881,47 @@ class PublicGiftCheckoutTest extends TestCase
         $this->assertSame(GiftPurchase::STATUS_PENDING, $orphanPending->fresh()->status);
         $this->assertSame(1, $soldOutGift->fresh()->quota_sold);
         $this->assertSame('0.00', (string) $wedding->fresh()->wallet_balance_available);
+    }
+
+    public function test_gift_checkout_modal_toggles_payment_and_installments_without_full_catalog_queries(): void
+    {
+        config(['services.payments.driver' => 'simulated']);
+
+        $wedding = Wedding::factory()->create(['slug' => 'reg-checkout-modal']);
+        $targetGift = GiftItem::factory()->create([
+            'wedding_id' => $wedding->id,
+            'title' => 'Passeio Especial',
+            'base_price' => 400.00,
+            'quota_total' => 3,
+            'quota_sold' => 0,
+            'is_active' => true,
+        ]);
+        GiftItem::factory()->count(4)->create([
+            'wedding_id' => $wedding->id,
+            'is_active' => true,
+        ]);
+
+        $modal = Livewire::test(GiftCheckoutModal::class, ['weddingSlug' => $wedding->slug])
+            ->call('openCheckout', $targetGift->id);
+
+        $queries = [];
+        DB::listen(function ($query) use (&$queries): void {
+            $queries[] = $query->sql;
+        });
+
+        $modal
+            ->set('payment_method', GiftPurchase::METHOD_CREDIT_CARD)
+            ->set('guest_name', 'Convidada Clara')
+            ->set('guest_email', 'clara@exemplo.com')
+            ->call('startCheckout')
+            ->set('selected_installments', 3);
+
+        $fullCatalogQueries = array_filter(
+            $queries,
+            fn (string $sql): bool => str_contains($sql, 'from "gift_items"')
+                && ! str_contains($sql, '"gift_items"."id" = ?')
+        );
+
+        $this->assertCount(0, $fullCatalogQueries);
     }
 }

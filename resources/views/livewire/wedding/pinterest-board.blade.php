@@ -348,82 +348,89 @@
     </section>
 
     {{-- Specialty Vendors Sharing & Authorization --}}
-    <section class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-sm space-y-4">
-        <div>
-            <h2 class="font-serif text-xl font-semibold text-[#2C2523]">
-                Compartilhamento por Especialidade
-            </h2>
-            <p class="text-sm text-[#6E625F]">
-                Cada profissional acessa apenas as referências da sua especialidade pelo link exclusivo em <code class="font-mono text-xs text-[#2C2523]">/acesso/profissional/{token}</code>. A Cerimonialista visualiza todas as 10 categorias em uma aba dedicada.
-            </p>
-        </div>
-
-        @if ($specialtyVendors->isEmpty())
-            <div class="rounded-xl border border-dashed border-[#EAE0DA] bg-[#FBF9F7] p-5 text-sm text-[#6E625F]">
-                Cadastre um fornecedor nas categorias <strong class="font-medium text-[#2C2523]">Decoração</strong>, <strong class="font-medium text-[#2C2523]">Maquiagem</strong>, <strong class="font-medium text-[#2C2523]">Penteado</strong>, <strong class="font-medium text-[#2C2523]">Fotografia &amp; Vídeo</strong>, <strong class="font-medium text-[#2C2523]">Espaço &amp; Recepção</strong> ou <strong class="font-medium text-[#2C2523]">Cerimonialista</strong> no <a href="{{ route('dashboard') }}" wire:navigate class="font-semibold text-[#C25E38] underline">Painel dos Noivos</a> para gerar o link exclusivo do moodboard.
+    @island(name: 'specialty-vendors', always: $this->shouldRenderSpecialtyVendors())
+        @php
+            $specialtyVendors = $this->specialtyVendors;
+            $settings = $this->settings;
+            $islandCategoryLabels = \App\Models\PinterestInspiration::categoryLabels();
+        @endphp
+        <section class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-sm space-y-4">
+            <div>
+                <h2 class="font-serif text-xl font-semibold text-[#2C2523]">
+                    Compartilhamento por Especialidade
+                </h2>
+                <p class="text-sm text-[#6E625F]">
+                    Cada profissional acessa apenas as referências da sua especialidade pelo link exclusivo em <code class="font-mono text-xs text-[#2C2523]">/acesso/profissional/{token}</code>. A Cerimonialista visualiza todas as 10 categorias em uma aba dedicada.
+                </p>
             </div>
-        @else
-            <div class="space-y-3">
-                @foreach ($specialtyVendors as $vendor)
-                    @php
-                        $mappedLabels = collect($vendor->pinterestCategories())
-                            ->map(fn (string $catKey): string => $categoryLabels[$catKey] ?? $catKey)
-                            ->all();
-                        $sharedScopeLabel = $vendor->isCerimonialista()
-                            ? 'Todas as 10 categorias'
-                            : implode(', ', $mappedLabels);
-                    @endphp
-                    <article wire:key="pinterest-vendor-{{ $vendor->id }}"
-                             class="rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-                        <div class="space-y-1 min-w-0">
-                            <div class="flex flex-wrap items-center gap-2">
-                                <span class="inline-flex items-center rounded-lg bg-[#FFFFFF] border border-[#EAE0DA] px-2.5 py-1 text-xs font-semibold text-[#2C2523]">
-                                    {{ $vendor->categoryLabel() }}
-                                </span>
-                                <span class="inline-flex items-center rounded-lg px-2.5 py-1 text-xs font-semibold {{ $vendor->is_pinterest_authorized ? 'bg-[#EBF3F0] text-[#5A8F7B]' : 'bg-[#F9EBE6] text-[#C25E38]' }}">
-                                    {{ $vendor->is_pinterest_authorized ? 'Acesso autorizado pelo casal' : 'Acesso pausado pelo casal' }}
-                                </span>
-                                @if ($settings?->paywall_pinterest_inspirations_enabled)
-                                    <span class="inline-flex items-center rounded-lg bg-[#FFFFFF] border border-[#EAE0DA] px-2.5 py-1 text-xs font-medium text-[#6E625F]">
-                                        {{ $vendor->has_paid_pinterest_unlock ? 'Desbloqueio pago ativo' : 'Paywall ativo para desbloqueio' }}
+
+            @if ($specialtyVendors->isEmpty())
+                <div class="rounded-xl border border-dashed border-[#EAE0DA] bg-[#FBF9F7] p-5 text-sm text-[#6E625F]">
+                    Cadastre um fornecedor nas categorias <strong class="font-medium text-[#2C2523]">Decoração</strong>, <strong class="font-medium text-[#2C2523]">Maquiagem</strong>, <strong class="font-medium text-[#2C2523]">Penteado</strong>, <strong class="font-medium text-[#2C2523]">Fotografia &amp; Vídeo</strong>, <strong class="font-medium text-[#2C2523]">Espaço &amp; Recepção</strong> ou <strong class="font-medium text-[#2C2523]">Cerimonialista</strong> no <a href="{{ route('dashboard') }}" wire:navigate class="font-semibold text-[#C25E38] underline">Painel dos Noivos</a> para gerar o link exclusivo do moodboard.
+                </div>
+            @else
+                <div class="space-y-3">
+                    @foreach ($specialtyVendors as $vendor)
+                        @php
+                            $mappedLabels = collect($vendor->pinterestCategories())
+                                ->map(fn (string $catKey): string => $islandCategoryLabels[$catKey] ?? $catKey)
+                                ->all();
+                            $sharedScopeLabel = $vendor->isCerimonialista()
+                                ? 'Todas as 10 categorias'
+                                : implode(', ', $mappedLabels);
+                        @endphp
+                        <article wire:key="pinterest-vendor-{{ $vendor->id }}"
+                                 class="rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+                            <div class="space-y-1 min-w-0">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="inline-flex items-center rounded-lg bg-[#FFFFFF] border border-[#EAE0DA] px-2.5 py-1 text-xs font-semibold text-[#2C2523]">
+                                        {{ $vendor->categoryLabel() }}
                                     </span>
-                                @endif
+                                    <span class="inline-flex items-center rounded-lg px-2.5 py-1 text-xs font-semibold {{ $vendor->is_pinterest_authorized ? 'bg-[#EBF3F0] text-[#5A8F7B]' : 'bg-[#F9EBE6] text-[#C25E38]' }}">
+                                        {{ $vendor->is_pinterest_authorized ? 'Acesso autorizado pelo casal' : 'Acesso pausado pelo casal' }}
+                                    </span>
+                                    @if ($settings?->paywall_pinterest_inspirations_enabled)
+                                        <span class="inline-flex items-center rounded-lg bg-[#FFFFFF] border border-[#EAE0DA] px-2.5 py-1 text-xs font-medium text-[#6E625F]">
+                                            {{ $vendor->has_paid_pinterest_unlock ? 'Desbloqueio pago ativo' : 'Paywall ativo para desbloqueio' }}
+                                        </span>
+                                    @endif
+                                </div>
+
+                                <h3 class="font-serif text-base font-semibold text-[#2C2523]">
+                                    {{ $vendor->vendor_name }}
+                                </h3>
+
+                                <p class="text-xs text-[#6E625F]">
+                                    Categorias compartilhadas: <strong class="font-medium text-[#2C2523]">{{ $sharedScopeLabel }}</strong>
+                                </p>
+
+                                <p class="text-xs font-mono text-[#6E625F] truncate">
+                                    {{ $vendor->inviteUrl() }}
+                                </p>
                             </div>
 
-                            <h3 class="font-serif text-base font-semibold text-[#2C2523]">
-                                {{ $vendor->vendor_name }}
-                            </h3>
+                            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                                <a href="{{ $vendor->inviteUrl() }}"
+                                   target="_blank"
+                                   rel="noopener noreferrer"
+                                   class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-4 py-2 min-h-[44px] text-xs font-semibold text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors">
+                                    Abrir Link
+                                </a>
 
-                            <p class="text-xs text-[#6E625F]">
-                                Categorias compartilhadas: <strong class="font-medium text-[#2C2523]">{{ $sharedScopeLabel }}</strong>
-                            </p>
-
-                            <p class="text-xs font-mono text-[#6E625F] truncate">
-                                {{ $vendor->inviteUrl() }}
-                            </p>
-                        </div>
-
-                        <div class="flex flex-wrap items-center gap-2 shrink-0">
-                            <a href="{{ $vendor->inviteUrl() }}"
-                               target="_blank"
-                               rel="noopener noreferrer"
-                               class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-4 py-2 min-h-[44px] text-xs font-semibold text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors">
-                                Abrir Link
-                            </a>
-
-                            <button type="button"
-                                    wire:click="toggleVendorPinterestAuthorization({{ $vendor->id }})"
-                                    wire:loading.attr="disabled"
-                                    wire:target="toggleVendorPinterestAuthorization({{ $vendor->id }})"
-                                    class="inline-flex items-center justify-center rounded-xl px-4 py-2 min-h-[44px] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait {{ $vendor->is_pinterest_authorized ? 'border border-[#EAE0DA] bg-[#FFFFFF] text-[#6E625F] hover:border-[#C25E38] hover:text-[#C25E38]' : 'bg-[#C25E38] text-white hover:bg-[#A84D2B]' }}">
-                                {{ $vendor->is_pinterest_authorized ? 'Pausar Acesso' : 'Autorizar Acesso' }}
-                            </button>
-                        </div>
-                    </article>
-                @endforeach
-            </div>
-        @endif
-    </section>
+                                <button type="button"
+                                        wire:click="toggleVendorPinterestAuthorization({{ $vendor->id }})"
+                                        wire:loading.attr="disabled"
+                                        wire:target="toggleVendorPinterestAuthorization({{ $vendor->id }})"
+                                        class="inline-flex items-center justify-center rounded-xl px-4 py-2 min-h-[44px] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait {{ $vendor->is_pinterest_authorized ? 'border border-[#EAE0DA] bg-[#FFFFFF] text-[#6E625F] hover:border-[#C25E38] hover:text-[#C25E38]' : 'bg-[#C25E38] text-white hover:bg-[#A84D2B]' }}">
+                                    {{ $vendor->is_pinterest_authorized ? 'Pausar Acesso' : 'Autorizar Acesso' }}
+                                </button>
+                            </div>
+                        </article>
+                    @endforeach
+                </div>
+            @endif
+        </section>
+    @endisland
 
     {{-- Chrome Extension MV3 & API Token Instructions --}}
     <section id="extensao-chrome" class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-sm space-y-5">

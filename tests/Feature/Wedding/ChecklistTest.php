@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Wedding;
 
+use App\Livewire\Wedding\Access\CerimonialistaChecklistTab;
 use App\Livewire\Wedding\CoupleChecklist;
 use App\Livewire\Wedding\CoupleDashboard;
 use App\Livewire\Wedding\VendorWeddingAccess;
@@ -10,6 +11,7 @@ use App\Models\Wedding;
 use App\Models\WeddingChecklistItem;
 use App\Models\WeddingVendor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -418,6 +420,9 @@ class ChecklistTest extends TestCase
 
         Livewire::test(VendorWeddingAccess::class, ['token' => $cerimonialista->invite_token])
             ->call('setActiveSection', 'checklist')
+            ->assertSee('Confirmar mesa do bolo montada');
+
+        Livewire::test(CerimonialistaChecklistTab::class, ['token' => $cerimonialista->invite_token])
             ->assertSee('Confirmar mesa do bolo montada')
             ->call('incrementChecklistItemQuantity', $checklistItem->id)
             ->assertDispatched('toast')
@@ -437,8 +442,41 @@ class ChecklistTest extends TestCase
             ->assertOk()
             ->assertDontSee('Confirmar mesa do bolo montada');
 
-        Livewire::test(VendorWeddingAccess::class, ['token' => $fotografia->invite_token])
-            ->call('toggleChecklistItemCompleted', $checklistItem->id)
+        Livewire::test(CerimonialistaChecklistTab::class, ['token' => $fotografia->invite_token])
             ->assertForbidden();
+
+        Livewire::test(VendorWeddingAccess::class, ['token' => $fotografia->invite_token])
+            ->call('setActiveSection', 'checklist')
+            ->assertForbidden();
+    }
+
+    public function test_couple_checklist_does_not_query_vendors_when_modal_is_closed(): void
+    {
+        $couple = User::factory()->couple()->create();
+        $wedding = Wedding::factory()->create(['user_id' => $couple->id]);
+        WeddingVendor::factory()->count(2)->create(['wedding_id' => $wedding->id]);
+        WeddingChecklistItem::factory()->create([
+            'wedding_id' => $wedding->id,
+            'title' => 'Fechar Buffet',
+        ]);
+
+        $this->actingAs($couple);
+        $component = Livewire::test(CoupleChecklist::class);
+
+        $queries = [];
+        DB::listen(static function ($query) use (&$queries): void {
+            $queries[] = $query->sql;
+        });
+
+        $component
+            ->set('search', 'Buffet')
+            ->call('setEssentialFilter', 'essential');
+
+        $vendorSelectQueries = array_filter(
+            $queries,
+            static fn (string $sql): bool => str_contains($sql, 'wedding_vendors') && str_contains($sql, 'vendor_name'),
+        );
+
+        $this->assertCount(0, $vendorSelectQueries);
     }
 }

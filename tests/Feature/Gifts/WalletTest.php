@@ -12,6 +12,7 @@ use App\Models\WalletWithdrawal;
 use App\Models\Wedding;
 use App\Models\WeddingVendor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -257,5 +258,38 @@ class WalletTest extends TestCase
             ->assertDontSee('segredo@casal.com.br')
             ->assertDontSee('Carteira de Presentes')
             ->assertDontSee('Chave Pix');
+    }
+
+    public function test_saving_pix_settings_does_not_requery_gift_items_purchases_or_withdrawals(): void
+    {
+        $couple = User::factory()->couple()->create();
+        $wedding = Wedding::factory()->create([
+            'user_id' => $couple->id,
+            'gift_fee_acknowledged_at' => now(),
+        ]);
+        GiftItem::factory()->create(['wedding_id' => $wedding->id]);
+
+        $this->actingAs($couple);
+        $component = Livewire::test(CoupleGiftsWallet::class);
+
+        $queries = [];
+        DB::listen(static function ($query) use (&$queries): void {
+            $queries[] = $query->sql;
+        });
+
+        $component
+            ->set('pix_key_type', Wedding::PIX_KEY_EMAIL)
+            ->set('pix_key', 'pix@casal.com.br')
+            ->call('savePixSettings')
+            ->assertHasNoErrors();
+
+        $unrelatedQueries = array_filter(
+            $queries,
+            static fn (string $sql): bool => str_contains($sql, 'gift_items')
+                || str_contains($sql, 'gift_purchases')
+                || str_contains($sql, 'wallet_withdrawals'),
+        );
+
+        $this->assertCount(0, $unrelatedQueries);
     }
 }

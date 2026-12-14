@@ -610,13 +610,12 @@
     </section>
 
     {{-- New / Edit Event Modal --}}
-    <div x-cloak
-         x-show="$wire.showEventModal"
-         @click.self="closeEventModal()"
-         class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#2C2523]/50 p-0 sm:p-4"
-         role="dialog"
-         aria-modal="true"
-         aria-labelledby="couple-event-modal-title">
+    @if ($showEventModal)
+        <div @click.self="closeEventModal()"
+             class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#2C2523]/50 p-0 sm:p-4"
+             role="dialog"
+             aria-modal="true"
+             aria-labelledby="couple-event-modal-title">
         <div class="w-full sm:max-w-2xl max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-xl space-y-5">
             <div class="flex items-center justify-between gap-3">
                 <h2 id="couple-event-modal-title"
@@ -744,7 +743,7 @@
                                 wire:model="wedding_vendor_id"
                                 class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-2.5 min-h-[44px] text-sm text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
                             <option value="">Sem vínculo com fornecedor</option>
-                            @foreach ($vendors as $vendorOption)
+                            @foreach ($this->vendors as $vendorOption)
                                 <option value="{{ $vendorOption->id }}">{{ $vendorOption->vendor_name }} ({{ $vendorOption->categoryLabel() }})</option>
                             @endforeach
                         </select>
@@ -801,4 +800,5 @@
             </form>
         </div>
     </div>
+    @endif
 </div>

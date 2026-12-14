@@ -9,9 +9,11 @@ use App\Models\Wedding;
 use App\Models\WeddingVendor;
 use App\Services\PinterestMetadataResolver;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
@@ -42,9 +44,7 @@ class PinterestBoard extends Component
 
     public string $statusMessage = '';
 
-    private ?Wedding $cachedWedding = null;
-
-    private bool $weddingLoaded = false;
+    private bool $refreshSpecialtyVendorsInline = false;
 
     public function mount(): void
     {
@@ -116,9 +116,14 @@ class PinterestBoard extends Component
             'image_url.url' => 'Informe uma URL de imagem válida ou deixe em branco.',
         ]);
 
+        $hadWedding = $this->wedding !== null;
         $wedding = $user->resolveOrCreateWedding();
-        $this->cachedWedding = $wedding;
-        $this->weddingLoaded = true;
+        unset($this->wedding);
+
+        if (! $hadWedding) {
+            unset($this->specialtyVendors, $this->settings);
+            $this->refreshSpecialtyVendorsInline = true;
+        }
 
         $pinterestUrl = trim($validated['pinterest_url']);
         $imageUrl = filled($validated['image_url'] ?? null) ? trim((string) $validated['image_url']) : null;
@@ -172,7 +177,7 @@ class PinterestBoard extends Component
         $user = $this->authorizeCoupleAccess();
         $this->statusMessage = '';
 
-        $wedding = $this->resolveWedding($user);
+        $wedding = $this->wedding;
         abort_if($wedding === null, 404);
 
         $inspiration = $wedding->pinterestInspirations()->findOrFail($inspirationId);
@@ -202,8 +207,8 @@ class PinterestBoard extends Component
 
     public function deleteInspiration(int $inspirationId): void
     {
-        $user = $this->authorizeCoupleAccess();
-        $wedding = $this->resolveWedding($user);
+        $this->authorizeCoupleAccess();
+        $wedding = $this->wedding;
 
         abort_if($wedding === null, 404);
 
@@ -219,8 +224,8 @@ class PinterestBoard extends Component
 
     public function toggleVendorPinterestAuthorization(int $vendorId): void
     {
-        $user = $this->authorizeCoupleAccess();
-        $wedding = $this->resolveWedding($user);
+        $this->authorizeCoupleAccess();
+        $wedding = $this->wedding;
 
         abort_if($wedding === null, 404);
 
@@ -230,6 +235,9 @@ class PinterestBoard extends Component
         $vendor->forceFill([
             'is_pinterest_authorized' => ! $vendor->is_pinterest_authorized,
         ])->save();
+
+        unset($this->specialtyVendors, $this->settings);
+        $this->refreshSpecialtyVendorsInline = true;
 
         $message = $vendor->is_pinterest_authorized
             ? "Acesso às inspirações liberado para {$vendor->vendor_name}."
@@ -252,13 +260,17 @@ class PinterestBoard extends Component
         $this->notify('Token de API copiado para a área de transferência.');
     }
 
+    public function shouldRenderSpecialtyVendors(): bool
+    {
+        return $this->refreshSpecialtyVendorsInline;
+    }
+
     public function render(): View
     {
         $user = $this->authorizeCoupleAccess();
-        $wedding = $this->resolveWedding($user);
+        $wedding = $this->wedding;
 
         $inspirations = collect();
-        $specialtyVendors = collect();
         $countsByCategory = array_fill_keys(PinterestInspiration::CATEGORIES, 0);
         $totalCount = 0;
 
@@ -308,28 +320,51 @@ class PinterestBoard extends Component
 
                 $totalCount = array_sum($countsByCategory);
             }
-
-            $specialtyVendors = $wedding->vendors()
-                ->whereIn('category', WeddingVendor::pinterestMoodboardVendorCategories())
-                ->orderBy('category')
-                ->orderBy('vendor_name')
-                ->get();
         }
 
         return view('livewire.wedding.pinterest-board', [
             'user' => $user,
             'wedding' => $wedding,
             'inspirations' => $inspirations,
-            'specialtyVendors' => $specialtyVendors,
             'countsByCategory' => $countsByCategory,
             'totalCount' => $totalCount,
             'categoryLabels' => PinterestInspiration::categoryLabels(),
             'typeLabels' => PinterestInspiration::typeLabels(),
             'sourceLabels' => PinterestInspiration::sourceLabels(),
-            'settings' => $specialtyVendors->isNotEmpty() ? PlatformSetting::current() : null,
             'clipEndpointUrl' => url('/api/v1/inspirations/clip'),
             'vendorCategoryLabels' => WeddingVendor::categoryLabels(),
         ]);
+    }
+
+    #[Computed]
+    public function wedding(): ?Wedding
+    {
+        return $this->authorizeCoupleAccess()->wedding()->first();
+    }
+
+    /**
+     * @return Collection<int, WeddingVendor>
+     */
+    #[Computed]
+    public function specialtyVendors(): Collection
+    {
+        $wedding = $this->wedding;
+
+        if ($wedding === null) {
+            return collect();
+        }
+
+        return $wedding->vendors()
+            ->whereIn('category', WeddingVendor::pinterestMoodboardVendorCategories())
+            ->orderBy('category')
+            ->orderBy('vendor_name')
+            ->get();
+    }
+
+    #[Computed]
+    public function settings(): ?PlatformSetting
+    {
+        return $this->specialtyVendors->isNotEmpty() ? PlatformSetting::current() : null;
     }
 
     private function authorizeCoupleAccess(): User
@@ -339,16 +374,6 @@ class PinterestBoard extends Component
         abort_unless($user !== null && ($user->isCouple() || $user->isAdmin()), 403);
 
         return $user;
-    }
-
-    private function resolveWedding(User $user): ?Wedding
-    {
-        if (! $this->weddingLoaded) {
-            $this->cachedWedding = $user->wedding()->first();
-            $this->weddingLoaded = true;
-        }
-
-        return $this->cachedWedding;
     }
 
     private function normalizeCategoryFilter(string $category): string

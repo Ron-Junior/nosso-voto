@@ -243,16 +243,26 @@ class VendorProfile extends Model
         });
     }
 
-    public function scopeOrderedForShowcase(Builder $query, ?CarbonInterface $at = null): Builder
-    {
+    public function scopeOrderedForShowcase(
+        Builder $query,
+        ?CarbonInterface $at = null,
+        ?string $shuffleSeed = null,
+    ): Builder {
         $moment = ($at ?? now())->format('Y-m-d H:i:s');
 
-        return $query
-            ->orderByRaw(
-                'CASE WHEN vendor_profiles.is_regional_highlight = true AND (vendor_profiles.highlight_expires_at IS NULL OR vendor_profiles.highlight_expires_at > ?) THEN 1 ELSE 0 END DESC',
-                [$moment],
-            )
-            ->inRandomOrder();
+        $query->orderByRaw(
+            'CASE WHEN vendor_profiles.is_regional_highlight = true AND (vendor_profiles.highlight_expires_at IS NULL OR vendor_profiles.highlight_expires_at > ?) THEN 1 ELSE 0 END DESC',
+            [$moment],
+        );
+
+        if (filled($shuffleSeed)) {
+            return $query->orderByRaw(
+                "md5(vendor_profiles.id::text || '-' || ?)",
+                [$shuffleSeed],
+            );
+        }
+
+        return $query->inRandomOrder();
     }
 
     /**

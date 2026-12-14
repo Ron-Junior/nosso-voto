@@ -4,6 +4,7 @@ namespace Tests\Feature\Vendor;
 
 use App\Livewire\Dashboard\UserPanel;
 use App\Livewire\Vendor\VendorDashboard;
+use App\Livewire\Vendor\VendorProfileModal;
 use App\Livewire\Vendor\VendorSchedule;
 use App\Models\User;
 use App\Models\VendorProfile;
@@ -48,7 +49,7 @@ class VendorScheduleTest extends TestCase
             ->assertDontSee('100% Gratuito')
             ->assertDontSee('Sem mensalidades');
 
-        $component = Livewire::test(UserPanel::class)
+        $component = Livewire::test(VendorProfileModal::class)
             ->call('openProfileModal')
             ->assertSet('showProfileModal', true)
             ->set('business_name', 'Ateliê Luz & Arte')
@@ -70,8 +71,10 @@ class VendorScheduleTest extends TestCase
             ->call('saveVendorProfile')
             ->assertHasNoErrors()
             ->assertSet('showProfileModal', false)
-            ->assertDispatched('toast', message: 'Perfil profissional criado com sucesso!')
-            ->assertSeeHtml('data-toast')
+            ->assertDispatched('vendor-profile-updated')
+            ->assertDispatched('toast', message: 'Perfil profissional criado com sucesso!');
+
+        Livewire::test(UserPanel::class)
             ->assertSee('Ateliê Luz & Arte')
             ->assertSee('Belo Horizonte - MG')
             ->assertSee('/vitrine/atelie-luz-arte')
@@ -94,15 +97,18 @@ class VendorScheduleTest extends TestCase
 
         $this->assertSame('atelie-luz-arte-2', $secondProfile->slug);
 
-        // Editing existing profile via UserPanel/VendorDashboard alias works
+        // Editing existing profile via VendorProfileModal + VendorDashboard alias works
         $this->actingAs($vendorUser);
-        Livewire::test(VendorDashboard::class)
+        Livewire::test(VendorProfileModal::class)
             ->call('openProfileModal')
             ->set('business_name', 'Ateliê Luz & Arte Studio')
             ->set('price_from', '4800.00')
             ->call('saveProfile')
             ->assertHasNoErrors()
-            ->assertDispatched('toast', message: 'Perfil profissional atualizado com sucesso.')
+            ->assertDispatched('vendor-profile-updated')
+            ->assertDispatched('toast', message: 'Perfil profissional atualizado com sucesso.');
+
+        Livewire::test(VendorDashboard::class)
             ->assertSee('Ateliê Luz & Arte Studio')
             ->assertSee('R$ 4.800,00');
 

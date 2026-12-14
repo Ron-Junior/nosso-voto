@@ -3,6 +3,7 @@
 namespace Tests\Feature\Showcase;
 
 use App\Livewire\Auth\Register;
+use App\Livewire\Vendor\VendorDetailModal;
 use App\Livewire\Vendor\VendorShowcase;
 use App\Models\BannerCycle;
 use App\Models\BannerSubmission;
@@ -12,6 +13,7 @@ use App\Models\VendorProfile;
 use App\Models\Wedding;
 use App\Models\WeddingVendor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -377,5 +379,89 @@ class VendorShowcaseTest extends TestCase
             ->assertDontSee('Segundo trabalho em ordem');
 
         $this->assertDatabaseCount('vendor_portfolio_items', 4);
+    }
+
+    public function test_showcase_paginates_deterministically_per_visit_without_duplicates_and_avoids_loading_free_portfolios(): void
+    {
+        foreach (range(1, 15) as $index) {
+            $free = VendorProfile::factory()->create([
+                'business_name' => sprintf('Fornecedor Paginado %02d', $index),
+                'state' => 'SP',
+                'city' => 'São Paulo',
+                'has_paid_portfolio' => false,
+            ]);
+
+            VendorPortfolioItem::factory()->create([
+                'vendor_profile_id' => $free->id,
+                'is_visible' => true,
+            ]);
+        }
+
+        $queries = [];
+        DB::listen(static function ($query) use (&$queries): void {
+            $queries[] = $query->sql;
+        });
+
+        $component = Livewire::test(VendorShowcase::class)
+            ->set('stateFilter', 'SP')
+            ->set('cityFilter', 'São Paulo');
+
+        $directPortfolioQueries = array_filter(
+            $queries,
+            static fn (string $sql): bool => str_contains($sql, 'from "vendor_portfolio_items"')
+                && ! str_contains($sql, 'from "vendor_profiles"'),
+        );
+        $this->assertCount(0, $directPortfolioQueries);
+
+        preg_match_all('/data-vendor-id="(\d+)"/', $component->html(), $pageOneMatches);
+        $pageOneIds = array_map('intval', $pageOneMatches[1] ?? []);
+        $this->assertCount(12, $pageOneIds);
+
+        $component->call('setPage', 2);
+        preg_match_all('/data-vendor-id="(\d+)"/', $component->html(), $pageTwoMatches);
+        $pageTwoIds = array_map('intval', $pageTwoMatches[1] ?? []);
+        $this->assertCount(3, $pageTwoIds);
+
+        $this->assertEmpty(array_intersect($pageOneIds, $pageTwoIds));
+        $this->assertCount(15, array_unique([...$pageOneIds, ...$pageTwoIds]));
+    }
+
+    public function test_vendor_detail_modal_opens_and_links_in_isolation_without_querying_showcase(): void
+    {
+        $couple = User::factory()->couple()->create();
+        Wedding::factory()->create(['user_id' => $couple->id]);
+
+        $paidVendor = VendorProfile::factory()
+            ->paidPortfolio(now()->addDays(10))
+            ->withCategories(['fotografia'])
+            ->create(['business_name' => 'Estúdio Modal Isolado']);
+
+        VendorPortfolioItem::factory()->count(2)->create([
+            'vendor_profile_id' => $paidVendor->id,
+            'is_visible' => true,
+        ]);
+
+        $this->actingAs($couple);
+
+        $queries = [];
+        DB::listen(static function ($query) use (&$queries): void {
+            $queries[] = $query->sql;
+        });
+
+        Livewire::test(VendorDetailModal::class)
+            ->dispatch('open-vendor-details', vendorProfileId: $paidVendor->id, preferredCategory: 'fotografia')
+            ->assertSet('vendorId', $paidVendor->id)
+            ->assertSee('Estúdio Modal Isolado')
+            ->assertSeeHtml('data-portfolio-gallery')
+            ->call('linkVendorToWedding')
+            ->assertDispatched('vendor-linked-to-wedding')
+            ->assertDispatched('toast');
+
+        $showcaseQueries = array_filter(
+            $queries,
+            static fn (string $sql): bool => str_contains($sql, 'banner_submissions') || str_contains($sql, 'banner_cycles'),
+        );
+
+        $this->assertCount(0, $showcaseQueries);
     }
 }

@@ -11,9 +11,11 @@ use App\Services\WeddingCalendarService;
 use App\Services\WeddingChecklistService;
 use App\Support\BrazilLocations;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
@@ -68,14 +70,10 @@ class CoupleDashboard extends Component
 
     public string $statusMessage = '';
 
-    private ?Wedding $cachedWedding = null;
-
-    private bool $weddingLoaded = false;
-
     public function mount(): void
     {
         $user = $this->authorizeCoupleAccess();
-        $wedding = $this->resolveWedding($user);
+        $wedding = $this->wedding;
 
         if ($wedding !== null) {
             $this->fillWeddingForm($wedding);
@@ -90,7 +88,7 @@ class CoupleDashboard extends Component
     {
         $user = $this->authorizeCoupleAccess();
         $this->statusMessage = '';
-        $wedding = $this->resolveWedding($user);
+        $wedding = $this->wedding;
 
         if ($wedding !== null) {
             $this->fillWeddingForm($wedding);
@@ -157,7 +155,7 @@ class CoupleDashboard extends Component
             'estimated_budget' => $validated['estimated_budget'],
         ];
 
-        $wedding = $this->resolveWedding($user);
+        $wedding = $this->wedding;
 
         if ($wedding !== null) {
             $wedding->update($payload);
@@ -172,8 +170,9 @@ class CoupleDashboard extends Component
 
         $freshWedding = $wedding->fresh();
         $user->setRelation('wedding', $freshWedding);
-        $this->cachedWedding = $freshWedding;
-        $this->weddingLoaded = true;
+        unset($this->wedding, $this->checklistSummary, $this->upcomingEvents);
+        $this->renderIsland('checklist-summary');
+        $this->renderIsland('upcoming-events');
 
         $this->fillWeddingForm($freshWedding);
         $this->showWeddingModal = false;
@@ -182,8 +181,8 @@ class CoupleDashboard extends Component
 
     public function saveBudget(): void
     {
-        $user = $this->authorizeCoupleAccess();
-        $wedding = $this->resolveWedding($user);
+        $this->authorizeCoupleAccess();
+        $wedding = $this->wedding;
 
         if ($wedding === null) {
             $this->openWeddingModal();
@@ -204,18 +203,17 @@ class CoupleDashboard extends Component
         ]);
 
         $freshWedding = $wedding->fresh();
-        $this->cachedWedding = $freshWedding;
-        $this->weddingLoaded = true;
+        unset($this->wedding);
         $this->estimated_budget = number_format((float) $freshWedding->estimated_budget, 2, '.', '');
         $this->notify('Orçamento pretendido atualizado com sucesso.');
     }
 
     public function openNewVendorModal(): void
     {
-        $user = $this->authorizeCoupleAccess();
+        $this->authorizeCoupleAccess();
         $this->statusMessage = '';
 
-        if ($this->resolveWedding($user) === null) {
+        if ($this->wedding === null) {
             $this->openWeddingModal();
 
             return;
@@ -371,7 +369,7 @@ class CoupleDashboard extends Component
     public function render(): View
     {
         $user = $this->authorizeCoupleAccess();
-        $wedding = $this->resolveWedding($user);
+        $wedding = $this->wedding;
 
         $vendors = collect();
         $allVendorsCount = 0;
@@ -382,13 +380,9 @@ class CoupleDashboard extends Component
         $budgetBalance = 0.0;
         $isOverBudget = false;
         $daysUntilWedding = null;
-        $checklistSummary = null;
-        $upcomingEvents = collect();
 
         if ($wedding !== null) {
             $daysUntilWedding = $wedding->daysUntilWedding();
-            $checklistSummary = app(WeddingChecklistService::class)->summarizeForWedding($wedding);
-            $upcomingEvents = app(WeddingCalendarService::class)->upcomingScheduledEvents($wedding, 3);
 
             $query = $wedding->vendors()->latest('id');
             $hasFilters = false;
@@ -448,8 +442,6 @@ class CoupleDashboard extends Component
             'budgetBalance' => $budgetBalance,
             'isOverBudget' => $isOverBudget,
             'daysUntilWedding' => $daysUntilWedding,
-            'checklistSummary' => $checklistSummary,
-            'upcomingEvents' => $upcomingEvents,
             'eventTypeLabels' => WeddingEvent::eventTypeLabels(),
             'checklistPhaseLabels' => WeddingChecklistItem::timelinePhaseLabels(),
             'categoryLabels' => WeddingVendor::categoryLabels(),
@@ -458,6 +450,38 @@ class CoupleDashboard extends Component
             'citiesForSelectedState' => BrazilLocations::citiesForState($this->state),
             'citiesByState' => BrazilLocations::allCitiesByState(),
         ]);
+    }
+
+    #[Computed]
+    public function wedding(): ?Wedding
+    {
+        return $this->authorizeCoupleAccess()->wedding()->first();
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    #[Computed]
+    public function checklistSummary(): ?array
+    {
+        $wedding = $this->wedding;
+
+        return $wedding !== null
+            ? app(WeddingChecklistService::class)->summarizeForWedding($wedding)
+            : null;
+    }
+
+    /**
+     * @return Collection<int, WeddingEvent>
+     */
+    #[Computed]
+    public function upcomingEvents(): Collection
+    {
+        $wedding = $this->wedding;
+
+        return $wedding !== null
+            ? app(WeddingCalendarService::class)->upcomingScheduledEvents($wedding, 3)
+            : collect();
     }
 
     private function authorizeCoupleAccess(): User
@@ -469,20 +493,9 @@ class CoupleDashboard extends Component
         return $user;
     }
 
-    private function resolveWedding(User $user): ?Wedding
-    {
-        if (! $this->weddingLoaded) {
-            $this->cachedWedding = $user->wedding()->first();
-            $this->weddingLoaded = true;
-        }
-
-        return $this->cachedWedding;
-    }
-
     private function requireWedding(): Wedding
     {
-        $user = $this->authorizeCoupleAccess();
-        $wedding = $this->resolveWedding($user);
+        $wedding = $this->wedding;
 
         abort_if($wedding === null, 404);
 
