@@ -60,6 +60,7 @@ class VendorProfileModal extends Component
     public function closeProfileModal(): void
     {
         $this->showProfileModal = false;
+        $this->resetFormFields();
         $this->resetValidation();
     }
 
@@ -176,8 +177,8 @@ class VendorProfileModal extends Component
         $user->setRelation('vendorProfile', $freshProfile);
         unset($this->vendorProfile);
 
-        $this->fillProfileForm($freshProfile);
         $this->showProfileModal = false;
+        $this->resetFormFields();
 
         $this->dispatch('vendor-profile-updated');
         $this->dispatch('toast', message: $message);
@@ -201,7 +202,6 @@ class VendorProfileModal extends Component
             'categoryLabels' => $this->showProfileModal ? WeddingVendor::categoryLabels() : [],
             'states' => $this->showProfileModal ? BrazilLocations::states() : [],
             'citiesForSelectedState' => $this->showProfileModal ? BrazilLocations::citiesForState($this->state) : [],
-            'citiesByState' => $this->showProfileModal ? BrazilLocations::allCitiesByState() : [],
         ]);
     }
 
@@ -248,5 +248,20 @@ class VendorProfileModal extends Component
         $this->cover_image_url = null;
         $this->price_from = null;
     }
-}
 
+    private function resetFormFields(): void
+    {
+        $this->reset([
+            'business_name',
+            'profile_category',
+            'profile_categories',
+            'state',
+            'city',
+            'whatsapp',
+            'instagram',
+            'description',
+            'cover_image_url',
+            'price_from',
+        ]);
+    }
+}

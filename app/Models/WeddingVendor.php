@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\InviteTokenAccessResolver;
 use App\Services\WeddingChecklistService;
 use Carbon\CarbonInterface;
 use Database\Factories\WeddingVendorFactory;
@@ -84,6 +85,11 @@ class WeddingVendor extends Model
         });
 
         static::saved(function (WeddingVendor $vendor): void {
+            app(InviteTokenAccessResolver::class)->forget($vendor->invite_token);
+            if ($vendor->wasChanged('invite_token')) {
+                app(InviteTokenAccessResolver::class)->forget($vendor->getOriginal('invite_token'));
+            }
+
             if ($vendor->wedding_id === null) {
                 return;
             }
@@ -104,6 +110,8 @@ class WeddingVendor extends Model
         });
 
         static::deleting(function (WeddingVendor $vendor): void {
+            app(InviteTokenAccessResolver::class)->forget($vendor->invite_token);
+
             WeddingChecklistItem::query()
                 ->where('wedding_vendor_id', $vendor->id)
                 ->whereIn('task_type', [

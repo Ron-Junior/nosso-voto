@@ -1,4 +1,4 @@
-<div @keydown.escape.window="if ($wire.vendorId !== null) { $wire.close(); }">
+<div>
     @php
         $selectedVendor = $this->selectedVendor;
     @endphp
@@ -8,41 +8,22 @@
             $selectedWhatsappUrl = $selectedVendor->whatsappUrl();
             $selectedHasPaidPortfolio = $selectedVendor->hasActivePaidPortfolio();
             $selectedPortfolioItems = $selectedHasPaidPortfolio ? $selectedVendor->visiblePortfolioItems : collect();
+            $vendorSubtitle = $selectedVendor->city.' - '.$selectedVendor->state
+                .(filled($selectedVendor->instagram) ? ' • '.$selectedVendor->instagram : '');
         @endphp
-        <div x-data="{ lightboxUrl: null, lightboxCaption: '' }"
-             class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#2C2523]/50 p-0 sm:p-4"
-             role="dialog"
-             aria-modal="true"
-             aria-labelledby="showcase-vendor-modal-title"
-             @click.self="$wire.close()">
-            <div class="w-full {{ $selectedHasPaidPortfolio && $selectedPortfolioItems->isNotEmpty() ? 'sm:max-w-2xl' : 'sm:max-w-xl' }} max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-xl space-y-5">
-                <div class="flex items-start justify-between gap-3">
-                    <div class="space-y-1">
-                        @if ($selectedVendor->hasActiveRegionalHighlight())
-                            <span class="inline-flex items-center rounded-full bg-[#F9EBE6] px-2.5 py-0.5 text-[11px] font-semibold text-[#C25E38]">
-                                Destaque Regional
-                            </span>
-                        @endif
-                        <h2 id="showcase-vendor-modal-title" class="font-serif text-2xl font-semibold text-[#2C2523]">
-                            {{ $selectedVendor->business_name }}
-                        </h2>
-                        <p class="text-xs text-[#6E625F]">
-                            {{ $selectedVendor->city }} - {{ $selectedVendor->state }}
-                            @if (filled($selectedVendor->instagram))
-                                • {{ $selectedVendor->instagram }}
-                            @endif
-                        </p>
+        <div x-data="{ lightboxUrl: null, lightboxCaption: '' }">
+            <x-ui.modal :title="$selectedVendor->business_name"
+                        :subtitle="$vendorSubtitle"
+                        :max-width="$selectedHasPaidPortfolio && $selectedPortfolioItems->isNotEmpty() ? '2xl' : 'xl'"
+                        close-action="close"
+                        title-id="showcase-vendor-modal-title">
+                @if ($selectedVendor->hasActiveRegionalHighlight())
+                    <div>
+                        <x-ui.badge variant="terracotta" size="xs" class="rounded-full">
+                            Destaque Regional
+                        </x-ui.badge>
                     </div>
-
-                    <button type="button"
-                            wire:click="close"
-                            aria-label="Fechar detalhes"
-                            class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[#EAE0DA] text-[#6E625F] hover:text-[#2C2523] cursor-pointer shrink-0">
-                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
-                        </svg>
-                    </button>
-                </div>
+                @endif
 
                 @if (filled($selectedVendor->cover_image_url))
                     <div class="overflow-hidden rounded-2xl border border-[#EAE0DA] bg-[#FBF9F7] aspect-[16/9]">
@@ -95,45 +76,11 @@
                         @if ($selectedPortfolioItems->isNotEmpty())
                             <div class="grid gap-3 sm:grid-cols-2">
                                 @foreach ($selectedPortfolioItems as $portfolioItem)
-                                    <article wire:key="public-portfolio-item-{{ $portfolioItem->id }}"
-                                             data-public-portfolio-item-id="{{ $portfolioItem->id }}"
-                                             class="rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] overflow-hidden flex flex-col justify-between">
-                                        <button type="button"
-                                                @click="lightboxUrl = @js($portfolioItem->displayImageUrl()); lightboxCaption = @js($portfolioItem->caption ?? $selectedVendor->business_name)"
-                                                class="relative block aspect-[4/3] w-full overflow-hidden bg-[#FFFFFF] border-b border-[#EAE0DA] cursor-zoom-in">
-                                            <img src="{{ $portfolioItem->displayImageUrl() }}"
-                                                 alt="{{ $portfolioItem->caption ?: $selectedVendor->business_name }}"
-                                                 class="h-full w-full object-cover"
-                                                 loading="lazy">
-
-                                            @if ($portfolioItem->isVideo())
-                                                <span class="absolute top-2 right-2 inline-flex items-center rounded-lg bg-[#2C2523]/80 px-2 py-0.5 text-[10px] font-semibold text-white">
-                                                    Vídeo / Reel
-                                                </span>
-                                            @elseif ($portfolioItem->isCarousel())
-                                                <span class="absolute top-2 right-2 inline-flex items-center rounded-lg bg-[#2C2523]/80 px-2 py-0.5 text-[10px] font-semibold text-white">
-                                                    Carrossel
-                                                </span>
-                                            @endif
-                                        </button>
-
-                                        <div class="p-3 space-y-1.5">
-                                            @if (filled($portfolioItem->caption))
-                                                <p class="text-xs text-[#2C2523] leading-relaxed">
-                                                    {{ $portfolioItem->caption }}
-                                                </p>
-                                            @endif
-
-                                            @if (filled($portfolioItem->permalink))
-                                                <a href="{{ $portfolioItem->permalink }}"
-                                                   target="_blank"
-                                                   rel="noopener noreferrer"
-                                                   class="inline-flex items-center text-[11px] font-semibold text-[#C25E38] hover:text-[#A84D2B] underline underline-offset-2">
-                                                    Ver publicação original
-                                                </a>
-                                            @endif
-                                        </div>
-                                    </article>
+                                    <x-vendor.portfolio-item-card
+                                        wire:key="public-portfolio-item-{{ $portfolioItem->id }}"
+                                        :item="$portfolioItem"
+                                        :vendor-name="$selectedVendor->business_name"
+                                        mode="public" />
                                 @endforeach
                             </div>
                         @else
@@ -174,7 +121,7 @@
                         Fechar
                     </button>
                 </div>
-            </div>
+            </x-ui.modal>
 
             <div x-cloak
                  x-show="lightboxUrl"

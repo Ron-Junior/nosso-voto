@@ -22,8 +22,6 @@ class PublicWeddingGifts extends Component
 
     public string $categoryFilter = 'all';
 
-    public string $statusMessage = '';
-
     public function mount(string $slug): void
     {
         $this->slug = $slug;
@@ -79,7 +77,6 @@ class PublicWeddingGifts extends Component
 
     public function selectCategory(string $category): void
     {
-        $this->statusMessage = '';
         $this->categoryFilter = $category === 'all' || in_array($category, GiftItem::CATEGORIES, true)
             ? $category
             : 'all';
@@ -94,14 +91,11 @@ class PublicWeddingGifts extends Component
             ->findOrFail($giftItemId);
 
         if ($item->isSoldOut()) {
-            $message = 'Este presente já teve todas as suas cotas escolhidas por outros convidados.';
-            $this->statusMessage = $message;
-            $this->dispatch('toast', message: $message);
+            $this->dispatch('toast', message: 'Este presente já teve todas as suas cotas escolhidas por outros convidados.');
 
             return;
         }
 
-        $this->statusMessage = '';
         $this->dispatch('open-gift-checkout', giftItemId: $item->id);
     }
 

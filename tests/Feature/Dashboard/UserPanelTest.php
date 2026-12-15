@@ -3,6 +3,7 @@
 namespace Tests\Feature\Dashboard;
 
 use App\Livewire\Dashboard\UserPanel;
+use App\Livewire\Shared\ApiTokenCard;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -52,10 +53,12 @@ class UserPanelTest extends TestCase
 
         Livewire::test(UserPanel::class)
             ->assertSee($originalToken)
+            ->assertSeeLivewire(ApiTokenCard::class);
+
+        Livewire::test(ApiTokenCard::class)
+            ->assertSee($originalToken)
             ->call('regenerateToken')
-            ->assertDispatched('toast', message: 'Novo token de integração gerado com sucesso.')
-            ->assertSeeHtml('data-toast')
-            ->assertSee('Novo token de integração gerado com sucesso.');
+            ->assertDispatched('toast', message: 'Novo token de integração gerado com sucesso.');
 
         $user->refresh();
         $secondToken = $user->api_token;

@@ -5,6 +5,7 @@ namespace App\Livewire\Wedding\Access;
 use App\Models\Wedding;
 use App\Models\WeddingChecklistItem;
 use App\Models\WeddingVendor;
+use App\Services\InviteTokenAccessResolver;
 use App\Services\WeddingChecklistService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
@@ -23,8 +24,6 @@ class CerimonialistaChecklistTab extends Component
 
     public string $checklistStatusFilter = 'all';
 
-    public string $statusMessage = '';
-
     public function mount(string $token): void
     {
         $this->token = $token;
@@ -34,12 +33,7 @@ class CerimonialistaChecklistTab extends Component
     #[Computed]
     public function accessVendor(): WeddingVendor
     {
-        $vendor = WeddingVendor::query()
-            ->with('wedding')
-            ->where('invite_token', $this->token)
-            ->firstOrFail();
-
-        abort_if($vendor->wedding === null, 404);
+        $vendor = app(InviteTokenAccessResolver::class)->resolve($this->token);
         abort_unless($vendor->isCerimonialista(), 403);
 
         return $vendor;
@@ -58,7 +52,6 @@ class CerimonialistaChecklistTab extends Component
     public function allItems(): Collection
     {
         return $this->wedding->checklistItems()
-            ->with('vendor')
             ->orderBy('display_order')
             ->orderBy('id')
             ->get();
@@ -85,7 +78,6 @@ class CerimonialistaChecklistTab extends Component
     public function setChecklistPhaseFilter(string $phase): void
     {
         $this->authorizeCerimonialistaAccess();
-        $this->statusMessage = '';
         $this->checklistPhaseFilter = ($phase === 'all' || in_array($phase, WeddingChecklistItem::TIMELINE_PHASES, true))
             ? $phase
             : 'all';
@@ -95,7 +87,6 @@ class CerimonialistaChecklistTab extends Component
     public function setChecklistEssentialFilter(string $filter): void
     {
         $this->authorizeCerimonialistaAccess();
-        $this->statusMessage = '';
         $this->checklistEssentialFilter = in_array($filter, ['all', 'essential', 'optional'], true) ? $filter : 'all';
         unset($this->groupedPhases);
     }
@@ -103,7 +94,6 @@ class CerimonialistaChecklistTab extends Component
     public function setChecklistStatusFilter(string $status): void
     {
         $this->authorizeCerimonialistaAccess();
-        $this->statusMessage = '';
         $this->checklistStatusFilter = ($status === 'all' || in_array($status, WeddingChecklistItem::STATUSES, true))
             ? $status
             : 'all';
@@ -122,7 +112,7 @@ class CerimonialistaChecklistTab extends Component
 
         $this->invalidateChecklistCache();
         $this->dispatch('access-checklist-updated');
-        $this->notify($message);
+        $this->dispatch('toast', message: $message);
     }
 
     public function updateChecklistItemStatus(int $itemId, string $status): void
@@ -136,7 +126,7 @@ class CerimonialistaChecklistTab extends Component
 
         $this->invalidateChecklistCache();
         $this->dispatch('access-checklist-updated');
-        $this->notify("Status de \"{$updated->title}\" atualizado para {$updated->statusLabel()}.");
+        $this->dispatch('toast', message: "Status de \"{$updated->title}\" atualizado para {$updated->statusLabel()}.");
     }
 
     public function incrementChecklistItemQuantity(int $itemId): void
@@ -147,7 +137,7 @@ class CerimonialistaChecklistTab extends Component
 
         $this->invalidateChecklistCache();
         $this->dispatch('access-checklist-updated');
-        $this->notify("Quantidade de \"{$updated->title}\" atualizada ({$updated->quantity_acquired}/{$updated->quantity_needed}).");
+        $this->dispatch('toast', message: "Quantidade de \"{$updated->title}\" atualizada ({$updated->quantity_acquired}/{$updated->quantity_needed}).");
     }
 
     public function decrementChecklistItemQuantity(int $itemId): void
@@ -158,7 +148,7 @@ class CerimonialistaChecklistTab extends Component
 
         $this->invalidateChecklistCache();
         $this->dispatch('access-checklist-updated');
-        $this->notify("Quantidade de \"{$updated->title}\" atualizada ({$updated->quantity_acquired}/{$updated->quantity_needed}).");
+        $this->dispatch('toast', message: "Quantidade de \"{$updated->title}\" atualizada ({$updated->quantity_acquired}/{$updated->quantity_needed}).");
     }
 
     public function render(): View
@@ -233,11 +223,4 @@ class CerimonialistaChecklistTab extends Component
 
         return $grouped;
     }
-
-    private function notify(string $message): void
-    {
-        $this->statusMessage = $message;
-        $this->dispatch('toast', message: $message);
-    }
 }
-

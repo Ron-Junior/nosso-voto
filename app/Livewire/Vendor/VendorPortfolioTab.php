@@ -7,23 +7,25 @@ use App\Models\User;
 use App\Models\VendorPortfolioItem;
 use App\Models\VendorProfile;
 use App\Services\InstagramSyncService;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Contracts\View\View;
-use Illuminate\Support\Collection;
+use Illuminate\Pagination\LengthAwarePaginator as ConcreteLengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\On;
 use Livewire\Component;
+use Livewire\WithPagination;
 use Throwable;
 
 class VendorPortfolioTab extends Component
 {
-    public string $statusMessage = '';
+    use WithPagination;
 
     #[On('vendor-profile-updated')]
     public function refreshVendorProfile(): void
     {
-        unset($this->vendorProfile);
+        unset($this->vendorProfile, $this->visiblePortfolioItemsCount);
     }
 
     public function activatePaidPortfolio(): void
@@ -55,7 +57,7 @@ class VendorPortfolioTab extends Component
             ? 'Portfólio Pago renovado por mais 30 dias! Sua galeria continua ativa na Vitrine.'
             : 'Portfólio Pago ativado por 30 dias! Conecte sua conta do Instagram abaixo para sincronizar seu feed.';
 
-        $this->notify($message);
+        $this->dispatch('toast', message: $message);
     }
 
     public function syncInstagramFeed(InstagramSyncService $instagramSyncService): void
@@ -90,12 +92,14 @@ class VendorPortfolioTab extends Component
         }
 
         $user->setRelation('vendorProfile', $profile->fresh());
-        unset($this->vendorProfile, $this->portfolioItems);
+        unset($this->vendorProfile, $this->portfolioItems, $this->visiblePortfolioItemsCount);
+        $this->resetPage('portfolioPage');
         $this->resetErrorBag('instagram_sync');
         $this->dispatch('portfolio-items-updated');
 
-        $this->notify(
-            "Feed do Instagram sincronizado! {$result['synced']} mídias processadas ({$result['created']} novas, {$result['updated']} atualizadas)."
+        $this->dispatch(
+            'toast',
+            message: "Feed do Instagram sincronizado! {$result['synced']} mídias processadas ({$result['created']} novas, {$result['updated']} atualizadas).",
         );
     }
 
@@ -112,7 +116,7 @@ class VendorPortfolioTab extends Component
         $user->setRelation('vendorProfile', $profile->fresh());
         unset($this->vendorProfile);
 
-        $this->notify('Conta do Instagram desconectada. Os itens já importados foram preservados no seu portfólio.');
+        $this->dispatch('toast', message: 'Conta do Instagram desconectada. Os itens já importados foram preservados no seu portfólio.');
     }
 
     public function togglePortfolioItemVisibility(int $itemId): void
@@ -121,11 +125,12 @@ class VendorPortfolioTab extends Component
         $item = $profile->portfolioItems()->findOrFail($itemId);
 
         $item->update(['is_visible' => ! $item->is_visible]);
-        unset($this->portfolioItems);
+        unset($this->portfolioItems, $this->visiblePortfolioItemsCount);
 
-        $this->notify($item->is_visible
-            ? 'Item exibido novamente na Vitrine.'
-            : 'Item ocultado da Vitrine pública.');
+        $this->dispatch(
+            'toast',
+            message: $item->is_visible ? 'Item exibido novamente na Vitrine.' : 'Item ocultado da Vitrine pública.',
+        );
     }
 
     public function movePortfolioItemUp(int $itemId): void
@@ -144,10 +149,11 @@ class VendorPortfolioTab extends Component
         $item = $profile->portfolioItems()->findOrFail($itemId);
 
         $item->delete();
-        unset($this->portfolioItems);
+        $this->resetPage('portfolioPage');
+        unset($this->portfolioItems, $this->visiblePortfolioItemsCount);
         $this->dispatch('portfolio-items-updated');
 
-        $this->notify('Item removido do portfólio.');
+        $this->dispatch('toast', message: 'Item removido do portfólio.');
     }
 
     #[Computed]
@@ -156,19 +162,28 @@ class VendorPortfolioTab extends Component
         return $this->authorizeVendorAccess()->vendorProfile()->first();
     }
 
-    /**
-     * @return Collection<int, VendorPortfolioItem>
-     */
     #[Computed]
-    public function portfolioItems(): Collection
+    public function portfolioItems(): LengthAwarePaginator
     {
         $profile = $this->vendorProfile;
 
         if ($profile === null) {
-            return collect();
+            return new ConcreteLengthAwarePaginator([], 0, 12);
         }
 
-        return $profile->portfolioItems()->get();
+        return $profile->portfolioItems()->paginate(12, ['*'], 'portfolioPage');
+    }
+
+    #[Computed]
+    public function visiblePortfolioItemsCount(): int
+    {
+        $profile = $this->vendorProfile;
+
+        if ($profile === null) {
+            return 0;
+        }
+
+        return $profile->portfolioItems()->where('is_visible', true)->count();
     }
 
     #[Computed]
@@ -227,29 +242,50 @@ class VendorPortfolioTab extends Component
                 return false;
             }
 
+            $currentItem = $items[$currentIndex];
+            $targetItem = $items[$targetIndex];
+
+            if ((int) $currentItem->display_order !== (int) $targetItem->display_order) {
+                $currentOrder = (int) $currentItem->display_order;
+                $targetOrder = (int) $targetItem->display_order;
+
+                VendorPortfolioItem::query()
+                    ->where('vendor_profile_id', $profile->id)
+                    ->whereKey($currentItem->id)
+                    ->update(['display_order' => $targetOrder]);
+
+                VendorPortfolioItem::query()
+                    ->where('vendor_profile_id', $profile->id)
+                    ->whereKey($targetItem->id)
+                    ->update(['display_order' => $currentOrder]);
+
+                return true;
+            }
+
             $orderedIds = $items->pluck('id')->all();
             [$orderedIds[$currentIndex], $orderedIds[$targetIndex]] = [$orderedIds[$targetIndex], $orderedIds[$currentIndex]];
 
+            $caseSql = 'CASE id ';
+
             foreach ($orderedIds as $position => $id) {
-                VendorPortfolioItem::query()
-                    ->where('vendor_profile_id', $profile->id)
-                    ->whereKey($id)
-                    ->update(['display_order' => $position + 1]);
+                $caseSql .= sprintf('WHEN %d THEN %d ', (int) $id, $position + 1);
             }
+
+            $caseSql .= 'END';
+
+            VendorPortfolioItem::query()
+                ->where('vendor_profile_id', $profile->id)
+                ->whereIn('id', $orderedIds)
+                ->update([
+                    'display_order' => DB::raw($caseSql),
+                ]);
 
             return true;
         });
 
         if ($moved) {
-            unset($this->portfolioItems);
-            $this->notify('Ordem do portfólio atualizada.');
+            unset($this->portfolioItems, $this->visiblePortfolioItemsCount);
+            $this->dispatch('toast', message: 'Ordem do portfólio atualizada.');
         }
     }
-
-    private function notify(string $message): void
-    {
-        $this->statusMessage = $message;
-        $this->dispatch('toast', message: $message);
-    }
 }
-

@@ -2,9 +2,12 @@
 
 namespace Tests\Feature\Wedding;
 
+use App\Livewire\Ui\ModalHost;
 use App\Livewire\Wedding\Access\CerimonialistaChecklistTab;
 use App\Livewire\Wedding\CoupleChecklist;
 use App\Livewire\Wedding\CoupleDashboard;
+use App\Livewire\Wedding\Modals\ChecklistItemModal;
+use App\Livewire\Wedding\Modals\ChecklistPaymentModal;
 use App\Livewire\Wedding\VendorWeddingAccess;
 use App\Models\User;
 use App\Models\Wedding;
@@ -57,8 +60,7 @@ class ChecklistTest extends TestCase
             ->call('toggleItemCompleted', $itemA->id)
             ->assertNotFound();
 
-        Livewire::test(CoupleChecklist::class)
-            ->call('openEditItemModal', $itemA->id)
+        Livewire::test(ChecklistItemModal::class, ['itemId' => $itemA->id])
             ->assertNotFound();
 
         Livewire::test(CoupleChecklist::class)
@@ -152,7 +154,6 @@ class ChecklistTest extends TestCase
             ->assertSee('Carregar sugestões do Grande Dia')
             ->call('loadDefaultSuggestions')
             ->assertDispatched('toast')
-            ->assertSeeHtml('data-toast')
             ->assertSee('Escrever os Votos de Casamento')
             ->assertSee('Encomendar mimos de pista / chinelos personalizados')
             ->assertSee('Fechar contrato: Buffet Delícia')
@@ -176,20 +177,27 @@ class ChecklistTest extends TestCase
 
         $this->assertDatabaseMissing('wedding_checklist_items', ['id' => $chinelos->id]);
 
-        // Couple can create a custom item and edit its essential/phase classification
-        $component
-            ->call('openNewItemModal')
-            ->assertSet('showItemModal', true)
+        // Couple can create a custom item and edit its essential/phase classification via on-demand modal
+        Livewire::test(ModalHost::class)
+            ->dispatch('open-modal', modal: 'wedding.checklist-item', title: 'Adicionar Item ao Checklist')
+            ->assertSee('Título do Item ou Tarefa')
+            ->dispatch('close-modal')
+            ->assertDontSee('Título do Item ou Tarefa');
+
+        Livewire::test(ChecklistItemModal::class)
             ->set('title', 'Placa de boas-vindas personalizada')
             ->set('timeline_phase', WeddingChecklistItem::PHASE_3_MESES)
             ->set('category', WeddingChecklistItem::CATEGORY_ITENS_GRANDE_DIA)
             ->set('is_essential', false)
             ->set('quantity_needed', 1)
             ->set('notes', 'Encomendar em acrílico fosco.')
-            ->call('saveItem')
+            ->call('save')
             ->assertHasNoErrors()
-            ->assertSet('showItemModal', false)
+            ->assertDispatched('checklist-updated')
             ->assertDispatched('toast', message: 'Item adicionado ao checklist com sucesso.')
+            ->assertDispatched('close-modal');
+
+        $component->dispatch('checklist-updated')
             ->assertSee('Placa de boas-vindas personalizada');
 
         $customItem = $wedding->checklistItems()
@@ -199,14 +207,15 @@ class ChecklistTest extends TestCase
         $this->assertFalse($customItem->is_essential);
         $this->assertSame(WeddingChecklistItem::PHASE_3_MESES, $customItem->timeline_phase);
 
-        $component
-            ->call('openEditItemModal', $customItem->id)
-            ->assertSet('editingItemId', $customItem->id)
+        Livewire::test(ChecklistItemModal::class, ['itemId' => $customItem->id])
+            ->assertSet('itemId', $customItem->id)
             ->set('is_essential', true)
             ->set('timeline_phase', WeddingChecklistItem::PHASE_1_MES)
-            ->call('saveItem')
+            ->call('save')
             ->assertHasNoErrors()
-            ->assertDispatched('toast', message: 'Item do checklist atualizado com sucesso.');
+            ->assertDispatched('checklist-updated')
+            ->assertDispatched('toast', message: 'Item do checklist atualizado com sucesso.')
+            ->assertDispatched('close-modal');
 
         $customItem->refresh();
         $this->assertTrue($customItem->is_essential);
@@ -337,14 +346,15 @@ class ChecklistTest extends TestCase
         Livewire::test(CoupleChecklist::class)
             ->assertSee('Pago:')
             ->assertSee('R$ 3.000,00')
-            ->assertSee('R$ 8.000,00')
-            ->call('openPaymentModal', $paymentItem->id)
-            ->assertSet('showPaymentModal', true)
-            ->set('paymentPaidAmount', '8000.00')
-            ->call('saveVendorPayment')
+            ->assertSee('R$ 8.000,00');
+
+        Livewire::test(ChecklistPaymentModal::class, ['itemId' => $paymentItem->id])
+            ->set('paidAmount', '8000.00')
+            ->call('save')
             ->assertHasNoErrors()
-            ->assertSet('showPaymentModal', false)
-            ->assertDispatched('toast', message: 'Pagamento de Foto Luz & Arte atualizado (Quitado).');
+            ->assertDispatched('checklist-updated')
+            ->assertDispatched('toast', message: 'Pagamento de Foto Luz & Arte atualizado (Quitado).')
+            ->assertDispatched('close-modal');
 
         $vendor->refresh();
         $paymentItem->refresh();

@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Services\InviteTokenAccessResolver;
 use App\Services\Payments\MercadoPagoPaymentGateway;
 use App\Services\Payments\PaymentGatewayInterface;
 use App\Services\Payments\SimulatedPaymentGateway;
@@ -19,6 +20,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->scoped(RequestTiming::class);
+        $this->app->scoped(InviteTokenAccessResolver::class);
         $this->app->scoped(WeddingChecklistService::class);
 
         $this->app->scoped(PaymentGatewayInterface::class, function ($app): PaymentGatewayInterface {

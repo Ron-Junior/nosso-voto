@@ -1,6 +1,4 @@
-<div class="max-w-xl mx-auto space-y-6">
-    <x-toast :message="$statusMessage" />
-
+<div class="max-w-xl mx-auto space-y-6" wire:init="resolveIncomingMetadata">
     <section class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-sm space-y-5">
         <div class="space-y-1.5">
             <p class="text-xs font-semibold uppercase tracking-wider text-[#C25E38]">

@@ -1,27 +1,7 @@
 <div class="space-y-6"
      x-data="{
-         activeCategory: $wire.entangle('activeCategory'),
-         startEdit(item) {
-             $wire.editingInspirationId = item.id;
-             $wire.category = item.category || 'decoracao';
-             $wire.type = item.type || 'pin';
-             $wire.title = item.title || '';
-             $wire.pinterest_url = item.pinterest_url || '';
-             $wire.image_url = item.image_url ?? null;
-             $wire.bride_notes = item.bride_notes ?? null;
-             document.getElementById('inspiration-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-         },
-         cancelEdit() {
-             $wire.editingInspirationId = null;
-             $wire.category = @js(array_keys($categoryLabels)).includes(this.activeCategory) ? this.activeCategory : 'decoracao';
-             $wire.type = 'pin';
-             $wire.title = '';
-             $wire.pinterest_url = '';
-             $wire.image_url = null;
-             $wire.bride_notes = null;
-         }
+         activeCategory: $wire.entangle('activeCategory')
      }">
-    <x-toast :message="$statusMessage" />
 
     {{-- Header --}}
     <section class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-sm space-y-4">
@@ -49,6 +29,11 @@
                    class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-2.5 min-h-[44px] text-sm font-medium text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors">
                     Voltar ao Painel
                 </a>
+                <button type="button"
+                        @click="$dispatch('open-modal', { modal: 'wedding.inspiration-form', title: 'Adicionar Pin ou Pasta Manualmente', params: { presetCategory: activeCategory }, maxWidth: '2xl' })"
+                        class="inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-5 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors cursor-pointer">
+                    + Nova Inspiração
+                </button>
             </div>
         </div>
 
@@ -86,134 +71,6 @@
                 </button>
             @endforeach
         </div>
-    </section>
-
-    {{-- Manual Pin/Board Capture Form --}}
-    <section id="inspiration-form" class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-sm space-y-5">
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-            <div>
-                <h2 x-text="$wire.editingInspirationId !== null ? 'Editar Referência do Pinterest' : 'Adicionar Pin ou Pasta Manualmente'"
-                    class="font-serif text-xl font-semibold text-[#2C2523]">
-                    {{ $editingInspirationId !== null ? 'Editar Referência do Pinterest' : 'Adicionar Pin ou Pasta Manualmente' }}
-                </h2>
-                <p class="text-sm text-[#6E625F]">
-                    Cole o link de um Pin ou de uma Pasta completa do Pinterest, escolha a especialidade e anote o que mais gostou.
-                </p>
-            </div>
-
-            <button type="button"
-                    x-cloak
-                    x-show="$wire.editingInspirationId !== null"
-                    @click="cancelEdit()"
-                    class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-2 min-h-[44px] text-xs font-semibold text-[#2C2523] hover:border-[#C25E38] cursor-pointer self-start">
-                Cancelar Edição
-            </button>
-        </div>
-
-        <form wire:submit="saveInspiration" class="space-y-4">
-            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <div class="sm:col-span-2">
-                    <label for="inspiration_pinterest_url" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                        Link do Pin ou Pasta (Pinterest)
-                    </label>
-                    <input id="inspiration_pinterest_url"
-                           type="url"
-                           wire:model="pinterest_url"
-                           placeholder="https://br.pinterest.com/pin/123456789/"
-                           class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-2.5 min-h-[44px] text-sm text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
-                    @error('pinterest_url')
-                        <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
-                    @enderror
-                </div>
-
-                <div>
-                    <label for="inspiration_category" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                        Categoria / Especialidade
-                    </label>
-                    <select id="inspiration_category"
-                            wire:model="category"
-                            class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-2.5 min-h-[44px] text-sm text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
-                        @foreach ($categoryLabels as $key => $label)
-                            <option value="{{ $key }}">{{ $label }}</option>
-                        @endforeach
-                    </select>
-                    @error('category')
-                        <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
-                    @enderror
-                </div>
-
-                <div>
-                    <label for="inspiration_type" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                        Tipo de Referência
-                    </label>
-                    <select id="inspiration_type"
-                            wire:model="type"
-                            class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-2.5 min-h-[44px] text-sm text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
-                        @foreach ($typeLabels as $key => $label)
-                            <option value="{{ $key }}">{{ $label }}</option>
-                        @endforeach
-                    </select>
-                    @error('type')
-                        <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
-                    @enderror
-                </div>
-
-                <div class="sm:col-span-2">
-                    <label for="inspiration_title" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                        Título da Referência (opcional)
-                    </label>
-                    <input id="inspiration_title"
-                           type="text"
-                           wire:model="title"
-                           placeholder="Ex.: Arco floral terracota para cerimônia ao ar livre"
-                           class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-2.5 min-h-[44px] text-sm text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
-                    @error('title')
-                        <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
-                    @enderror
-                </div>
-
-                <div class="sm:col-span-2">
-                    <label for="inspiration_image_url" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                        URL da Imagem de Capa (opcional)
-                    </label>
-                    <input id="inspiration_image_url"
-                           type="url"
-                           wire:model="image_url"
-                           placeholder="https://i.pinimg.com/736x/..."
-                           class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-2.5 min-h-[44px] text-sm text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
-                    @error('image_url')
-                        <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
-                    @enderror
-                </div>
-            </div>
-
-            <div>
-                <label for="inspiration_bride_notes" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                    Notas da Noiva para o Profissional (opcional)
-                </label>
-                <textarea id="inspiration_bride_notes"
-                          rows="2"
-                          wire:model="bride_notes"
-                          placeholder="Ex.: Quero exatamente essa paleta com flores secas e iluminação quente nas mesas..."
-                          class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-2.5 text-sm text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none"></textarea>
-                @error('bride_notes')
-                    <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
-                @enderror
-            </div>
-
-            <div class="flex flex-col sm:flex-row sm:justify-end gap-2.5">
-                <button type="submit"
-                        wire:loading.attr="disabled"
-                        wire:target="saveInspiration"
-                        class="w-full sm:w-auto inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-6 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait">
-                    <span wire:loading.remove wire:target="saveInspiration"
-                          x-text="$wire.editingInspirationId !== null ? 'Atualizar Inspiração' : 'Salvar Inspiração'">
-                        {{ $editingInspirationId !== null ? 'Atualizar Inspiração' : 'Salvar Inspiração' }}
-                    </span>
-                    <span wire:loading wire:target="saveInspiration">Salvando...</span>
-                </button>
-            </div>
-        </form>
     </section>
 
     {{-- Saved Inspirations Grid --}}
@@ -317,15 +174,7 @@
                                 </a>
 
                                 <button type="button"
-                                        @click="startEdit(@js([
-                                            'id' => $inspiration->id,
-                                            'category' => $inspiration->category,
-                                            'type' => $inspiration->type,
-                                            'title' => $inspiration->title,
-                                            'pinterest_url' => $inspiration->pinterest_url,
-                                            'image_url' => $inspiration->image_url,
-                                            'bride_notes' => $inspiration->bride_notes,
-                                        ]))"
+                                        @click="$dispatch('open-modal', { modal: 'wedding.inspiration-form', title: 'Editar Referência do Pinterest', params: { inspirationId: {{ $inspiration->id }} }, maxWidth: '2xl' })"
                                         class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-3.5 py-2 min-h-[44px] text-xs font-semibold text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors cursor-pointer">
                                     Editar
                                 </button>

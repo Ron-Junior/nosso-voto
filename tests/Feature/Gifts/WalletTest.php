@@ -2,8 +2,9 @@
 
 namespace Tests\Feature\Gifts;
 
-use App\Livewire\Admin\PlatformSettings;
+use App\Livewire\Admin\WithdrawalsQueue;
 use App\Livewire\Gifts\CoupleGiftsWallet;
+use App\Livewire\Gifts\Modals\GiftItemModal;
 use App\Models\GiftItem;
 use App\Models\GiftPurchase;
 use App\Models\PlatformSetting;
@@ -57,15 +58,16 @@ class WalletTest extends TestCase
         // Trying to save a gift before acknowledging fee fails validation
         Livewire::test(CoupleGiftsWallet::class)
             ->assertSee('4,99%')
-            ->assertSee('nunca é exibida nem cobrada do convidado')
-            ->call('openNewGiftModal')
+            ->assertSee('nunca é exibida nem cobrada do convidado');
+
+        Livewire::test(GiftItemModal::class)
             ->set('title', 'Jantar em Paris')
             ->set('base_price', '200.00')
             ->set('quota_total', 3)
             ->assertSee('200,00')
             ->assertSee('9,98')
             ->assertSee('190,02')
-            ->call('saveGiftItem')
+            ->call('save')
             ->assertHasErrors(['feeAcknowledgedCheckbox']);
 
         $this->assertDatabaseCount('gift_items', 0);
@@ -81,16 +83,17 @@ class WalletTest extends TestCase
         $this->assertSame(Wedding::GIFT_FEE_MODE_ABSORB, $wedding->fresh()->gift_fee_mode);
 
         // Now creating the gift succeeds
-        Livewire::test(CoupleGiftsWallet::class)
-            ->call('openNewGiftModal')
+        Livewire::test(GiftItemModal::class)
             ->set('title', 'Jantar em Paris')
             ->set('category', GiftItem::CATEGORY_LUA_DE_MEL)
             ->set('description', 'Um brinde especial.')
             ->set('base_price', '200.00')
             ->set('quota_total', 3)
-            ->call('saveGiftItem')
+            ->call('save')
             ->assertHasNoErrors()
-            ->assertDispatched('toast');
+            ->assertDispatched('gifts-updated')
+            ->assertDispatched('toast')
+            ->assertDispatched('close-modal');
 
         $this->assertDatabaseHas('gift_items', [
             'wedding_id' => $wedding->id,
@@ -137,12 +140,14 @@ class WalletTest extends TestCase
         $this->actingAs($couple);
 
         // Edit unsold item and pause it
-        Livewire::test(CoupleGiftsWallet::class)
-            ->call('editGiftItem', $unsoldItem->id)
+        Livewire::test(GiftItemModal::class, ['giftId' => $unsoldItem->id])
             ->set('title', 'Jogo de Taças de Cristal')
             ->set('base_price', '180.00')
-            ->call('saveGiftItem')
+            ->call('save')
             ->assertHasNoErrors()
+            ->assertDispatched('gifts-updated');
+
+        Livewire::test(CoupleGiftsWallet::class)
             ->call('toggleGiftItemActive', $unsoldItem->id)
             ->call('deleteGiftItem', $unsoldItem->id)
             ->assertDispatched('toast');
@@ -150,11 +155,12 @@ class WalletTest extends TestCase
         $this->assertDatabaseMissing('gift_items', ['id' => $unsoldItem->id]);
 
         // Cannot lower quota_total below quota_sold nor delete sold item
-        Livewire::test(CoupleGiftsWallet::class)
-            ->call('editGiftItem', $soldItem->id)
+        Livewire::test(GiftItemModal::class, ['giftId' => $soldItem->id])
             ->set('quota_total', 0)
-            ->call('saveGiftItem')
-            ->assertHasErrors(['quota_total'])
+            ->call('save')
+            ->assertHasErrors(['quota_total']);
+
+        Livewire::test(CoupleGiftsWallet::class)
             ->call('deleteGiftItem', $soldItem->id)
             ->assertDispatched('toast');
 
@@ -220,11 +226,11 @@ class WalletTest extends TestCase
         $this->assertSame('300.00', (string) $withdrawal->amount);
         $this->assertSame('pix@anaelucas.com.br', $withdrawal->pix_key);
 
-        // Admin approves Pix withdrawal in PlatformSettings
+        // Admin approves Pix withdrawal in WithdrawalsQueue
         $admin = User::factory()->admin()->create();
         $this->actingAs($admin);
 
-        Livewire::test(PlatformSettings::class)
+        Livewire::test(WithdrawalsQueue::class)
             ->assertSee('Ana & Lucas')
             ->assertSee('pix@anaelucas.com.br')
             ->call('approveWalletWithdrawal', $withdrawal->id)

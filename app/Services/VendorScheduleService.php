@@ -8,6 +8,7 @@ use App\Models\VendorProfile;
 use App\Models\WeddingVendor;
 use App\Support\BrazilLocations;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -77,6 +78,33 @@ class VendorScheduleService
         string $statusFilter = 'all',
         string $search = '',
     ): Collection {
+        return $this->listEntriesQuery($profile, $periodFilter, $statusFilter, $search)->get();
+    }
+
+    /**
+     * Paginate unified chronological agenda entries for the vendor list view.
+     */
+    public function paginateEntries(
+        VendorProfile $profile,
+        string $periodFilter = 'upcoming',
+        string $statusFilter = 'all',
+        string $search = '',
+        int $perPage = 15,
+        string $pageName = 'schedulePage',
+    ): LengthAwarePaginator {
+        return $this->listEntriesQuery($profile, $periodFilter, $statusFilter, $search)
+            ->paginate($perPage, ['*'], $pageName);
+    }
+
+    /**
+     * @return Builder<WeddingVendor>
+     */
+    private function listEntriesQuery(
+        VendorProfile $profile,
+        string $periodFilter = 'upcoming',
+        string $statusFilter = 'all',
+        string $search = '',
+    ): Builder {
         $today = now()->toDateString();
 
         $query = WeddingVendor::query()
@@ -103,7 +131,7 @@ class VendorScheduleService
 
         $this->applyScheduleFilters($query, $statusFilter, $search);
 
-        return $query->get();
+        return $query;
     }
 
     /**
@@ -268,4 +296,3 @@ class VendorScheduleService
         }
     }
 }
-

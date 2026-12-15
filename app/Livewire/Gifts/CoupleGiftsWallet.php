@@ -10,45 +10,29 @@ use App\Models\User;
 use App\Models\WalletWithdrawal;
 use App\Models\Wedding;
 use App\Services\GiftWalletService;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Contracts\View\View;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
+use Livewire\WithPagination;
 
 #[Title('Lista de Presentes & Carteira Pix — Nosso Voto')]
 class CoupleGiftsWallet extends Component
 {
+    use WithPagination;
+
     public bool $feeAcknowledgedCheckbox = false;
-
-    public bool $showGiftModal = false;
-
-    public ?int $editingGiftId = null;
-
-    public string $title = '';
-
-    public string $category = GiftItem::CATEGORY_LUA_DE_MEL;
-
-    public ?string $description = null;
-
-    public ?string $image_url = null;
-
-    public string $base_price = '200.00';
-
-    public int $quota_total = 1;
-
-    public bool $is_active = true;
 
     public string $pix_key_type = Wedding::PIX_KEY_CPF;
 
     public string $pix_key = '';
 
     public string $withdrawal_amount = '';
-
-    public string $statusMessage = '';
 
     public function mount(): void
     {
@@ -58,6 +42,25 @@ class CoupleGiftsWallet extends Component
         $this->feeAcknowledgedCheckbox = $wedding->hasAcknowledgedGiftFee();
         $this->pix_key_type = filled($wedding->pix_key_type) ? $wedding->pix_key_type : Wedding::PIX_KEY_CPF;
         $this->pix_key = (string) ($wedding->pix_key ?? '');
+    }
+
+    #[On('gifts-updated')]
+    public function refreshGiftItems(): void
+    {
+        $this->resetPage('giftsPage');
+        unset($this->wedding, $this->giftItems);
+        $this->feeAcknowledgedCheckbox = $this->wedding->hasAcknowledgedGiftFee();
+        $this->renderIsland('gift-items');
+    }
+
+    public function updatedPaginators(int $page, string $pageName): void
+    {
+        match ($pageName) {
+            'giftsPage' => $this->renderIsland('gift-items'),
+            'withdrawalsPage' => $this->renderIsland('wallet-withdrawals'),
+            'purchasesPage' => $this->renderIsland('paid-purchases'),
+            default => null,
+        };
     }
 
     public function acknowledgeGiftFee(): void
@@ -83,124 +86,7 @@ class CoupleGiftsWallet extends Component
         }
 
         $this->resetErrorBag('feeAcknowledgedCheckbox');
-        $this->notify('Ciência da taxa automática confirmada. Você já pode gerenciar seus presentes!');
-    }
-
-    public function openNewGiftModal(): void
-    {
-        $wedding = $this->requireWedding();
-        $this->statusMessage = '';
-        $this->resetGiftForm();
-        $this->feeAcknowledgedCheckbox = $wedding->hasAcknowledgedGiftFee();
-        $this->showGiftModal = true;
-    }
-
-    public function editGiftItem(int $giftItemId): void
-    {
-        $wedding = $this->requireWedding();
-        $this->statusMessage = '';
-        $item = $wedding->giftItems()->findOrFail($giftItemId);
-
-        $this->editingGiftId = $item->id;
-        $this->title = $item->title;
-        $this->category = filled($item->category) ? $item->category : GiftItem::CATEGORY_OUTROS;
-        $this->description = $item->description;
-        $this->image_url = $item->image_url;
-        $this->base_price = number_format((float) $item->base_price, 2, '.', '');
-        $this->quota_total = (int) $item->quota_total;
-        $this->is_active = (bool) $item->is_active;
-
-        $this->resetValidation();
-        $this->showGiftModal = true;
-    }
-
-    public function closeGiftModal(): void
-    {
-        $this->statusMessage = '';
-        $this->showGiftModal = false;
-        $this->resetGiftForm();
-    }
-
-    public function saveGiftItem(): void
-    {
-        $wedding = $this->requireWedding();
-
-        if (! $wedding->hasAcknowledgedGiftFee()) {
-            if (! $this->feeAcknowledgedCheckbox) {
-                $this->addError(
-                    'feeAcknowledgedCheckbox',
-                    'Confirme que está ciente da taxa automática da plataforma antes de cadastrar presentes.',
-                );
-
-                return;
-            }
-
-            $wedding->forceFill([
-                'gift_fee_mode' => Wedding::GIFT_FEE_MODE_ABSORB,
-                'gift_fee_acknowledged_at' => now(),
-            ])->save();
-
-            unset($this->wedding);
-            $wedding = $this->wedding;
-        }
-
-        $validated = $this->validate([
-            'title' => ['required', 'string', 'max:255'],
-            'category' => ['required', Rule::in(GiftItem::CATEGORIES)],
-            'description' => ['nullable', 'string', 'max:1500'],
-            'image_url' => ['nullable', 'url', 'max:2048'],
-            'base_price' => ['required', 'numeric', 'min:10', 'max:100000'],
-            'quota_total' => ['required', 'integer', 'min:1', 'max:500'],
-            'is_active' => ['boolean'],
-        ], [
-            'title.required' => 'Informe o título do presente ou cota.',
-            'category.in' => 'Selecione uma categoria válida.',
-            'image_url.url' => 'Informe uma URL de imagem válida.',
-            'base_price.required' => 'Informe o valor do presente.',
-            'base_price.numeric' => 'O valor do presente deve ser numérico.',
-            'base_price.min' => 'O valor mínimo do presente é de R$ 10,00.',
-            'quota_total.required' => 'Informe a quantidade de cotas.',
-            'quota_total.integer' => 'A quantidade de cotas deve ser um número inteiro.',
-            'quota_total.min' => 'Informe pelo menos 1 cota.',
-        ]);
-
-        $payload = [
-            'title' => trim($validated['title']),
-            'category' => $validated['category'],
-            'description' => filled($validated['description']) ? trim((string) $validated['description']) : null,
-            'image_url' => filled($validated['image_url']) ? trim((string) $validated['image_url']) : null,
-            'base_price' => round((float) $validated['base_price'], 2),
-            'quota_total' => (int) $validated['quota_total'],
-            'is_active' => (bool) $validated['is_active'],
-        ];
-
-        if ($this->editingGiftId !== null) {
-            $item = $wedding->giftItems()->findOrFail($this->editingGiftId);
-
-            if ($payload['quota_total'] < (int) $item->quota_sold) {
-                $this->addError(
-                    'quota_total',
-                    "Este presente já possui {$item->quota_sold} cota(s) vendida(s); a quantidade total não pode ser menor.",
-                );
-
-                return;
-            }
-
-            $item->update($payload);
-            $message = 'Presente atualizado com sucesso.';
-        } else {
-            $wedding->giftItems()->create([
-                ...$payload,
-                'quota_sold' => 0,
-            ]);
-            $message = 'Presente adicionado à sua lista com sucesso.';
-        }
-
-        $this->showGiftModal = false;
-        $this->resetGiftForm();
-        unset($this->giftItems);
-        $this->renderIsland('gift-items');
-        $this->notify($message);
+        $this->dispatch('toast', message: 'Ciência da taxa automática confirmada. Você já pode gerenciar seus presentes!');
     }
 
     public function toggleGiftItemActive(int $giftItemId): void
@@ -212,8 +98,9 @@ class CoupleGiftsWallet extends Component
         unset($this->giftItems);
         $this->renderIsland('gift-items');
 
-        $this->notify(
-            $item->is_active
+        $this->dispatch(
+            'toast',
+            message: $item->is_active
                 ? "Presente \"{$item->title}\" ativado na lista pública."
                 : "Presente \"{$item->title}\" pausado na lista pública.",
         );
@@ -228,21 +115,16 @@ class CoupleGiftsWallet extends Component
             || $item->purchases()->where('status', GiftPurchase::STATUS_PAID)->exists();
 
         if ($hasConfirmedPurchases) {
-            $this->notify('Este presente já recebeu pagamentos e não pode ser excluído. Você pode pausá-lo se desejar.');
+            $this->dispatch('toast', message: 'Este presente já recebeu pagamentos e não pode ser excluído. Você pode pausá-lo se desejar.');
 
             return;
         }
 
         $item->delete();
 
-        if ($this->editingGiftId === $giftItemId) {
-            $this->showGiftModal = false;
-            $this->resetGiftForm();
-        }
-
         unset($this->giftItems);
         $this->renderIsland('gift-items');
-        $this->notify('Presente removido da lista.');
+        $this->dispatch('toast', message: 'Presente removido da lista.');
     }
 
     public function savePixSettings(): void
@@ -271,7 +153,7 @@ class CoupleGiftsWallet extends Component
         ]);
 
         unset($this->wedding);
-        $this->notify('Chave Pix salva com sucesso.');
+        $this->dispatch('toast', message: 'Chave Pix salva com sucesso.');
     }
 
     public function fillMaxWithdrawal(): void
@@ -301,6 +183,7 @@ class CoupleGiftsWallet extends Component
             return;
         }
 
+        $this->resetPage('withdrawalsPage');
         unset($this->wedding, $this->withdrawals, $this->pendingWithdrawalsAmount);
         $this->renderIsland('wallet-kpis');
         $this->renderIsland('wallet-withdrawals');
@@ -308,13 +191,13 @@ class CoupleGiftsWallet extends Component
         $this->resetErrorBag('withdrawal_amount');
 
         $formattedAmount = number_format((float) $withdrawal->amount, 2, ',', '.');
-        $this->notify("Solicitação de saque de R$ {$formattedAmount} registrada com sucesso.");
+        $this->dispatch('toast', message: "Solicitação de saque de R$ {$formattedAmount} registrada com sucesso.");
     }
 
     public function notifyPublicLinkCopied(): void
     {
         $this->authorizeCoupleAccess();
-        $this->notify('Link da sua lista de presentes copiado para a área de transferência.');
+        $this->dispatch('toast', message: 'Link da sua lista de presentes copiado para a área de transferência.');
     }
 
     public function render(): View
@@ -342,35 +225,18 @@ class CoupleGiftsWallet extends Component
         return round((float) PlatformSetting::current()->platform_gift_fee_percent, 2);
     }
 
-    /**
-     * @return array{gross_amount: float, fee_percent: float, platform_fee_amount: float, net_couple_amount: float, fee_mode: string}
-     */
     #[Computed]
-    public function previewBreakdown(): array
-    {
-        $previewBasePrice = is_numeric($this->base_price) ? max(0.0, (float) $this->base_price) : 0.0;
-
-        return app(GiftWalletService::class)->calculateBreakdown($previewBasePrice, $this->feePercent);
-    }
-
-    /**
-     * @return Collection<int, GiftItem>
-     */
-    #[Computed]
-    public function giftItems(): Collection
+    public function giftItems(): LengthAwarePaginator
     {
         return $this->wedding
             ->giftItems()
             ->orderByDesc('is_active')
             ->latest('id')
-            ->get();
+            ->paginate(10, ['*'], 'giftsPage');
     }
 
-    /**
-     * @return Collection<int, GiftPurchase>
-     */
     #[Computed]
-    public function paidPurchases(): Collection
+    public function paidPurchases(): LengthAwarePaginator
     {
         return $this->wedding
             ->giftPurchases()
@@ -378,7 +244,7 @@ class CoupleGiftsWallet extends Component
             ->paid()
             ->latest('paid_at')
             ->latest('id')
-            ->get();
+            ->paginate(10, ['*'], 'purchasesPage');
     }
 
     #[Computed]
@@ -390,17 +256,14 @@ class CoupleGiftsWallet extends Component
             ->count();
     }
 
-    /**
-     * @return Collection<int, WalletWithdrawal>
-     */
     #[Computed]
-    public function withdrawals(): Collection
+    public function withdrawals(): LengthAwarePaginator
     {
         return $this->wedding
             ->walletWithdrawals()
             ->latest('requested_at')
             ->latest('id')
-            ->get();
+            ->paginate(10, ['*'], 'withdrawalsPage');
     }
 
     #[Computed]
@@ -426,19 +289,6 @@ class CoupleGiftsWallet extends Component
         return $this->wedding;
     }
 
-    private function resetGiftForm(): void
-    {
-        $this->editingGiftId = null;
-        $this->title = '';
-        $this->category = GiftItem::CATEGORY_LUA_DE_MEL;
-        $this->description = null;
-        $this->image_url = null;
-        $this->base_price = '200.00';
-        $this->quota_total = 1;
-        $this->is_active = true;
-        $this->resetValidation();
-    }
-
     private function isValidPixKeyFormat(string $type, string $value): bool
     {
         return match ($type) {
@@ -460,11 +310,5 @@ class CoupleGiftsWallet extends Component
             Wedding::PIX_KEY_RANDOM => 'Informe uma chave aleatória válida (mínimo de 16 caracteres).',
             default => 'Chave Pix inválida.',
         };
-    }
-
-    private function notify(string $message): void
-    {
-        $this->statusMessage = $message;
-        $this->dispatch('toast', message: $message);
     }
 }

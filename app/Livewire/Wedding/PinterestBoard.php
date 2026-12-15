@@ -7,42 +7,22 @@ use App\Models\PlatformSetting;
 use App\Models\User;
 use App\Models\Wedding;
 use App\Models\WeddingVendor;
-use App\Services\PinterestMetadataResolver;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
 #[Title('Inspirações do Pinterest — Nosso Voto')]
 class PinterestBoard extends Component
 {
-    public ?int $editingInspirationId = null;
-
-    public string $category = PinterestInspiration::CATEGORY_DECORACAO;
-
-    public string $type = PinterestInspiration::TYPE_PIN;
-
-    public string $title = '';
-
-    public string $pinterest_url = '';
-
-    public ?string $image_url = null;
-
-    public ?string $bride_notes = null;
-
     public string $activeCategory = 'all';
-
-    public string $categoryFilter = 'all';
 
     public string $typeFilter = 'all';
 
     public string $search = '';
-
-    public string $statusMessage = '';
 
     private bool $refreshSpecialtyVendorsInline = false;
 
@@ -51,153 +31,26 @@ class PinterestBoard extends Component
         $this->authorizeCoupleAccess();
     }
 
+    #[On('inspirations-updated')]
+    public function refreshBoard(bool $weddingAutoCreated = false): void
+    {
+        unset($this->wedding);
+
+        if ($weddingAutoCreated) {
+            unset($this->specialtyVendors, $this->settings);
+            $this->refreshSpecialtyVendorsInline = true;
+        }
+    }
+
     public function selectCategory(string $category): void
     {
         $this->authorizeCoupleAccess();
-        $this->statusMessage = '';
-
-        $normalized = $this->normalizeCategoryFilter($category);
-        $this->activeCategory = $normalized;
-        $this->categoryFilter = $normalized;
-
-        if ($this->editingInspirationId === null && in_array($normalized, PinterestInspiration::CATEGORIES, true)) {
-            $this->category = $normalized;
-        }
+        $this->activeCategory = $this->normalizeCategoryFilter($category);
     }
 
     public function updatedActiveCategory(string $value): void
     {
-        $normalized = $this->normalizeCategoryFilter($value);
-        $this->activeCategory = $normalized;
-        $this->categoryFilter = $normalized;
-        $this->statusMessage = '';
-    }
-
-    public function updatedCategoryFilter(string $value): void
-    {
-        $normalized = $this->normalizeCategoryFilter($value);
-        $this->categoryFilter = $normalized;
-        $this->activeCategory = $normalized;
-        $this->statusMessage = '';
-    }
-
-    public function updatedTypeFilter(): void
-    {
-        $this->statusMessage = '';
-    }
-
-    public function updatedSearch(): void
-    {
-        $this->statusMessage = '';
-    }
-
-    public function save(): void
-    {
-        $this->saveInspiration();
-    }
-
-    public function saveInspiration(): void
-    {
-        $user = $this->authorizeCoupleAccess();
-
-        $validated = $this->validate([
-            'category' => ['required', Rule::in(PinterestInspiration::CATEGORIES)],
-            'type' => ['required', Rule::in(PinterestInspiration::TYPES)],
-            'pinterest_url' => ['required', 'url', 'max:2048'],
-            'title' => ['nullable', 'string', 'max:255'],
-            'image_url' => ['nullable', 'url', 'max:2048'],
-            'bride_notes' => ['nullable', 'string', 'max:2000'],
-        ], [
-            'category.required' => 'Selecione a especialidade da inspiração.',
-            'category.in' => 'Selecione uma categoria válida ('.implode(', ', PinterestInspiration::categoryLabels()).').',
-            'type.in' => 'Selecione se a referência é um Pin ou uma Pasta.',
-            'pinterest_url.required' => 'Cole o link do Pin ou da Pasta do Pinterest.',
-            'pinterest_url.url' => 'Informe uma URL válida do Pinterest (ex.: https://br.pinterest.com/pin/...).',
-            'image_url.url' => 'Informe uma URL de imagem válida ou deixe em branco.',
-        ]);
-
-        $hadWedding = $this->wedding !== null;
-        $wedding = $user->resolveOrCreateWedding();
-        unset($this->wedding);
-
-        if (! $hadWedding) {
-            unset($this->specialtyVendors, $this->settings);
-            $this->refreshSpecialtyVendorsInline = true;
-        }
-
-        $pinterestUrl = trim($validated['pinterest_url']);
-        $imageUrl = filled($validated['image_url'] ?? null) ? trim((string) $validated['image_url']) : null;
-        $rawTitle = $validated['title'] ?? null;
-
-        if ($imageUrl === null) {
-            $resolvedMeta = app(PinterestMetadataResolver::class)->resolve($pinterestUrl);
-            $imageUrl = $resolvedMeta['image_url'];
-
-            if (blank($rawTitle) && filled($resolvedMeta['title'])) {
-                $rawTitle = Str::limit($resolvedMeta['title'], 255, '');
-            }
-        }
-
-        $payload = [
-            'category' => $validated['category'],
-            'type' => $validated['type'],
-            'title' => PinterestInspiration::fallbackTitle(
-                $rawTitle,
-                $validated['category'],
-                $validated['type'],
-            ),
-            'pinterest_url' => $pinterestUrl,
-            'image_url' => $imageUrl,
-            'bride_notes' => filled($validated['bride_notes'] ?? null) ? trim((string) $validated['bride_notes']) : null,
-        ];
-
-        if ($this->editingInspirationId !== null) {
-            $inspiration = $wedding->pinterestInspirations()->findOrFail($this->editingInspirationId);
-            $inspiration->update($payload);
-            $message = 'Inspiração atualizada com sucesso.';
-        } else {
-            $wedding->pinterestInspirations()->create([
-                ...$payload,
-                'source' => PinterestInspiration::SOURCE_WEB,
-            ]);
-            $message = 'Inspiração salva no moodboard com sucesso.';
-        }
-
-        $this->resetForm();
-        $this->notify($message);
-    }
-
-    public function edit(int $inspirationId): void
-    {
-        $this->editInspiration($inspirationId);
-    }
-
-    public function editInspiration(int $inspirationId): void
-    {
-        $user = $this->authorizeCoupleAccess();
-        $this->statusMessage = '';
-
-        $wedding = $this->wedding;
-        abort_if($wedding === null, 404);
-
-        $inspiration = $wedding->pinterestInspirations()->findOrFail($inspirationId);
-
-        $this->editingInspirationId = $inspiration->id;
-        $this->category = $inspiration->category;
-        $this->type = $inspiration->type;
-        $this->title = $inspiration->title;
-        $this->pinterest_url = $inspiration->pinterest_url;
-        $this->image_url = $inspiration->image_url;
-        $this->bride_notes = $inspiration->bride_notes;
-
-        $this->resetValidation();
-    }
-
-    public function cancelEdit(): void
-    {
-        $this->authorizeCoupleAccess();
-        $this->statusMessage = '';
-        $this->resetForm();
+        $this->activeCategory = $this->normalizeCategoryFilter($value);
     }
 
     public function delete(int $inspirationId): void
@@ -215,11 +68,7 @@ class PinterestBoard extends Component
         $inspiration = $wedding->pinterestInspirations()->findOrFail($inspirationId);
         $inspiration->delete();
 
-        if ($this->editingInspirationId === $inspirationId) {
-            $this->resetForm();
-        }
-
-        $this->notify('Inspiração removida do moodboard.');
+        $this->dispatch('toast', message: 'Inspiração removida do moodboard.');
     }
 
     public function toggleVendorPinterestAuthorization(int $vendorId): void
@@ -243,7 +92,7 @@ class PinterestBoard extends Component
             ? "Acesso às inspirações liberado para {$vendor->vendor_name}."
             : "Acesso às inspirações pausado para {$vendor->vendor_name}.";
 
-        $this->notify($message);
+        $this->dispatch('toast', message: $message);
     }
 
     public function regenerateToken(): void
@@ -251,13 +100,13 @@ class PinterestBoard extends Component
         $user = $this->authorizeCoupleAccess();
         $user->regenerateApiToken();
 
-        $this->notify('Novo token de integração gerado com sucesso.');
+        $this->dispatch('toast', message: 'Novo token de integração gerado com sucesso.');
     }
 
     public function notifyTokenCopied(): void
     {
         $this->authorizeCoupleAccess();
-        $this->notify('Token de API copiado para a área de transferência.');
+        $this->dispatch('toast', message: 'Token de API copiado para a área de transferência.');
     }
 
     public function shouldRenderSpecialtyVendors(): bool
@@ -383,25 +232,5 @@ class PinterestBoard extends Component
         }
 
         return 'all';
-    }
-
-    private function resetForm(): void
-    {
-        $this->editingInspirationId = null;
-        $this->category = in_array($this->activeCategory, PinterestInspiration::CATEGORIES, true)
-            ? $this->activeCategory
-            : PinterestInspiration::CATEGORY_DECORACAO;
-        $this->type = PinterestInspiration::TYPE_PIN;
-        $this->title = '';
-        $this->pinterest_url = '';
-        $this->image_url = null;
-        $this->bride_notes = null;
-        $this->resetValidation();
-    }
-
-    private function notify(string $message): void
-    {
-        $this->statusMessage = $message;
-        $this->dispatch('toast', message: $message);
     }
 }

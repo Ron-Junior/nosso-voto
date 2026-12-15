@@ -2,9 +2,11 @@
 
 namespace Tests\Feature\Wedding;
 
+use App\Livewire\Ui\ModalHost;
 use App\Livewire\Wedding\Access\CerimonialistaCalendarTab;
 use App\Livewire\Wedding\CoupleCalendar;
 use App\Livewire\Wedding\CoupleDashboard;
+use App\Livewire\Wedding\Modals\CalendarEventModal;
 use App\Livewire\Wedding\VendorWeddingAccess;
 use App\Models\User;
 use App\Models\Wedding;
@@ -56,8 +58,22 @@ class WeddingCalendarTest extends TestCase
 
         Livewire::test(CoupleCalendar::class)
             ->assertDontSee('Reunião Exclusiva Casal A')
-            ->call('openEditEventModal', $eventA->id)
+            ->assertDontSeeHtml('role="dialog"');
+
+        Livewire::test(CalendarEventModal::class, ['eventId' => $eventA->id])
             ->assertNotFound();
+    }
+
+    public function test_couple_b_cannot_mutate_or_delete_couple_a_events(): void
+    {
+        $coupleA = User::factory()->couple()->create();
+        $weddingA = Wedding::factory()->create(['user_id' => $coupleA->id]);
+        $eventA = WeddingEvent::factory()->create(['wedding_id' => $weddingA->id]);
+
+        $coupleB = User::factory()->couple()->create();
+        Wedding::factory()->create(['user_id' => $coupleB->id]);
+
+        $this->actingAs($coupleB);
 
         Livewire::test(CoupleCalendar::class)
             ->call('toggleEventCompleted', $eventA->id)
@@ -106,8 +122,15 @@ class WeddingCalendarTest extends TestCase
 
         $component = Livewire::test(CoupleCalendar::class)
             ->assertSet('viewMode', 'calendar')
-            ->call('openNewEventModal', $selectedDay->toDateString())
-            ->assertSet('showEventModal', true)
+            ->assertDontSeeHtml('role="dialog"');
+
+        Livewire::test(ModalHost::class)
+            ->dispatch('open-modal', modal: 'wedding.calendar-event', title: 'Novo Compromisso no Calendário', params: ['defaultDate' => $selectedDay->toDateString()])
+            ->assertSet('activeModal', 'wedding.calendar-event')
+            ->assertSeeHtml('role="dialog"')
+            ->assertSee($buffetVendor->vendor_name);
+
+        Livewire::test(CalendarEventModal::class, ['defaultDate' => $selectedDay->toDateString()])
             ->assertSet('event_date', $selectedDay->toDateString())
             ->set('title', 'Degustação do Buffet')
             ->set('event_type', WeddingEvent::TYPE_DEGUSTACAO)
@@ -116,9 +139,14 @@ class WeddingCalendarTest extends TestCase
             ->set('location', 'Rua das Flores, 200')
             ->set('assigned_to', WeddingEvent::ASSIGNED_AMBOS)
             ->set('wedding_vendor_id', $buffetVendor->id)
-            ->call('saveEvent')
+            ->call('save')
             ->assertHasNoErrors()
+            ->assertDispatched('calendar-event-saved', date: $selectedDay->toDateString())
             ->assertDispatched('toast', message: 'Compromisso adicionado ao calendário.')
+            ->assertDispatched('close-modal');
+
+        $component
+            ->dispatch('calendar-event-saved', date: $selectedDay->toDateString())
             ->assertSeeHtmlInOrder([
                 'Degustação do Buffet',
                 'Prova do Terno (tarde)',
@@ -133,11 +161,15 @@ class WeddingCalendarTest extends TestCase
         $this->assertNull($createdEvent->completed_at);
 
         // Edit, complete (sets completed_at), reopen (clears completed_at), cancel, filter and list mode
-        $component
-            ->call('openEditEventModal', $createdEvent->id)
+        Livewire::test(CalendarEventModal::class, ['eventId' => $createdEvent->id])
             ->set('title', 'Degustação Oficial do Buffet')
-            ->call('saveEvent')
+            ->call('save')
             ->assertHasNoErrors()
+            ->assertDispatched('calendar-event-saved')
+            ->assertDispatched('close-modal');
+
+        $component
+            ->dispatch('calendar-event-saved', date: $selectedDay->toDateString())
             ->call('toggleEventCompleted', $createdEvent->id)
             ->assertDispatched('toast');
 
@@ -196,36 +228,32 @@ class WeddingCalendarTest extends TestCase
         $this->actingAs($coupleA);
 
         // end_time without start_time
-        Livewire::test(CoupleCalendar::class)
-            ->call('openNewEventModal', $date)
+        Livewire::test(CalendarEventModal::class, ['defaultDate' => $date])
             ->set('title', 'Reunião Inválida 1')
             ->set('end_time', '15:00')
-            ->call('saveEvent')
+            ->call('save')
             ->assertHasErrors(['start_time']);
 
         // end_time equal to or before start_time
-        Livewire::test(CoupleCalendar::class)
-            ->call('openNewEventModal', $date)
+        Livewire::test(CalendarEventModal::class, ['defaultDate' => $date])
             ->set('title', 'Reunião Inválida 2')
             ->set('start_time', '15:00')
             ->set('end_time', '14:30')
-            ->call('saveEvent')
+            ->call('save')
             ->assertHasErrors(['end_time']);
 
-        Livewire::test(CoupleCalendar::class)
-            ->call('openNewEventModal', $date)
+        Livewire::test(CalendarEventModal::class, ['defaultDate' => $date])
             ->set('title', 'Reunião Inválida 3')
             ->set('start_time', '15:00')
             ->set('end_time', '15:00')
-            ->call('saveEvent')
+            ->call('save')
             ->assertHasErrors(['end_time']);
 
         // wedding_vendor_id belonging to another wedding
-        Livewire::test(CoupleCalendar::class)
-            ->call('openNewEventModal', $date)
+        Livewire::test(CalendarEventModal::class, ['defaultDate' => $date])
             ->set('title', 'Reunião Inválida 4')
             ->set('wedding_vendor_id', $vendorFromWeddingB->id)
-            ->call('saveEvent')
+            ->call('save')
             ->assertHasErrors(['wedding_vendor_id']);
 
         $this->assertDatabaseCount('wedding_events', 0);
@@ -355,16 +383,26 @@ class WeddingCalendarTest extends TestCase
         $cerimonialComponent = Livewire::test(CerimonialistaCalendarTab::class, ['token' => $cerimonialista->invite_token])
             ->call('selectCalendarDate', $dueDate->toDateString())
             ->assertSee('Prazo do Checklist')
-            ->assertSee('Confirmar lista final de padrinhos')
-            ->call('openNewCalendarEventModal', $eventDate->toDateString())
-            ->set('event_title', 'Visita Técnica com Cerimonial')
+            ->assertSee('Confirmar lista final de padrinhos');
+
+        Livewire::test(CalendarEventModal::class, [
+            'defaultDate' => $eventDate->toDateString(),
+            'inviteToken' => $cerimonialista->invite_token,
+        ])
+            ->set('title', 'Visita Técnica com Cerimonial')
             ->set('event_type', WeddingEvent::TYPE_REUNIAO)
-            ->set('event_start_time', '15:00')
-            ->set('event_end_time', '16:30')
-            ->set('event_location', 'Salão Principal')
-            ->call('saveCalendarEvent')
+            ->set('start_time', '15:00')
+            ->set('end_time', '16:30')
+            ->set('location', 'Salão Principal')
+            ->call('save')
             ->assertHasNoErrors()
+            ->assertDispatched('calendar-event-saved', date: $eventDate->toDateString())
+            ->assertDispatched('access-calendar-updated')
             ->assertDispatched('toast')
+            ->assertDispatched('close-modal');
+
+        $cerimonialComponent
+            ->dispatch('calendar-event-saved', date: $eventDate->toDateString())
             ->assertSee('Visita Técnica com Cerimonial');
 
         $createdEvent = WeddingEvent::query()
@@ -375,10 +413,16 @@ class WeddingCalendarTest extends TestCase
         $this->assertSame(WeddingEvent::SIDE_CERIMONIALISTA, $createdEvent->created_by_side);
 
         // Edit and complete via cerimonialista
+        Livewire::test(CalendarEventModal::class, [
+            'eventId' => $createdEvent->id,
+            'inviteToken' => $cerimonialista->invite_token,
+        ])
+            ->set('title', 'Visita Técnica Finalizada')
+            ->call('save')
+            ->assertHasNoErrors();
+
         $cerimonialComponent
-            ->call('openEditCalendarEventModal', $createdEvent->id)
-            ->set('event_title', 'Visita Técnica Finalizada')
-            ->call('saveCalendarEvent')
+            ->dispatch('calendar-event-saved', date: $eventDate->toDateString())
             ->call('toggleCalendarEventCompleted', $createdEvent->id);
 
         $this->assertSame('Visita Técnica Finalizada', $createdEvent->fresh()->title);
@@ -432,5 +476,13 @@ class WeddingCalendarTest extends TestCase
         );
 
         $this->assertCount(0, $vendorQueries);
+
+        $schemaQueries = array_filter(
+            $queries,
+            static fn (string $sql): bool => str_contains(strtolower($sql), 'information_schema')
+                || str_contains(strtolower($sql), 'pg_class'),
+        );
+
+        $this->assertCount(0, $schemaQueries);
     }
 }

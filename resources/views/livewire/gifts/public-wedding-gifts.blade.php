@@ -1,6 +1,4 @@
-<div class="space-y-8">
-    <x-toast :message="$statusMessage" />
-
+<div class="space-y-8" x-data="{ activeCategory: @js($categoryFilter) }">
     @php
         $availableCategories = $this->availableCategories;
         $giftItems = $this->giftItems;
@@ -51,15 +49,17 @@
     @if (count($availableCategories) > 1)
         <div class="flex flex-wrap items-center justify-center gap-2">
             <button type="button"
-                    wire:click="selectCategory('all')"
-                    class="inline-flex items-center justify-center rounded-xl px-4 py-2 min-h-[44px] text-sm font-medium transition-colors cursor-pointer {{ $categoryFilter === 'all' ? 'bg-[#C25E38] text-white font-semibold' : 'border border-[#EAE0DA] bg-[#FFFFFF] text-[#6E625F] hover:border-[#C25E38] hover:text-[#2C2523]' }}">
+                    @click="activeCategory = 'all'"
+                    :class="activeCategory === 'all' ? 'bg-[#C25E38] text-white font-semibold' : 'border border-[#EAE0DA] bg-[#FFFFFF] text-[#6E625F] hover:border-[#C25E38] hover:text-[#2C2523]'"
+                    class="inline-flex items-center justify-center rounded-xl px-4 py-2 min-h-[44px] text-sm font-medium transition-colors cursor-pointer">
                 Todos os Presentes
             </button>
 
             @foreach ($availableCategories as $catKey)
                 <button type="button"
-                        wire:click="selectCategory('{{ $catKey }}')"
-                        class="inline-flex items-center justify-center rounded-xl px-4 py-2 min-h-[44px] text-sm font-medium transition-colors cursor-pointer {{ $categoryFilter === $catKey ? 'bg-[#C25E38] text-white font-semibold' : 'border border-[#EAE0DA] bg-[#FFFFFF] text-[#6E625F] hover:border-[#C25E38] hover:text-[#2C2523]' }}">
+                        @click="activeCategory = @js($catKey)"
+                        :class="activeCategory === @js($catKey) ? 'bg-[#C25E38] text-white font-semibold' : 'border border-[#EAE0DA] bg-[#FFFFFF] text-[#6E625F] hover:border-[#C25E38] hover:text-[#2C2523]'"
+                        class="inline-flex items-center justify-center rounded-xl px-4 py-2 min-h-[44px] text-sm font-medium transition-colors cursor-pointer">
                     {{ $categoryLabels[$catKey] ?? 'Outros Presentes' }}
                 </button>
             @endforeach
@@ -84,12 +84,14 @@
                     $remaining = $item->remainingQuotas();
                 @endphp
                 <article wire:key="public-gift-{{ $item->id }}"
+                         x-show="activeCategory === 'all' || activeCategory === @js($item->category)"
                          class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] overflow-hidden shadow-sm flex flex-col justify-between">
                     <div>
                         @if (filled($item->image_url))
                             <div class="aspect-[16/10] w-full bg-[#FBF9F7] overflow-hidden border-b border-[#EAE0DA]">
                                 <img src="{{ $item->image_url }}"
                                      alt="{{ $item->title }}"
+                                     loading="lazy"
                                      class="h-full w-full object-cover">
                             </div>
                         @else
@@ -149,7 +151,7 @@
                             </button>
                         @else
                             <button type="button"
-                                    wire:click="openCheckout({{ $item->id }})"
+                                    @click="$dispatch('open-gift-checkout', { giftItemId: {{ $item->id }} })"
                                     class="inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-5 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors cursor-pointer">
                                 Presentear
                             </button>

@@ -247,7 +247,6 @@ class VendorShowcaseTest extends TestCase
             ->assertSee('Ateliê Camila Beauty')
             ->call('linkVendorToWedding', $vendorProfile->id)
             ->assertDispatched('toast', message: 'Ateliê Camila Beauty vinculado ao orçamento do seu casamento!')
-            ->assertSeeHtml('data-toast')
             ->assertSee('Vinculado ao Casamento')
             // Clicking again does not create duplicate
             ->call('linkVendorToWedding', $vendorProfile->id)
@@ -443,22 +442,36 @@ class VendorShowcaseTest extends TestCase
 
         $this->actingAs($couple);
 
-        $queries = [];
-        DB::listen(static function ($query) use (&$queries): void {
-            $queries[] = $query->sql;
+        $openQueries = [];
+        DB::listen(static function ($query) use (&$openQueries): void {
+            $openQueries[] = $query->sql;
         });
 
-        Livewire::test(VendorDetailModal::class)
+        $modal = Livewire::test(VendorDetailModal::class)
             ->dispatch('open-vendor-details', vendorProfileId: $paidVendor->id, preferredCategory: 'fotografia')
             ->assertSet('vendorId', $paidVendor->id)
             ->assertSee('Estúdio Modal Isolado')
-            ->assertSeeHtml('data-portfolio-gallery')
-            ->call('linkVendorToWedding')
+            ->assertSeeHtml('data-portfolio-gallery');
+
+        $openVendorProfileSelects = array_filter(
+            $openQueries,
+            static fn (string $sql): bool => str_contains($sql, 'from "vendor_profiles"'),
+        );
+
+        // open() must not duplicate selectedVendor()'s query
+        $this->assertCount(1, $openVendorProfileSelects);
+
+        $linkQueries = [];
+        DB::listen(static function ($query) use (&$linkQueries): void {
+            $linkQueries[] = $query->sql;
+        });
+
+        $modal->call('linkVendorToWedding')
             ->assertDispatched('vendor-linked-to-wedding')
             ->assertDispatched('toast');
 
         $showcaseQueries = array_filter(
-            $queries,
+            [...$openQueries, ...$linkQueries],
             static fn (string $sql): bool => str_contains($sql, 'banner_submissions') || str_contains($sql, 'banner_cycles'),
         );
 

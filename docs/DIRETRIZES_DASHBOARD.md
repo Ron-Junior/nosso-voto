@@ -61,9 +61,21 @@ Este documento define os padrões obrigatórios de interface, arquitetura e qual
    - Para estado compartilhado dentro de uma única requisição, registrar serviços com `$this->app->scoped(...)`, usar `Context` ou `Cache::memo()`.
    - Não reter `Request`, `Auth::user()`, configurações mutáveis ou instâncias de `Application` em `singleton()`.
 5. **Arquitetura & Performance em Livewire 4:**
-   - **Estado mínimo em `public`:** guardar em propriedades públicas apenas entradas de formulário, filtros, flags de exibição, IDs e parâmetros `#[Locked]`; nunca guardar `Model` ou `Collection` em `public`.
-   - **`#[Computed]` + `@if` em modais/abas:** usar `#[Computed]` para memoização por request (substituindo `$cached*` manuais) e carregamento lazy; envolver conteúdo condicional de modais com `@if` no Blade (não apenas `x-show`) para não avaliar queries quando fechados.
-   - **`render()` puro:** não mutar propriedades públicas durante `render()`.
-   - **Alpine.js em previews puros:** usar Alpine.js no lugar de `wire:model.live` para cálculos instantâneos no cliente (como simulação de taxa ou datas finais).
-   - **Isolamento com `@island` e subcomponentes:** usar `@island` + `#[Computed]` para isolar widgets/seções independentes, e quebrar domínios distintos ou fluxos de escala em subcomponentes + Services (nunca herança entre componentes Livewire), com paginação e testes de regressão de queries via `DB::listen()`.
+   - **Estado mínimo em `public`:** guardar em propriedades públicas apenas entradas de formulário, filtros, flags de exibição, IDs e parâmetros `#[Locked]`; nunca guardar `Model`, `Collection`, payloads grandes (ex.: Base64 de QR Code) ou `$statusMessage` em `public`.
+   - **Modais em Blade + Livewire sob demanda (`<x-ui.modal>` + `ModalHost`):** usar `<x-ui.modal>` como shell visual único e montar o conteúdo do modal como componente Livewire dedicado somente quando aberto (via `<livewire:ui.modal-host />` com allowlist estrita `ALLOWED_MODALS`, ou `@if ($open)` em fluxos SSR com deep-link — nunca apenas `x-show`). Validar posse de registros server-side via `Auth::user()` ou `InviteTokenAccessResolver`.
+   - **`#[Computed]` + `render()` puro:** usar `#[Computed]` para memoização por request e carregamento lazy; não mutar propriedades públicas durante `render()` nem executar `Schema::hasTable()` em runtime.
+   - **Alpine.js & dados estáticos:** usar Alpine.js no lugar de `wire:model.live` para cálculos instantâneos, seleção em coleções já carregadas e abertura de modais; nunca serializar tabelas estáticas grandes (como cidades brasileiras) via `@js(...)` em views Livewire — mantê-las em módulo JS estático (`resources/js/`).
+   - **Isolamento com `@island` e subcomponentes:** usar `@island` + `#[Computed]` para isolar widgets/seções independentes, quebrar domínios distintos em subcomponentes + Services (nunca herança entre componentes Livewire), paginar listagens crescentes e cobrir otimizações/modais com testes `DB::listen()`.
+
+   | Necessidade | Mecanismo Obrigatório | Exemplo |
+   |---|---|---|
+   | Shell visual reutilizável sem estado de servidor | Componente Blade (`<x-ui.*>`, `<x-calendar.*>`, `<x-wedding.*>`, `<x-vendor.*>`) | `<x-ui.modal>`, `<x-ui.stat-card>`, `<x-ui.badge>`, `<x-ui.input>`, `<x-ui.copy-button>` |
+   | Conteúdo de modal com formulário/queries | Livewire dedicado via `ModalHost` (`$dispatch('open-modal', ...)`) | `CalendarEventModal`, `VendorFormModal`, `ScheduleEntryModal`, `GiftItemModal` |
+   | Seção independente que não deve re-rodar em ações de outra | `@island` + `#[Computed]` + `$this->renderIsland(...)` | KPIs executivos, carrossel de banners, lista de saques |
+   | Preview, filtro em memória ou clipboard | Alpine.js + helpers em `resources/js/app.js` | Troca de dia no mês carregado, cálculo de taxa, cópia de token |
+
+   - **Catálogo `<x-ui.*>` e contrato do `ModalHost`:**
+     - `resources/views/components/ui/`: `modal`, `stat-card`, `badge`, `empty-state`, `button`, `field`, `input`, `select`, `textarea`, `copy-button`, `countdown-badge`.
+     - `ModalHost` (`app/Livewire/Ui/ModalHost.php`): montado em `layouts/app.blade.php` e `layouts/public.blade.php`, aceita apenas aliases mapeados em `ALLOWED_MODALS`, isola cada abertura com `key(...)` único por `instanceId` e desmonta o filho ao receber `close-modal`.
+     - Feedback ao usuário: sempre via `$this->dispatch('toast', message: ...)` atendido pelo `<x-toast :listen="true" />` global do layout.
 

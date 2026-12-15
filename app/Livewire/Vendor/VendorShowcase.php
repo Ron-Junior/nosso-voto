@@ -46,8 +46,6 @@ class VendorShowcase extends Component
     #[Locked]
     public ?int $initialVendorId = null;
 
-    public string $statusMessage = '';
-
     public function mount(?string $slug = null): void
     {
         $this->shuffleSeed = Str::random(12);
@@ -69,38 +67,37 @@ class VendorShowcase extends Component
 
     public function updatedStateFilter(): void
     {
-        $this->statusMessage = '';
         $this->stateFilter = Str::upper(trim($this->stateFilter));
 
         if ($this->stateFilter === '' || ! BrazilLocations::isValidCityForState($this->stateFilter, $this->cityFilter)) {
             $this->cityFilter = '';
         }
 
+        unset($this->activeBannerSubmissions);
+        $this->renderIsland('showcase-banners');
         $this->resetPage();
     }
 
     public function updatedCityFilter(): void
     {
-        $this->statusMessage = '';
         $this->cityFilter = trim($this->cityFilter);
+        unset($this->activeBannerSubmissions);
+        $this->renderIsland('showcase-banners');
         $this->resetPage();
     }
 
     public function updatedCategoryFilter(): void
     {
-        $this->statusMessage = '';
         $this->resetPage();
     }
 
     public function updatedSearch(): void
     {
-        $this->statusMessage = '';
         $this->resetPage();
     }
 
     public function applyCoupleRegion(): void
     {
-        $this->statusMessage = '';
         $user = Auth::user();
         $wedding = $user?->wedding()->first();
 
@@ -113,22 +110,24 @@ class VendorShowcase extends Component
 
         $this->stateFilter = Str::upper(trim((string) $regionState));
         $this->cityFilter = trim((string) $regionCity);
+        unset($this->activeBannerSubmissions);
+        $this->renderIsland('showcase-banners');
         $this->resetPage();
     }
 
     public function clearFilters(): void
     {
-        $this->statusMessage = '';
         $this->stateFilter = '';
         $this->cityFilter = '';
         $this->categoryFilter = '';
         $this->search = '';
+        unset($this->activeBannerSubmissions);
+        $this->renderIsland('showcase-banners');
         $this->resetPage();
     }
 
     public function openVendorDetails(int $vendorProfileId): void
     {
-        $this->statusMessage = '';
         $profile = VendorProfile::query()->findOrFail($vendorProfileId);
         $this->dispatch('open-vendor-details', vendorProfileId: $profile->id, preferredCategory: $this->categoryFilter);
     }
@@ -137,6 +136,7 @@ class VendorShowcase extends Component
     public function handleVendorLinkedToWedding(): void
     {
         unset($this->coupleWedding, $this->linkedVendorProfileIds);
+        $this->renderIsland('showcase-banners');
     }
 
     public function linkVendorToWedding(int $vendorProfileId, WeddingVendorLinkService $linkService): void
@@ -149,7 +149,8 @@ class VendorShowcase extends Component
         $result = $linkService->linkVendorProfileToCouple($user, $vendorProfile, $this->categoryFilter);
 
         unset($this->coupleWedding, $this->linkedVendorProfileIds);
-        $this->notify($result['message']);
+        $this->renderIsland('showcase-banners');
+        $this->dispatch('toast', message: $result['message']);
     }
 
     #[Computed]
@@ -297,20 +298,12 @@ class VendorShowcase extends Component
             'coupleWedding' => $coupleWedding,
             'preferredRegionState' => $preferredRegionState,
             'preferredRegionCity' => $preferredRegionCity,
-            'activeBannerSubmissions' => $this->activeBannerSubmissions,
             'vendors' => $this->vendors,
             'portfolioPreviewsByVendorId' => $this->portfolioPreviewsByVendorId,
             'linkedVendorProfileIds' => $this->linkedVendorProfileIds,
             'categoryLabels' => WeddingVendor::categoryLabels(),
             'states' => BrazilLocations::states(),
             'citiesForSelectedState' => BrazilLocations::citiesForState($normalizedState),
-            'citiesByState' => BrazilLocations::allCitiesByState(),
         ]);
-    }
-
-    private function notify(string $message): void
-    {
-        $this->statusMessage = $message;
-        $this->dispatch('toast', message: $message);
     }
 }

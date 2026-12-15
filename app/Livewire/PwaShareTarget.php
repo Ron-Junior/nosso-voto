@@ -1,7 +1,0 @@
-<?php
-
-namespace App\Livewire;
-
-use App\Livewire\Wedding\PwaShareTarget as BasePwaShareTarget;
-
-class PwaShareTarget extends BasePwaShareTarget {}

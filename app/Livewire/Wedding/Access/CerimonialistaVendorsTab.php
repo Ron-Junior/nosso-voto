@@ -4,9 +4,9 @@ namespace App\Livewire\Wedding\Access;
 
 use App\Models\Wedding;
 use App\Models\WeddingVendor;
+use App\Services\InviteTokenAccessResolver;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
@@ -17,57 +17,28 @@ class CerimonialistaVendorsTab extends Component
     #[Locked]
     public string $token = '';
 
-    public bool $showVendorModal = false;
-
-    public ?int $editingVendorId = null;
-
-    public string $vendor_name = '';
-
-    public string $category = 'buffet';
-
-    public ?string $contact_name = null;
-
-    public ?string $contact_phone = null;
-
-    public ?string $contact_email = null;
-
-    public string $estimated_amount = '0.00';
-
-    public string $contracted_amount = '0.00';
-
-    public string $paid_amount = '0.00';
-
-    public string $status = WeddingVendor::STATUS_QUOTING;
-
-    public ?string $notes = null;
-
     public string $categoryFilter = 'all';
 
     public string $statusFilter = 'all';
 
     public string $search = '';
 
-    public string $statusMessage = '';
-
-    public function mount(string $token, bool $openOnMount = false): void
+    public function mount(string $token): void
     {
         $this->token = $token;
         $this->authorizeCerimonialistaAccess();
+    }
 
-        if ($openOnMount) {
-            $this->openNewVendorModal();
-        }
+    #[On('wedding-vendor-saved')]
+    public function handleVendorSaved(): void
+    {
+        unset($this->vendors);
     }
 
     #[Computed]
     public function accessVendor(): WeddingVendor
     {
-        $vendor = WeddingVendor::query()
-            ->with('wedding')
-            ->where('invite_token', $this->token)
-            ->firstOrFail();
-
-        abort_if($vendor->wedding === null, 404);
+        $vendor = app(InviteTokenAccessResolver::class)->resolve($this->token);
         abort_unless($vendor->isCerimonialista(), 403);
 
         return $vendor;
@@ -110,79 +81,19 @@ class CerimonialistaVendorsTab extends Component
         return $query->get();
     }
 
-    #[On('open-new-vendor-modal')]
-    public function openNewVendorModal(): void
-    {
-        $this->authorizeCerimonialistaAccess();
-        $this->statusMessage = '';
-        $this->resetVendorForm();
-        $this->showVendorModal = true;
-    }
-
-    public function editVendor(int $vendorId): void
-    {
-        $accessVendor = $this->authorizeCerimonialistaAccess();
-        $this->statusMessage = '';
-
-        $vendor = $accessVendor->wedding->vendors()->findOrFail($vendorId);
-        $this->fillVendorForm($vendor);
-
-        $this->resetValidation();
-        $this->showVendorModal = true;
-    }
-
-    public function closeVendorModal(): void
-    {
-        $this->statusMessage = '';
-        $this->showVendorModal = false;
-        $this->resetVendorForm();
-    }
-
     public function updatedCategoryFilter(): void
     {
-        $this->statusMessage = '';
         unset($this->vendors);
     }
 
     public function updatedStatusFilter(): void
     {
-        $this->statusMessage = '';
         unset($this->vendors);
     }
 
     public function updatedSearch(): void
     {
-        $this->statusMessage = '';
         unset($this->vendors);
-    }
-
-    public function saveVendor(): void
-    {
-        $accessVendor = $this->authorizeCerimonialistaAccess();
-        $wedding = $accessVendor->wedding;
-        $payload = $this->validateVendorPayload();
-
-        if ($this->editingVendorId !== null) {
-            $vendor = $wedding->vendors()->findOrFail($this->editingVendorId);
-            $vendor->update($payload);
-            if ($vendor->id === $accessVendor->id) {
-                unset($this->accessVendor, $this->wedding);
-            }
-            $message = "Fornecedor {$vendor->vendor_name} atualizado com sucesso.";
-        } else {
-            $vendor = $wedding->vendors()->create([
-                ...$payload,
-                'vendor_profile_id' => null,
-                'created_by_side' => WeddingVendor::SIDE_COUPLE,
-            ]);
-            $message = "Fornecedor {$vendor->vendor_name} adicionado ao casamento com sucesso.";
-        }
-
-        $this->showVendorModal = false;
-        $this->resetVendorForm();
-        unset($this->vendors);
-        $this->dispatch('access-vendors-updated');
-        $this->notify($message);
     }
 
     public function updateVendorStatus(int $vendorId, string $status): void
@@ -199,7 +110,7 @@ class CerimonialistaVendorsTab extends Component
 
         unset($this->vendors);
         $this->dispatch('access-vendors-updated');
-        $this->notify("Status de {$vendor->vendor_name} atualizado para {$vendor->statusLabel()}.");
+        $this->dispatch('toast', message: "Status de {$vendor->vendor_name} atualizado para {$vendor->statusLabel()}.");
     }
 
     public function render(): View
@@ -214,90 +125,4 @@ class CerimonialistaVendorsTab extends Component
     {
         return $this->accessVendor;
     }
-
-    /**
-     * Validate and normalize vendor input fields before persisting.
-     *
-     * @return array<string, mixed>
-     */
-    private function validateVendorPayload(): array
-    {
-        $validated = $this->validate([
-            'vendor_name' => ['required', 'string', 'max:255'],
-            'category' => ['required', Rule::in(WeddingVendor::CATEGORIES)],
-            'contact_name' => ['nullable', 'string', 'max:255'],
-            'contact_phone' => ['nullable', 'string', 'max:50'],
-            'contact_email' => ['nullable', 'email', 'max:255'],
-            'estimated_amount' => ['required', 'numeric', 'min:0'],
-            'contracted_amount' => ['required', 'numeric', 'min:0'],
-            'paid_amount' => ['required', 'numeric', 'min:0'],
-            'status' => ['required', Rule::in(WeddingVendor::STATUSES)],
-            'notes' => ['nullable', 'string', 'max:2000'],
-        ], [
-            'vendor_name.required' => 'Informe o nome do fornecedor.',
-            'category.in' => 'Selecione uma categoria válida.',
-            'contact_email.email' => 'Informe um e-mail de contato válido.',
-            'estimated_amount.required' => 'Informe o teto previsto.',
-            'estimated_amount.numeric' => 'O teto previsto deve ser numérico.',
-            'estimated_amount.min' => 'O teto previsto não pode ser negativo.',
-            'contracted_amount.required' => 'Informe o valor fechado.',
-            'contracted_amount.numeric' => 'O valor fechado deve ser numérico.',
-            'contracted_amount.min' => 'O valor fechado não pode ser negativo.',
-            'paid_amount.required' => 'Informe o valor já pago.',
-            'paid_amount.numeric' => 'O valor pago deve ser numérico.',
-            'paid_amount.min' => 'O valor pago não pode ser negativo.',
-            'status.in' => 'Selecione um status válido.',
-        ]);
-
-        return [
-            'vendor_name' => trim($validated['vendor_name']),
-            'category' => $validated['category'],
-            'contact_name' => filled($validated['contact_name']) ? trim((string) $validated['contact_name']) : null,
-            'contact_phone' => filled($validated['contact_phone']) ? trim((string) $validated['contact_phone']) : null,
-            'contact_email' => filled($validated['contact_email']) ? trim((string) $validated['contact_email']) : null,
-            'estimated_amount' => $validated['estimated_amount'],
-            'contracted_amount' => $validated['contracted_amount'],
-            'paid_amount' => $validated['paid_amount'],
-            'status' => $validated['status'],
-            'notes' => filled($validated['notes']) ? trim((string) $validated['notes']) : null,
-        ];
-    }
-
-    private function fillVendorForm(WeddingVendor $vendor): void
-    {
-        $this->editingVendorId = $vendor->id;
-        $this->vendor_name = $vendor->vendor_name;
-        $this->category = $vendor->category;
-        $this->contact_name = $vendor->contact_name;
-        $this->contact_phone = $vendor->contact_phone;
-        $this->contact_email = $vendor->contact_email;
-        $this->estimated_amount = number_format((float) $vendor->estimated_amount, 2, '.', '');
-        $this->contracted_amount = number_format((float) $vendor->contracted_amount, 2, '.', '');
-        $this->paid_amount = number_format((float) $vendor->paid_amount, 2, '.', '');
-        $this->status = $vendor->status;
-        $this->notes = $vendor->notes;
-    }
-
-    private function resetVendorForm(): void
-    {
-        $this->editingVendorId = null;
-        $this->vendor_name = '';
-        $this->category = 'buffet';
-        $this->contact_name = null;
-        $this->contact_phone = null;
-        $this->contact_email = null;
-        $this->estimated_amount = '0.00';
-        $this->contracted_amount = '0.00';
-        $this->paid_amount = '0.00';
-        $this->status = WeddingVendor::STATUS_QUOTING;
-        $this->notes = null;
-        $this->resetValidation();
-    }
-
-    private function notify(string $message): void
-    {
-        $this->statusMessage = $message;
-        $this->dispatch('toast', message: $message);
-    }
 }
-

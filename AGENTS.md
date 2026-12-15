@@ -23,13 +23,27 @@ A aplicação executa em workers persistentes do **Laravel Octane** — todo có
 
 ## Livewire 4: Estado, `#[Computed]`, `@island` e Componentização
 
-- **Propriedades `public` mínimas:** manter em `public` apenas estado mínimo de entrada/UI (filtros, campos de formulário, flags de modal, IDs e identificadores/seeds com `#[Locked]`). Nunca armazenar Eloquent `Model`, `Collection` ou listas derivadas em propriedades `public`.
+- **Propriedades `public` mínimas:** manter em `public` apenas estado mínimo de entrada/UI (filtros, campos de formulário, flags de modal, IDs e identificadores/seeds com `#[Locked]`). Nunca armazenar Eloquent `Model`, `Collection`, payloads grandes (ex.: Base64 de QR Code) ou `$statusMessage` em propriedades `public`.
 - **`#[Computed]` para memoização e carregamento lazy:** usar `#[Computed]` no lugar de propriedades manuais `private ?Model $cached...`, e para dados condicionais (modais, abas, modos de visualização). Sempre proteger modais condicionais com `@if ($showModal)` no Blade (nunca apenas `x-show`), para que `#[Computed]` não execute com o modal fechado.
 - **`render()` sem efeitos colaterais:** nunca mutar propriedades públicas dentro de `render()`; normalizações de estado pertencem a `mount()`, hooks `updated*` ou actions.
-- **Alpine.js antes de `wire:model.live`:** evitar `wire:model.live` para cálculos puros ou previews de data/valor que não dependam de consulta ao banco; calcular reativamente no cliente com Alpine.js.
+- **Alpine.js antes de `wire:model.live`:** evitar `wire:model.live` para cálculos puros, seleção sobre coleções já carregadas (ex.: trocar de dia dentro do mesmo mês no calendário) ou previews de data/valor que não dependam de consulta ao banco; calcular reativamente no cliente com Alpine.js.
 - **Isolamento com `@island`:** usar `@island` do Livewire 4 + `#[Computed]` para isolar seções/widgets independentes e atualizar apenas a ilha afetada com `$this->renderIsland(...)`, evitando re-queries em seções não relacionadas.
-- **Composição e paginação:** preferir composição (subcomponentes dedicados e Services) em vez de herança entre componentes Livewire (`extends OutroComponente`), e paginar listagens públicas ou crescentes com ordenação determinística compatível com Octane (sem `setseed()` de sessão).
-- **Regressão de queries:** adicionar testes com `DB::listen()` garantindo que otimizações críticas mantenham zero queries desnecessárias.
+- **Composição e paginação:** preferir composição (subcomponentes dedicados e Services) em vez de herança entre componentes Livewire (`extends OutroComponente`), e paginar listagens públicas ou crescentes com ordenação determinística compatível com Octane (sem `setseed()` de sessão). Nunca usar `Schema::hasTable()` em runtime.
+- **Regressão de queries:** adicionar testes com `DB::listen()` garantindo que otimizações críticas e novos modais mantenham zero queries desnecessárias no carregamento inicial e zero re-queries da página-pai ao abrir/fechar modais.
+
+### Componentização Blade + Livewire 4 (Payload HTML & Queries)
+
+- **Modais: Shell em Blade + Conteúdo Livewire Sob Demanda:**
+  - Todo modal deve usar o componente Blade `<x-ui.modal>` (nunca duplicar overlays `fixed inset-0` manualmente).
+  - O conteúdo interativo ou com queries de um modal deve viver em um componente Livewire dedicado, **montado apenas quando aberto** via `<livewire:ui.modal-host />` (com allowlist estrita `ALLOWED_MODALS`) — ou, quando exigir deep-link SSR, protegido com `@if ($open)` sem renderizar DOM fechado (proibido `x-show` isolado para modais com estado/queries).
+  - Páginas-pai não devem guardar propriedades `public` de formulários de modais nem re-executar queries da listagem ao abrir/fechar modais.
+  - Parâmetros vindos de eventos de abertura (`$params`) são não-confiáveis: resolver `Wedding`/`VendorProfile` server-side via `Auth::user()` (ou `InviteTokenAccessResolver` validado) e checar posse com `where('wedding_id', ...)->findOrFail(...)`.
+- **Critério de Decisão (Blade vs Livewire vs `@island` vs Alpine.js):**
+  - **Componente Blade (`<x-ui.*>`, `<x-calendar.*>`, `<x-wedding.*>`, `<x-vendor.*>`):** qualquer UI reutilizável sem estado próprio de servidor (casca de modal, cards de KPI, badges, campos de formulário, empty states, botões de cópia, grades de calendário).
+  - **Livewire filho / Modal sob demanda:** formulários/modais, abas independentes ou blocos pesados cujas queries só devem rodar quando visíveis.
+  - **`@island` + `#[Computed]`:** seções independentes na mesma tela cujas queries não devem rodar quando outra seção muda.
+  - **Alpine.js + JS estático:** previews de cálculo, filtros sobre dados já carregados, clipboard e disparo de `$dispatch('open-modal', ...)`. Proibido serializar tabelas estáticas grandes via `@js(...)` em views Livewire (ex.: cidades brasileiras → usar módulo JS estático em `resources/js/`).
+- **Toast Global Único:** usar `$this->dispatch('toast', message: ...)` capturado pelo `<x-toast :listen="true" />` do layout, sem declarar `public string $statusMessage` ou `<x-toast>` interno por componente.
 
 ## Diretrizes de Interface & Dashboard
 

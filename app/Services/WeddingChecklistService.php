@@ -126,6 +126,108 @@ class WeddingChecklistService
     }
 
     /**
+     * Persist a checklist item (create or update) with normalized status and quantity in a single write.
+     *
+     * @param  array<string, mixed>  $baseAttributes
+     */
+    public function persistItem(
+        Wedding $wedding,
+        array $baseAttributes,
+        string $targetStatus,
+        int $acquired,
+        ?WeddingChecklistItem $existingItem = null,
+    ): WeddingChecklistItem {
+        $needed = max(1, (int) ($baseAttributes['quantity_needed'] ?? 1));
+        $acquired = max(0, min($needed, $acquired));
+
+        if ($existingItem !== null) {
+            $previousStatus = $existingItem->status;
+            $previousAcquired = (int) $existingItem->quantity_acquired;
+            $previousNeeded = (int) $existingItem->quantity_needed;
+
+            $item = $existingItem;
+            $item->fill($baseAttributes);
+
+            if ($targetStatus !== $previousStatus) {
+                $this->applyNormalizedStatusAttributes($item, $targetStatus, $needed, $acquired);
+            } elseif ($acquired !== $previousAcquired || $needed !== $previousNeeded) {
+                $this->applyNormalizedQuantityAttributes($item, $needed, $acquired);
+            } else {
+                $this->applyNormalizedStatusAttributes($item, $targetStatus, $needed, $acquired);
+            }
+
+            $item->save();
+        } else {
+            $nextOrder = ((int) $wedding->checklistItems()->max('display_order')) + 10;
+            $item = new WeddingChecklistItem([
+                ...$baseAttributes,
+                'wedding_id' => $wedding->id,
+                'display_order' => $nextOrder,
+            ]);
+
+            if ($targetStatus === WeddingChecklistItem::STATUS_CONCLUIDO) {
+                $this->applyNormalizedStatusAttributes($item, WeddingChecklistItem::STATUS_CONCLUIDO, $needed, $acquired);
+            } elseif ($acquired > 0 && $acquired < $needed) {
+                $this->applyNormalizedQuantityAttributes($item, $needed, $acquired);
+            } elseif ($acquired >= $needed) {
+                $this->applyNormalizedQuantityAttributes($item, $needed, $needed);
+            } else {
+                $this->applyNormalizedStatusAttributes($item, $targetStatus, $needed, $acquired);
+            }
+
+            $item->save();
+        }
+
+        if ($item->wedding_vendor_id !== null && $item->isVendorTask()) {
+            $this->syncVendorFromChecklistItem($item);
+        }
+
+        return $item;
+    }
+
+    private function applyNormalizedStatusAttributes(
+        WeddingChecklistItem $item,
+        string $status,
+        int $needed,
+        int $acquired,
+    ): void {
+        if ($status === WeddingChecklistItem::STATUS_PENDENTE) {
+            $item->status = WeddingChecklistItem::STATUS_PENDENTE;
+            $item->quantity_acquired = 0;
+            $item->completed_at = null;
+        } elseif ($status === WeddingChecklistItem::STATUS_EM_ANDAMENTO) {
+            $item->status = WeddingChecklistItem::STATUS_EM_ANDAMENTO;
+            $item->completed_at = null;
+            $item->quantity_acquired = $needed > 1
+                ? (($acquired > 0 && $acquired < $needed) ? $acquired : 1)
+                : 0;
+        } else {
+            $item->status = WeddingChecklistItem::STATUS_CONCLUIDO;
+            $item->quantity_acquired = $needed;
+            $item->completed_at = $item->completed_at ?? now();
+        }
+    }
+
+    private function applyNormalizedQuantityAttributes(
+        WeddingChecklistItem $item,
+        int $needed,
+        int $acquired,
+    ): void {
+        $item->quantity_acquired = $acquired;
+
+        if ($acquired <= 0) {
+            $item->status = WeddingChecklistItem::STATUS_PENDENTE;
+            $item->completed_at = null;
+        } elseif ($acquired < $needed) {
+            $item->status = WeddingChecklistItem::STATUS_EM_ANDAMENTO;
+            $item->completed_at = null;
+        } else {
+            $item->status = WeddingChecklistItem::STATUS_CONCLUIDO;
+            $item->completed_at = $item->completed_at ?? now();
+        }
+    }
+
+    /**
      * Toggle an item between concluido ("Já temos") and pendente.
      */
     public function toggleCompleted(WeddingChecklistItem $item): WeddingChecklistItem

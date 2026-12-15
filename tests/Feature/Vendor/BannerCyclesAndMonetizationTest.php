@@ -3,8 +3,10 @@
 namespace Tests\Feature\Vendor;
 
 use App\Exceptions\BannerCycleFullException;
+use App\Livewire\Admin\BannerCyclesManager;
 use App\Livewire\Admin\PlatformSettings;
 use App\Livewire\Dashboard\UserPanel;
+use App\Livewire\Vendor\VendorBannerCyclesSection;
 use App\Livewire\Vendor\VendorProfileModal;
 use App\Models\BannerCycle;
 use App\Models\BannerSubmission;
@@ -64,7 +66,6 @@ class BannerCyclesAndMonetizationTest extends TestCase
             ->call('activateRegionalHighlight')
             ->assertHasNoErrors()
             ->assertDispatched('toast', message: 'Destaque Regional ativado por 30 dias! Seu perfil entra na rotação randômica no topo da Vitrine.')
-            ->assertSeeHtml('data-toast')
             ->assertSee('Ativo');
 
         $profile->refresh();
@@ -81,6 +82,9 @@ class BannerCyclesAndMonetizationTest extends TestCase
 
         // Admin creates an active cycle in São Paulo/SP with 5 slots
         Livewire::test(PlatformSettings::class)
+            ->assertSeeLivewire(BannerCyclesManager::class);
+
+        Livewire::test(BannerCyclesManager::class)
             ->set('cycle_title', 'Ciclo Bimestral Mai-Jun • São Paulo/SP')
             ->set('cycle_state', 'SP')
             ->set('cycle_city', 'São Paulo')
@@ -107,6 +111,9 @@ class BannerCyclesAndMonetizationTest extends TestCase
 
         $this->actingAs($outsideUser);
         Livewire::test(UserPanel::class)
+            ->assertSeeLivewire(VendorBannerCyclesSection::class);
+
+        Livewire::test(VendorBannerCyclesSection::class)
             ->assertDontSee('Ciclo Bimestral Mai-Jun • São Paulo/SP')
             ->set('selected_banner_cycle_id', $cycle->id)
             ->set('banner_headline', 'Tentativa de fora da região')
@@ -130,7 +137,7 @@ class BannerCyclesAndMonetizationTest extends TestCase
             $spVendors->push(['user' => $user, 'profile' => $profile]);
 
             $this->actingAs($user);
-            Livewire::test(UserPanel::class)
+            Livewire::test(VendorBannerCyclesSection::class)
                 ->assertSee('5 de 5 vagas disponíveis')
                 ->set('selected_banner_cycle_id', $cycle->id)
                 ->set('banner_headline', "Destaque Exclusivo Fornecedor {$index}")
@@ -153,7 +160,7 @@ class BannerCyclesAndMonetizationTest extends TestCase
         foreach ($submissions->take(5) as $idx => $submission) {
             $expectedSlot = $idx + 1;
 
-            Livewire::test(PlatformSettings::class)
+            Livewire::test(BannerCyclesManager::class)
                 ->call('approveBannerSubmission', $submission->id)
                 ->assertHasNoErrors()
                 ->assertDispatched(
@@ -173,7 +180,7 @@ class BannerCyclesAndMonetizationTest extends TestCase
             'city' => 'São Paulo',
         ]);
         $this->actingAs($seventhUser);
-        Livewire::test(UserPanel::class)
+        Livewire::test(VendorBannerCyclesSection::class)
             ->assertSee('0 de 5 vagas disponíveis')
             ->set('selected_banner_cycle_id', $cycle->id)
             ->set('banner_headline', 'Fornecedor 7 na Fila')
@@ -191,11 +198,11 @@ class BannerCyclesAndMonetizationTest extends TestCase
             'slot_number' => null,
         ]);
 
-        // Attempt #1: Admin tries to activate the 6th vendor via PlatformSettings -> blocked and moved to waitlist
+        // Attempt #1: Admin tries to activate the 6th vendor via BannerCyclesManager -> blocked and moved to waitlist
         $sixthSubmission = $submissions->last()->fresh();
         $this->actingAs($admin);
 
-        Livewire::test(PlatformSettings::class)
+        Livewire::test(BannerCyclesManager::class)
             ->call('approveBannerSubmission', $sixthSubmission->id)
             ->assertHasErrors(['banner_slot_limit']);
 
@@ -232,7 +239,7 @@ class BannerCyclesAndMonetizationTest extends TestCase
         // Freeing slot #3 allows the 6th vendor to be approved into slot #3 while keeping max 5 active
         $thirdSubmission = $submissions->get(2)->fresh();
 
-        Livewire::test(PlatformSettings::class)
+        Livewire::test(BannerCyclesManager::class)
             ->call('waitlistBannerSubmission', $thirdSubmission->id)
             ->assertDispatched('toast', message: "{$thirdSubmission->vendorProfile->business_name} movido para a Lista de Espera.")
             ->call('approveBannerSubmission', $sixthSubmission->id)
@@ -256,7 +263,7 @@ class BannerCyclesAndMonetizationTest extends TestCase
             ->call('save')
             ->assertHasErrors(['banner_max_slots']);
 
-        Livewire::test(PlatformSettings::class)
+        Livewire::test(BannerCyclesManager::class)
             ->set('cycle_title', 'Ciclo Inválido 6 Vagas')
             ->set('cycle_state', 'SP')
             ->set('cycle_city', 'São Paulo')

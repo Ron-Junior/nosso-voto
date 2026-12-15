@@ -61,13 +61,7 @@ class GiftCheckoutModal extends Component
 
     public string $simulated_scenario = 'approved';
 
-    public string $pixCopyPaste = '';
-
-    public ?string $pixQrCodeBase64 = null;
-
     public string $failureMessage = '';
-
-    public string $statusMessage = '';
 
     public function mount(string $weddingSlug = ''): void
     {
@@ -100,6 +94,26 @@ class GiftCheckoutModal extends Component
         }
 
         return $this->wedding->giftPurchases()->find($this->activePurchaseId);
+    }
+
+    #[Computed]
+    public function pixCopyPaste(): string
+    {
+        $purchase = $this->activePurchase;
+
+        if ($purchase === null) {
+            return '';
+        }
+
+        return filled($purchase->pix_qr_code)
+            ? (string) $purchase->pix_qr_code
+            : app(GiftWalletService::class)->generatePixPayload($purchase);
+    }
+
+    #[Computed]
+    public function pixQrCodeBase64(): ?string
+    {
+        return $this->activePurchase?->pix_qr_code_base64;
     }
 
     /**
@@ -154,7 +168,7 @@ class GiftCheckoutModal extends Component
             ->findOrFail($giftItemId);
 
         if ($item->isSoldOut()) {
-            $this->notify('Este presente já teve todas as suas cotas escolhidas por outros convidados.');
+            $this->dispatch('toast', message: 'Este presente já teve todas as suas cotas escolhidas por outros convidados.');
 
             return;
         }
@@ -169,10 +183,7 @@ class GiftCheckoutModal extends Component
         $this->payer_cpf = '';
         $this->selected_installments = 1;
         $this->simulated_scenario = 'approved';
-        $this->pixCopyPaste = '';
-        $this->pixQrCodeBase64 = null;
         $this->failureMessage = '';
-        $this->statusMessage = '';
         $this->resetValidation();
         $this->showCheckoutModal = true;
         $this->invalidateSelectionCache();
@@ -187,8 +198,6 @@ class GiftCheckoutModal extends Component
         $this->payer_cpf = '';
         $this->selected_installments = 1;
         $this->simulated_scenario = 'approved';
-        $this->pixCopyPaste = '';
-        $this->pixQrCodeBase64 = null;
         $this->failureMessage = '';
         $this->resetValidation();
         $this->invalidateSelectionCache();
@@ -238,10 +247,8 @@ class GiftCheckoutModal extends Component
             $this->activePurchaseId = null;
             $this->selected_installments = 1;
             $this->failureMessage = '';
-            $this->pixCopyPaste = '';
-            $this->pixQrCodeBase64 = null;
             $this->checkoutStep = 'payment';
-            unset($this->activePurchase, $this->selectedInstallmentOption);
+            unset($this->activePurchase, $this->pixCopyPaste, $this->pixQrCodeBase64, $this->selectedInstallmentOption);
 
             return;
         }
@@ -412,14 +419,14 @@ class GiftCheckoutModal extends Component
         if ($updatedPurchase->isPaid()) {
             $this->checkoutStep = 'confirmed';
             $this->dispatch('gift-purchased');
-            $this->notify('Presente confirmado com sucesso! Os noivos receberam sua mensagem.');
+            $this->dispatch('toast', message: 'Presente confirmado com sucesso! Os noivos receberam sua mensagem.');
 
             return;
         }
 
         if ($updatedPurchase->isPending()) {
             $this->checkoutStep = 'in_process';
-            $this->notify('Pagamento em análise pela operadora. Assim que aprovado, o presente será confirmado.');
+            $this->dispatch('toast', message: 'Pagamento em análise pela operadora. Assim que aprovado, o presente será confirmado.');
 
             return;
         }
@@ -481,12 +488,12 @@ class GiftCheckoutModal extends Component
         $this->checkoutStep = 'confirmed';
         unset($this->activePurchase);
         $this->dispatch('gift-purchased');
-        $this->notify('Presente confirmado com sucesso! Os noivos receberam sua mensagem.');
+        $this->dispatch('toast', message: 'Presente confirmado com sucesso! Os noivos receberam sua mensagem.');
     }
 
     public function notifyPixCopied(): void
     {
-        $this->notify('Código Pix copiado para a área de transferência.');
+        $this->dispatch('toast', message: 'Código Pix copiado para a área de transferência.');
     }
 
     public function render(PaymentGatewayInterface $paymentGateway): View
@@ -533,12 +540,8 @@ class GiftCheckoutModal extends Component
         }
 
         $this->activePurchaseId = $purchase->id;
-        $this->pixCopyPaste = filled($purchase->pix_qr_code)
-            ? (string) $purchase->pix_qr_code
-            : $giftWalletService->generatePixPayload($purchase);
-        $this->pixQrCodeBase64 = $purchase->pix_qr_code_base64;
         $this->checkoutStep = 'payment';
-        unset($this->activePurchase);
+        unset($this->activePurchase, $this->pixCopyPaste, $this->pixQrCodeBase64);
     }
 
     private function invalidateSelectionCache(): void
@@ -546,15 +549,11 @@ class GiftCheckoutModal extends Component
         unset(
             $this->selectedGift,
             $this->activePurchase,
+            $this->pixCopyPaste,
+            $this->pixQrCodeBase64,
             $this->installmentOptions,
             $this->maxEligibleInstallments,
             $this->selectedInstallmentOption,
         );
-    }
-
-    private function notify(string $message): void
-    {
-        $this->statusMessage = $message;
-        $this->dispatch('toast', message: $message);
     }
 }

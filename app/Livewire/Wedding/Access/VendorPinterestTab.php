@@ -6,6 +6,7 @@ use App\Models\PinterestInspiration;
 use App\Models\PlatformSetting;
 use App\Models\Wedding;
 use App\Models\WeddingVendor;
+use App\Services\InviteTokenAccessResolver;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Livewire\Attributes\Computed;
@@ -19,8 +20,6 @@ class VendorPinterestTab extends Component
 
     public string $inspirationCategoryFilter = 'all';
 
-    public string $statusMessage = '';
-
     public function mount(string $token): void
     {
         $this->token = $token;
@@ -30,12 +29,7 @@ class VendorPinterestTab extends Component
     #[Computed]
     public function accessVendor(): WeddingVendor
     {
-        $vendor = WeddingVendor::query()
-            ->with('wedding')
-            ->where('invite_token', $this->token)
-            ->firstOrFail();
-
-        abort_if($vendor->wedding === null, 404);
+        $vendor = app(InviteTokenAccessResolver::class)->resolve($this->token);
         abort_unless($vendor->supportsPinterestMoodboard(), 403);
 
         return $vendor;
@@ -66,11 +60,16 @@ class VendorPinterestTab extends Component
             return [];
         }
 
-        $groupedCounts = $this->wedding->pinterestInspirations()
-            ->whereIn('category', $allowed)
-            ->selectRaw('category, COUNT(*) as total')
-            ->groupBy('category')
-            ->pluck('total', 'category');
+        if ($this->inspirationCategoryFilter === 'all' && $accessVendor->canViewPinterestInspirations($this->settings)) {
+            $groupedCounts = $this->pinterestInspirations
+                ->countBy('category');
+        } else {
+            $groupedCounts = $this->wedding->pinterestInspirations()
+                ->whereIn('category', $allowed)
+                ->selectRaw('category, COUNT(*) as total')
+                ->groupBy('category')
+                ->pluck('total', 'category');
+        }
 
         $counts = [];
 
@@ -108,7 +107,6 @@ class VendorPinterestTab extends Component
 
     public function updatedInspirationCategoryFilter(): void
     {
-        $this->statusMessage = '';
         unset($this->pinterestInspirations);
     }
 
@@ -117,7 +115,6 @@ class VendorPinterestTab extends Component
         $accessVendor = $this->accessVendor;
         $allowed = $accessVendor->pinterestCategories();
 
-        $this->statusMessage = '';
         $this->inspirationCategoryFilter = in_array($category, $allowed, true) ? $category : 'all';
         unset($this->pinterestInspirations);
     }
@@ -139,9 +136,7 @@ class VendorPinterestTab extends Component
         $accessVendor->forceFill(['has_paid_pinterest_unlock' => true])->save();
         unset($this->accessVendor, $this->wedding, $this->pinterestInspirations);
 
-        $message = 'Acesso às inspirações do Pinterest desbloqueado com sucesso.';
-        $this->statusMessage = $message;
-        $this->dispatch('toast', message: $message);
+        $this->dispatch('toast', message: 'Acesso às inspirações do Pinterest desbloqueado com sucesso.');
     }
 
     public function render(): View
@@ -158,4 +153,3 @@ class VendorPinterestTab extends Component
         ]);
     }
 }
-

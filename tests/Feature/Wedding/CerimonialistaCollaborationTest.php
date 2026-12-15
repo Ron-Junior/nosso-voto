@@ -5,6 +5,8 @@ namespace Tests\Feature\Wedding;
 use App\Livewire\Wedding\Access\CerimonialistaCalendarTab;
 use App\Livewire\Wedding\Access\CerimonialistaVendorsTab;
 use App\Livewire\Wedding\CoupleDashboard;
+use App\Livewire\Wedding\Modals\CalendarEventModal;
+use App\Livewire\Wedding\Modals\VendorFormModal;
 use App\Livewire\Wedding\VendorWeddingAccess;
 use App\Models\User;
 use App\Models\Wedding;
@@ -99,9 +101,10 @@ class CerimonialistaCollaborationTest extends TestCase
             ->assertDontSee('Carteira de Presentes');
 
         // Cross-wedding mutations by ID must return 404
-        Livewire::test(CerimonialistaVendorsTab::class, ['token' => $cerimonialista->invite_token])
-            ->call('editVendor', $vendorFromWeddingB->id)
-            ->assertNotFound();
+        Livewire::test(VendorFormModal::class, [
+            'vendorId' => $vendorFromWeddingB->id,
+            'inviteToken' => $cerimonialista->invite_token,
+        ])->assertNotFound();
 
         Livewire::test(CerimonialistaVendorsTab::class, ['token' => $cerimonialista->invite_token])
             ->call('updateVendorStatus', $vendorFromWeddingB->id, WeddingVendor::STATUS_PAID)
@@ -187,16 +190,16 @@ class CerimonialistaCollaborationTest extends TestCase
         // Quick status update
         $component
             ->call('updateVendorStatus', $fotografia->id, WeddingVendor::STATUS_CONTRACTED)
-            ->assertDispatched('toast', message: 'Status de Clique Eterno atualizado para Contratado.')
-            ->assertSeeHtml('data-toast');
+            ->assertDispatched('toast', message: 'Status de Clique Eterno atualizado para Contratado.');
 
         $this->assertSame(WeddingVendor::STATUS_CONTRACTED, $fotografia->fresh()->status);
 
         // Full edit of another vendor (contacts, values, notes)
-        $component
-            ->call('editVendor', $fotografia->id)
-            ->assertSet('showVendorModal', true)
-            ->assertSet('editingVendorId', $fotografia->id)
+        Livewire::test(VendorFormModal::class, [
+            'vendorId' => $fotografia->id,
+            'inviteToken' => $cerimonialista->invite_token,
+        ])
+            ->assertSet('vendorId', $fotografia->id)
             ->set('contact_name', 'João Almeida')
             ->set('contact_phone', '(11) 97777-2222')
             ->set('contact_email', 'atendimento@clique.com.br')
@@ -204,9 +207,11 @@ class CerimonialistaCollaborationTest extends TestCase
             ->set('paid_amount', '3600.00')
             ->set('status', WeddingVendor::STATUS_CONTRACTED)
             ->set('notes', 'Chegada da equipe às 14h para making of.')
-            ->call('saveVendor')
+            ->call('save')
             ->assertHasNoErrors()
-            ->assertSet('showVendorModal', false)
+            ->assertDispatched('wedding-vendor-saved')
+            ->assertDispatched('access-vendors-updated')
+            ->assertDispatched('close-modal')
             ->assertDispatched('toast', message: 'Fornecedor Clique Eterno atualizado com sucesso.');
 
         $fotografia->refresh();
@@ -218,9 +223,9 @@ class CerimonialistaCollaborationTest extends TestCase
         $this->assertSame('Chegada da equipe às 14h para making of.', $fotografia->notes);
 
         // Add a brand new vendor on behalf of the couple
-        $component
-            ->call('openNewVendorModal')
-            ->assertSet('showVendorModal', true)
+        Livewire::test(VendorFormModal::class, [
+            'inviteToken' => $cerimonialista->invite_token,
+        ])
             ->set('vendor_name', 'Iluminação Cênica Luz')
             ->set('category', 'musica')
             ->set('status', WeddingVendor::STATUS_CONTRACTED)
@@ -231,10 +236,15 @@ class CerimonialistaCollaborationTest extends TestCase
             ->set('contracted_amount', '4200.00')
             ->set('paid_amount', '1200.00')
             ->set('notes', 'Montagem da pista liberada às 11h.')
-            ->call('saveVendor')
+            ->call('save')
             ->assertHasNoErrors()
-            ->assertSet('showVendorModal', false)
-            ->assertDispatched('toast', message: 'Fornecedor Iluminação Cênica Luz adicionado ao casamento com sucesso.')
+            ->assertDispatched('wedding-vendor-saved')
+            ->assertDispatched('access-vendors-updated')
+            ->assertDispatched('close-modal')
+            ->assertDispatched('toast', message: 'Fornecedor Iluminação Cênica Luz adicionado ao casamento com sucesso.');
+
+        $component
+            ->dispatch('wedding-vendor-saved')
             ->assertSee('Iluminação Cênica Luz');
 
         $addedVendor = $wedding->vendors()->where('vendor_name', 'Iluminação Cênica Luz')->first();
@@ -388,20 +398,14 @@ class CerimonialistaCollaborationTest extends TestCase
             'category' => 'cerimonialista',
         ]);
 
-        Livewire::test(CerimonialistaVendorsTab::class, ['token' => $cerimonialista->invite_token])
-            ->call('openNewVendorModal')
+        Livewire::test(VendorFormModal::class, ['inviteToken' => $cerimonialista->invite_token])
             ->set('vendor_name', '')
             ->set('contact_email', 'email-invalido')
             ->set('contracted_amount', '-10.00')
-            ->call('saveVendor')
-            ->assertHasErrors(['vendor_name', 'contact_email', 'contracted_amount'])
-            ->call('closeVendorModal')
-            ->assertSet('showVendorModal', false);
+            ->call('save')
+            ->assertHasErrors(['vendor_name', 'contact_email', 'contracted_amount']);
 
-        Livewire::test(\App\Livewire\Vendor\VendorWeddingAccess::class, ['token' => $cerimonialista->invite_token])
-            ->assertSee($wedding->coupleTitle());
-
-        Livewire::test(\App\Livewire\Dashboard\VendorWeddingAccess::class, ['token' => $cerimonialista->invite_token])
+        Livewire::test(VendorWeddingAccess::class, ['token' => $cerimonialista->invite_token])
             ->assertSee($wedding->coupleTitle());
     }
 
@@ -444,12 +448,39 @@ class CerimonialistaCollaborationTest extends TestCase
         $this->assertCount(0, $calendarVendorQueriesClosed);
 
         $queries = [];
-        $calendarComponent->call('openNewCalendarEventModal');
+        Livewire::test(CalendarEventModal::class, [
+            'inviteToken' => $cerimonialista->invite_token,
+        ]);
         $calendarVendorQueriesOpen = array_filter(
             $queries,
             fn (string $sql): bool => str_contains($sql, 'from "wedding_vendors"')
                 && str_contains($sql, '"wedding_id"')
         );
         $this->assertCount(1, $calendarVendorQueriesOpen);
+    }
+
+    public function test_invite_token_access_resolver_is_scoped_and_deduplicates_queries_per_request(): void
+    {
+        $wedding = Wedding::factory()->create();
+        $cerimonialista = WeddingVendor::factory()->create([
+            'wedding_id' => $wedding->id,
+            'category' => 'cerimonialista',
+        ]);
+
+        $queries = [];
+        DB::listen(function ($query) use (&$queries): void {
+            $queries[] = $query->sql;
+        });
+
+        $this->get(route('vendor.wedding.access', $cerimonialista->invite_token))
+            ->assertOk();
+
+        $tokenLookupQueries = array_filter(
+            $queries,
+            static fn (string $sql): bool => str_contains($sql, 'wedding_vendors')
+                && str_contains($sql, 'invite_token'),
+        );
+
+        $this->assertCount(1, $tokenLookupQueries);
     }
 }

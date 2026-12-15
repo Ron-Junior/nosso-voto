@@ -52,6 +52,7 @@
             }
          }"
          @client-toast.window="showMessage($event.detail?.message)"
+         @toast.window="showMessage($event.detail?.message ?? $event.detail?.[0]?.message)"
          x-cloak
          x-show="show"
          x-transition:enter="transition ease-out duration-200"
@@ -62,6 +63,7 @@
          x-transition:leave-end="opacity-0 translate-y-2"
          role="status"
          aria-live="polite"
+         data-toast-listener
          data-client-toast
          class="fixed bottom-20 left-4 right-4 sm:left-auto sm:right-4 lg:bottom-6 lg:right-6 z-50 sm:w-full sm:max-w-sm rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-4 shadow-lg">
         <div class="flex items-start gap-3">

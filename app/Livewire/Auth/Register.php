@@ -131,7 +131,6 @@ class Register extends Component
             'categoryLabels' => WeddingVendor::categoryLabels(),
             'states' => BrazilLocations::states(),
             'citiesForSelectedState' => BrazilLocations::citiesForState($this->state),
-            'citiesByState' => BrazilLocations::allCitiesByState(),
         ]);
     }
 }

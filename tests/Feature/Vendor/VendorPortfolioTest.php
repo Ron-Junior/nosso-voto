@@ -59,7 +59,6 @@ class VendorPortfolioTest extends TestCase
             ->call('activatePaidPortfolio')
             ->assertHasNoErrors()
             ->assertDispatched('toast', message: 'Portfólio Pago ativado por 30 dias! Conecte sua conta do Instagram abaixo para sincronizar seu feed.')
-            ->assertSeeHtml('data-toast')
             ->assertSee('Portfólio Ativo');
 
         $profile->refresh();
@@ -385,5 +384,39 @@ class VendorPortfolioTest extends TestCase
                 || str_contains($sql, 'wedding_vendors'),
         );
         $this->assertCount(0, $unrelatedQueries);
+    }
+
+    public function test_moving_portfolio_item_executes_constant_update_queries_regardless_of_item_count(): void
+    {
+        $vendorUser = User::factory()->vendor()->create();
+        $profile = VendorProfile::factory()->paidPortfolio()->create(['user_id' => $vendorUser->id]);
+
+        $items = [];
+        foreach (range(1, 8) as $order) {
+            $items[] = VendorPortfolioItem::factory()->create([
+                'vendor_profile_id' => $profile->id,
+                'display_order' => $order,
+            ]);
+        }
+
+        $this->actingAs($vendorUser);
+        $component = Livewire::test(VendorPortfolioTab::class);
+
+        $queries = [];
+        DB::listen(static function ($query) use (&$queries): void {
+            $queries[] = $query->sql;
+        });
+
+        $component->call('movePortfolioItemUp', $items[4]->id)
+            ->assertDispatched('toast', message: 'Ordem do portfólio atualizada.');
+
+        $updateQueries = array_filter(
+            $queries,
+            static fn (string $sql): bool => str_starts_with(strtolower(ltrim($sql)), 'update '),
+        );
+
+        $this->assertCount(2, $updateQueries);
+        $this->assertSame(4, $items[4]->fresh()->display_order);
+        $this->assertSame(5, $items[3]->fresh()->display_order);
     }
 }

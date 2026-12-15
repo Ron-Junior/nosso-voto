@@ -1,15 +1,4 @@
-<div class="space-y-6"
-     x-data="{
-         closeModals() {
-             if ($wire.showPaymentModal) {
-                 $wire.closePaymentModal();
-             } else if ($wire.showItemModal) {
-                 $wire.closeItemModal();
-             }
-         }
-     }"
-     @keydown.escape.window="closeModals()">
-    <x-toast :message="$statusMessage" />
+<div class="space-y-6">
 
     @php
         $recommendedPhase = $summary['recommended_phase'];
@@ -68,7 +57,7 @@
                 </a>
 
                 <button type="button"
-                        wire:click="openNewItemModal()"
+                        @click="$dispatch('open-modal', { modal: 'wedding.checklist-item', title: 'Adicionar Item ao Checklist', maxWidth: '2xl' })"
                         class="inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-5 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors cursor-pointer">
                     + Adicionar item
                 </button>
@@ -102,10 +91,7 @@
                 </div>
             </div>
 
-            <div class="h-3 w-full overflow-hidden rounded-full bg-[#EAE0DA]/70">
-                <div class="h-full rounded-full transition-all duration-300 {{ $summary['completion_percentage'] >= 100 ? 'bg-[#5A8F7B]' : 'bg-[#C25E38]' }}"
-                     style="width: {{ min(100, $summary['completion_percentage']) }}%"></div>
-            </div>
+            <x-wedding.checklist-progress :percentage="$summary['completion_percentage']" height="h-3" />
 
             @if ($summary['overdue_essential_count'] > 0)
                 <div data-checklist-overdue-alert
@@ -301,7 +287,7 @@
                 </p>
                 <div class="flex flex-wrap justify-center gap-2.5 pt-2">
                     <button type="button"
-                            wire:click="openNewItemModal()"
+                            @click="$dispatch('open-modal', { modal: 'wedding.checklist-item', title: 'Adicionar Item ao Checklist', maxWidth: '2xl' })"
                             class="inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-5 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors cursor-pointer">
                         + Adicionar item
                     </button>
@@ -347,7 +333,7 @@
                                 {{ $phaseDoneCount }}/{{ $phaseItems->count() }} prontos
                             </span>
                             <button type="button"
-                                    wire:click="openNewItemModal('{{ $phaseKey }}')"
+                                    @click="$dispatch('open-modal', { modal: 'wedding.checklist-item', title: 'Adicionar Item ao Checklist', params: { presetPhase: '{{ $phaseKey }}' }, maxWidth: '2xl' })"
                                     class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-3 py-1.5 min-h-[44px] text-xs font-semibold text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors cursor-pointer">
                                 + Nesta fase
                             </button>
@@ -367,18 +353,10 @@
                                      class="rounded-2xl border {{ $isDone ? 'border-[#5A8F7B]/35 bg-[#EBF3F0]/25' : ($item->isOverdueForRecommendedPhase($recommendedPhase) ? 'border-[#C25E38]/50 bg-[#F9EBE6]/20' : 'border-[#EAE0DA] bg-[#FFFFFF]') }} p-4 sm:p-5 space-y-3">
                                 <div class="flex items-start gap-3">
                                     {{-- 1-tap "Já temos" checkbox --}}
-                                    <button type="button"
-                                            wire:click="toggleItemCompleted({{ $item->id }})"
-                                            aria-label="Marcar {{ $item->title }} como Já temos"
-                                            class="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border transition-colors cursor-pointer {{ $isDone ? 'border-[#5A8F7B] bg-[#5A8F7B] text-white' : 'border-[#EAE0DA] bg-[#FBF9F7] text-[#6E625F] hover:border-[#C25E38] hover:text-[#C25E38]' }}">
-                                        @if ($isDone)
-                                            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-                                                <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
-                                            </svg>
-                                        @else
-                                            <span class="h-4 w-4 rounded-md border-2 border-current"></span>
-                                        @endif
-                                    </button>
+                                    <x-wedding.checklist-check-button
+                                        wire:click="toggleItemCompleted({{ $item->id }})"
+                                        :done="$isDone"
+                                        :label="'Marcar '.$item->title.' como Já temos'" />
 
                                     <div class="flex-1 min-w-0 space-y-2">
                                         {{-- Badges --}}
@@ -469,37 +447,21 @@
 
                                         {{-- Quantity +/- Controls when quantity_needed > 1 --}}
                                         @if ($item->quantity_needed > 1)
-                                            <div class="inline-flex items-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] p-0.5">
-                                                <button type="button"
-                                                        wire:click="decrementQuantity({{ $item->id }})"
-                                                        aria-label="Diminuir quantidade de {{ $item->title }}"
-                                                        class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-sm font-bold text-[#2C2523] hover:bg-[#FFFFFF] cursor-pointer">
-                                                    -
-                                                </button>
-                                                <span class="px-2.5 text-xs font-semibold tabular-nums text-[#2C2523]">
-                                                    {{ $item->quantity_acquired }} / {{ $item->quantity_needed }}
-                                                </span>
-                                                <button type="button"
-                                                        wire:click="incrementQuantity({{ $item->id }})"
-                                                        aria-label="Aumentar quantidade de {{ $item->title }}"
-                                                        class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-sm font-bold text-[#2C2523] hover:bg-[#FFFFFF] cursor-pointer">
-                                                    +
-                                                </button>
-                                            </div>
+                                            <x-wedding.checklist-quantity-stepper :item="$item" />
                                         @endif
                                     </div>
 
                                     <div class="flex flex-wrap items-center gap-2">
                                         @if ($vendor !== null && $item->task_type === \App\Models\WeddingChecklistItem::TASK_TYPE_VENDOR_PAYMENT)
                                             <button type="button"
-                                                    wire:click="openPaymentModal({{ $item->id }})"
+                                                    @click="$dispatch('open-modal', { modal: 'wedding.checklist-payment', title: 'Atualizar Pagamento', subtitle: @js($vendor->vendor_name), params: { itemId: {{ $item->id }} }, maxWidth: 'md' })"
                                                     class="inline-flex items-center justify-center rounded-xl border border-[#5A8F7B] bg-[#EBF3F0] px-3.5 py-2 min-h-[44px] text-xs font-semibold text-[#5A8F7B] hover:bg-[#5A8F7B] hover:text-white transition-colors cursor-pointer">
                                                 Registrar Pagamento
                                             </button>
                                         @endif
 
                                         <button type="button"
-                                                wire:click="openEditItemModal({{ $item->id }})"
+                                                @click="$dispatch('open-modal', { modal: 'wedding.checklist-item', title: 'Editar Item do Checklist', params: { itemId: {{ $item->id }} }, maxWidth: '2xl' })"
                                                 class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-3.5 py-2 min-h-[44px] text-xs font-semibold text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors cursor-pointer">
                                             Editar
                                         </button>
@@ -518,281 +480,4 @@
             @endforeach
         @endif
     </div>
-
-    {{-- Create / Edit Checklist Item Modal --}}
-    @if ($showItemModal)
-        <div class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#2C2523]/50 p-0 sm:p-4"
-             role="dialog"
-             aria-modal="true"
-             aria-labelledby="checklist-item-modal-title">
-            <div class="w-full sm:max-w-2xl max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-xl space-y-5">
-                <div class="flex items-center justify-between gap-3">
-                    <h2 id="checklist-item-modal-title" class="font-serif text-xl font-semibold text-[#2C2523]">
-                        {{ $editingItemId !== null ? 'Editar Item do Checklist' : 'Adicionar Item ao Checklist' }}
-                    </h2>
-                    <button type="button"
-                            wire:click="closeItemModal"
-                            aria-label="Fechar modal"
-                            class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[#EAE0DA] text-[#6E625F] hover:text-[#2C2523] cursor-pointer">
-                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
-                        </svg>
-                    </button>
-                </div>
-
-                <form wire:submit="saveItem" class="space-y-4">
-                    <div>
-                        <label for="item_title" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                            Título do Item ou Tarefa
-                        </label>
-                        <input id="item_title"
-                               type="text"
-                               wire:model="title"
-                               placeholder="Ex.: Alianças gravadas, Kit toalete, Confirmar RSVP..."
-                               class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-2.5 min-h-[44px] text-sm text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
-                        @error('title')
-                            <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
-                        @enderror
-                    </div>
-
-                    <div class="grid gap-4 sm:grid-cols-2">
-                        <div>
-                            <label for="item_timeline_phase" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                                Fase do Cronograma
-                            </label>
-                            <select id="item_timeline_phase"
-                                    wire:model="timeline_phase"
-                                    class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-2.5 min-h-[44px] text-sm text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
-                                @foreach ($phaseLabels as $key => $label)
-                                    <option value="{{ $key }}">{{ $label }}</option>
-                                @endforeach
-                            </select>
-                            @error('timeline_phase')
-                                <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
-                            @enderror
-                        </div>
-
-                        <div>
-                            <label for="item_category" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                                Categoria
-                            </label>
-                            <select id="item_category"
-                                    wire:model="category"
-                                    class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-2.5 min-h-[44px] text-sm text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
-                                @foreach ($categoryLabels as $key => $label)
-                                    <option value="{{ $key }}">{{ $label }}</option>
-                                @endforeach
-                            </select>
-                            @error('category')
-                                <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
-                            @enderror
-                        </div>
-
-                        <div>
-                            <label for="item_is_essential" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                                Classificação
-                            </label>
-                            <select id="item_is_essential"
-                                    wire:model.boolean="is_essential"
-                                    class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-2.5 min-h-[44px] text-sm text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
-                                <option value="1">Indispensável para o casamento</option>
-                                <option value="0">Opcional / Não obrigatório</option>
-                            </select>
-                        </div>
-
-                        <div>
-                            <label for="item_status" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                                Status Atual
-                            </label>
-                            <select id="item_status"
-                                    wire:model="status"
-                                    class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-2.5 min-h-[44px] text-sm text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
-                                @foreach ($statusLabels as $key => $label)
-                                    <option value="{{ $key }}">{{ $label }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-
-                        <div>
-                            <label for="item_quantity_needed" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                                Quantidade Necessária
-                            </label>
-                            <input id="item_quantity_needed"
-                                   type="number"
-                                   min="1"
-                                   wire:model="quantity_needed"
-                                   class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-2.5 min-h-[44px] text-sm tabular-nums text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
-                            @error('quantity_needed')
-                                <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
-                            @enderror
-                        </div>
-
-                        <div>
-                            <label for="item_quantity_acquired" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                                Quantidade Já Adquirida
-                            </label>
-                            <input id="item_quantity_acquired"
-                                   type="number"
-                                   min="0"
-                                   wire:model="quantity_acquired"
-                                   class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-2.5 min-h-[44px] text-sm tabular-nums text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
-                            @error('quantity_acquired')
-                                <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
-                            @enderror
-                        </div>
-
-                        <div>
-                            <label for="item_assigned_to" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                                Responsável
-                            </label>
-                            <select id="item_assigned_to"
-                                    wire:model="assigned_to"
-                                    class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-2.5 min-h-[44px] text-sm text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
-                                @foreach ($assignedToLabels as $key => $label)
-                                    <option value="{{ $key }}">{{ $label }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-
-                        <div>
-                            <label for="item_due_date" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                                Prazo (opcional)
-                            </label>
-                            <input id="item_due_date"
-                                   type="date"
-                                   wire:model="due_date"
-                                   class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-2.5 min-h-[44px] text-sm text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
-                            @error('due_date')
-                                <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
-                            @enderror
-                        </div>
-
-                        <div class="sm:col-span-2">
-                            <label for="item_vendor_id" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                                Vincular Fornecedor (opcional)
-                            </label>
-                            <select id="item_vendor_id"
-                                    wire:model="wedding_vendor_id"
-                                    class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-2.5 min-h-[44px] text-sm text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
-                                <option value="">Sem vínculo com fornecedor</option>
-                                @foreach ($this->vendors as $vendorOption)
-                                    <option value="{{ $vendorOption->id }}">{{ $vendorOption->vendor_name }} ({{ $vendorOption->categoryLabel() }})</option>
-                                @endforeach
-                            </select>
-                            @error('wedding_vendor_id')
-                                <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
-                            @enderror
-                        </div>
-                    </div>
-
-                    <div>
-                        <label for="item_notes" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                            Observações (opcional)
-                        </label>
-                        <textarea id="item_notes"
-                                  rows="3"
-                                  wire:model="notes"
-                                  placeholder="Ex.: Guardado na casa da mãe, faltam apenas os tamanhos 37/38..."
-                                  class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-2.5 text-sm text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none"></textarea>
-                        @error('notes')
-                            <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
-                        @enderror
-                    </div>
-
-                    <div class="pt-3 border-t border-[#EAE0DA] flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5">
-                        <button type="button"
-                                wire:click="closeItemModal"
-                                class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-5 py-2.5 min-h-[44px] text-sm font-medium text-[#2C2523] hover:border-[#C25E38] cursor-pointer">
-                            Cancelar
-                        </button>
-                        <button type="submit"
-                                wire:loading.attr="disabled"
-                                wire:target="saveItem"
-                                class="inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-6 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors cursor-pointer disabled:opacity-60">
-                            <span wire:loading.remove wire:target="saveItem">
-                                {{ $editingItemId !== null ? 'Salvar Alterações' : 'Adicionar ao Checklist' }}
-                            </span>
-                            <span wire:loading wire:target="saveItem">Salvando...</span>
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    @endif
-
-    {{-- Quick Vendor Payment Modal --}}
-    @if ($showPaymentModal)
-        <div class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#2C2523]/50 p-0 sm:p-4"
-             role="dialog"
-             aria-modal="true"
-             aria-labelledby="checklist-payment-modal-title">
-            <div class="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-xl space-y-5">
-                <div class="flex items-center justify-between gap-3">
-                    <div>
-                        <p class="text-xs font-semibold uppercase tracking-wider text-[#5A8F7B]">
-                            Atualizar Pagamento
-                        </p>
-                        <h2 id="checklist-payment-modal-title" class="font-serif text-xl font-semibold text-[#2C2523]">
-                            {{ $paymentVendorName }}
-                        </h2>
-                    </div>
-                    <button type="button"
-                            wire:click="closePaymentModal"
-                            aria-label="Fechar modal de pagamento"
-                            class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[#EAE0DA] text-[#6E625F] hover:text-[#2C2523] cursor-pointer">
-                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
-                        </svg>
-                    </button>
-                </div>
-
-                <form wire:submit="saveVendorPayment" class="space-y-4">
-                    <div>
-                        <label for="payment_contracted_amount" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                            Valor Fechado (R$)
-                        </label>
-                        <input id="payment_contracted_amount"
-                               type="number"
-                               step="0.01"
-                               min="0"
-                               wire:model="paymentContractedAmount"
-                               class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-2.5 min-h-[44px] text-sm tabular-nums text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
-                        @error('paymentContractedAmount')
-                            <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
-                        @enderror
-                    </div>
-
-                    <div>
-                        <label for="payment_paid_amount" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                            Valor Já Pago (R$)
-                        </label>
-                        <input id="payment_paid_amount"
-                               type="number"
-                               step="0.01"
-                               min="0"
-                               wire:model="paymentPaidAmount"
-                               class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-2.5 min-h-[44px] text-sm tabular-nums text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
-                        @error('paymentPaidAmount')
-                            <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
-                        @enderror
-                    </div>
-
-                    <div class="pt-3 border-t border-[#EAE0DA] flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5">
-                        <button type="button"
-                                wire:click="closePaymentModal"
-                                class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-5 py-2.5 min-h-[44px] text-sm font-medium text-[#2C2523] hover:border-[#C25E38] cursor-pointer">
-                            Cancelar
-                        </button>
-                        <button type="submit"
-                                wire:loading.attr="disabled"
-                                wire:target="saveVendorPayment"
-                                class="inline-flex items-center justify-center rounded-xl bg-[#5A8F7B] px-6 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#497866] transition-colors cursor-pointer disabled:opacity-60">
-                            <span wire:loading.remove wire:target="saveVendorPayment">Salvar Pagamento</span>
-                            <span wire:loading wire:target="saveVendorPayment">Salvando...</span>
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    @endif
 </div>

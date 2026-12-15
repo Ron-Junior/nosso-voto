@@ -26,10 +26,11 @@ class VendorDetailModal extends Component
     #[On('open-vendor-details')]
     public function open(int $vendorProfileId, string $preferredCategory = ''): void
     {
-        $profile = VendorProfile::query()->findOrFail($vendorProfileId);
-        $this->vendorId = $profile->id;
+        $this->vendorId = $vendorProfileId;
         $this->preferredCategory = $preferredCategory;
         unset($this->selectedVendor, $this->isLinkedToCoupleWedding);
+
+        abort_if($this->selectedVendor === null, 404);
     }
 
     public function close(): void
@@ -101,4 +102,3 @@ class VendorDetailModal extends Component
         return view('livewire.vendor.vendor-detail-modal');
     }
 }
-

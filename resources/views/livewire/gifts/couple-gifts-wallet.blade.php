@@ -2,14 +2,9 @@
      x-data="{
          publicUrl: @js($publicGiftsUrl),
          copyPublicLink() {
-             if (navigator.clipboard && navigator.clipboard.writeText) {
-                 navigator.clipboard.writeText(this.publicUrl);
-             }
-             $wire.notifyPublicLinkCopied();
+             window.copyToClipboard(this.publicUrl, 'Link da sua lista de presentes copiado para a área de transferência.');
          }
-     }"
-     @keydown.escape.window="if ($wire.showGiftModal) { $wire.closeGiftModal(); }">
-    <x-toast :message="$statusMessage" />
+     }">
 
     {{-- Header & Shareable Public Link --}}
     <header class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-sm space-y-4">
@@ -35,7 +30,7 @@
                 </a>
 
                 <button type="button"
-                        wire:click="openNewGiftModal"
+                        @click="$dispatch('open-modal', { modal: 'gifts.item-form', title: 'Novo Presente', maxWidth: 'lg' })"
                         class="inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-5 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors cursor-pointer">
                     + Novo Presente
                 </button>
@@ -180,7 +175,7 @@
                 </div>
 
                 <button type="button"
-                        wire:click="openNewGiftModal"
+                        @click="$dispatch('open-modal', { modal: 'gifts.item-form', title: 'Novo Presente', maxWidth: 'lg' })"
                         class="inline-flex items-center justify-center rounded-xl border border-[#C25E38] bg-[#F9EBE6] px-4 py-2.5 min-h-[44px] text-sm font-semibold text-[#C25E38] hover:bg-[#C25E38] hover:text-white transition-colors cursor-pointer shrink-0">
                     + Adicionar Presente
                 </button>
@@ -195,7 +190,7 @@
                         Crie cotas de lua de mel, jantares ou itens para a casa nova com simulação transparente do valor líquido.
                     </p>
                     <button type="button"
-                            wire:click="openNewGiftModal"
+                            @click="$dispatch('open-modal', { modal: 'gifts.item-form', title: 'Novo Presente', maxWidth: 'lg' })"
                             class="inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-5 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors cursor-pointer">
                         Cadastrar Primeiro Presente
                     </button>
@@ -267,7 +262,7 @@
 
                             <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-[#EAE0DA]">
                                 <button type="button"
-                                        wire:click="editGiftItem({{ $item->id }})"
+                                        @click="$dispatch('open-modal', { modal: 'gifts.item-form', title: 'Editar Presente', params: { giftId: {{ $item->id }} }, maxWidth: 'lg' })"
                                         class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-3.5 py-2 min-h-[44px] text-xs font-semibold text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors cursor-pointer">
                                     Editar
                                 </button>
@@ -289,6 +284,12 @@
                         </article>
                     @endforeach
                 </div>
+
+                @if ($islandGiftItems->hasPages())
+                    <div class="pt-2">
+                        {{ $islandGiftItems->links() }}
+                    </div>
+                @endif
             @endif
         </section>
     @endisland
@@ -379,7 +380,7 @@
                     </label>
                     @if ((float) $wedding->wallet_balance_available > 0)
                         <button type="button"
-                                wire:click="fillMaxWithdrawal"
+                                @click="$wire.withdrawal_amount = '{{ number_format((float) $wedding->wallet_balance_available, 2, '.', '') }}'"
                                 class="text-xs font-semibold text-[#C25E38] hover:text-[#A84D2B] cursor-pointer">
                             Usar saldo total
                         </button>
@@ -441,6 +442,12 @@
                         </article>
                     @endforeach
                 </div>
+
+                @if ($islandWithdrawals->hasPages())
+                    <div class="pt-2">
+                        {{ $islandWithdrawals->links() }}
+                    </div>
+                @endif
             </section>
         @endif
     @endisland
@@ -501,199 +508,13 @@
                         </article>
                     @endforeach
                 </div>
+
+                @if ($islandPaidPurchases->hasPages())
+                    <div class="pt-2">
+                        {{ $islandPaidPurchases->links() }}
+                    </div>
+                @endif
             @endif
         </section>
     @endisland
-
-    {{-- Gift Item Create / Edit Modal --}}
-    @if ($showGiftModal)
-        <div class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#2C2523]/50 p-0 sm:p-4"
-             role="dialog"
-             aria-modal="true">
-            <div class="w-full sm:max-w-lg max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-xl space-y-5">
-                <div class="flex items-center justify-between gap-3">
-                    <h2 class="font-serif text-xl font-semibold text-[#2C2523]">
-                        {{ $editingGiftId !== null ? 'Editar Presente' : 'Novo Presente' }}
-                    </h2>
-                    <button type="button"
-                            wire:click="closeGiftModal"
-                            class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-[#6E625F] hover:bg-[#FBF9F7] hover:text-[#2C2523] cursor-pointer">
-                        ✕
-                    </button>
-                </div>
-
-                <form wire:submit="saveGiftItem" class="space-y-4">
-                    <div>
-                        <label for="gift_title" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                            Título do Presente
-                        </label>
-                        <input id="gift_title"
-                               type="text"
-                               wire:model="title"
-                               placeholder="Ex.: Jantar Romântico em Paris"
-                               class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-3 min-h-[48px] text-sm text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
-                        @error('title')
-                            <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
-                        @enderror
-                    </div>
-
-                    <div class="grid gap-4 sm:grid-cols-2">
-                        <div>
-                            <label for="gift_category" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                                Categoria
-                            </label>
-                            <select id="gift_category"
-                                    wire:model="category"
-                                    class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-3 min-h-[48px] text-sm text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
-                                @foreach ($categoryLabels as $catKey => $catLabel)
-                                    <option value="{{ $catKey }}">{{ $catLabel }}</option>
-                                @endforeach
-                            </select>
-                            @error('category')
-                                <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
-                            @enderror
-                        </div>
-
-                        <div>
-                            <label for="gift_quota_total" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                                Quantidade de Cotas
-                            </label>
-                            <input id="gift_quota_total"
-                                   type="number"
-                                   min="1"
-                                   max="500"
-                                   wire:model="quota_total"
-                                   class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-3 min-h-[48px] text-sm tabular-nums text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
-                            @error('quota_total')
-                                <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
-                            @enderror
-                        </div>
-                    </div>
-
-                    @php($previewBreakdown = $this->previewBreakdown)
-                    <div class="space-y-4"
-                         x-data="{
-                             price: $wire.entangle('base_price'),
-                             feePercent: @js($feePercent),
-                             numericPrice() {
-                                 const parsed = parseFloat(String(this.price || '0').replace(',', '.'));
-                                 return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
-                             },
-                             feeAmount() {
-                                 return Math.round(this.numericPrice() * (this.feePercent / 100) * 100) / 100;
-                             },
-                             netAmount() {
-                                 return Math.max(0, Math.round((this.numericPrice() - this.feeAmount()) * 100) / 100);
-                             },
-                             formatBrl(value) {
-                                 return value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-                             }
-                         }">
-                        <div>
-                            <label for="gift_base_price" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                                Valor Exibido ao Convidado (R$)
-                            </label>
-                            <input id="gift_base_price"
-                                   type="number"
-                                   step="0.01"
-                                   min="10"
-                                   wire:model="base_price"
-                                   class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-3 min-h-[48px] text-sm font-semibold tabular-nums text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
-                            @error('base_price')
-                                <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
-                            @enderror
-                        </div>
-
-                        {{-- Live Fee Absorption Simulation for Couple --}}
-                        <div class="rounded-2xl border border-[#EAE0DA] bg-[#FBF9F7] p-4 space-y-2">
-                            <p class="text-xs font-semibold uppercase tracking-wider text-[#C25E38]">
-                                Simulação por Cota (Desconto Automático)
-                            </p>
-                            <div class="flex items-center justify-between text-sm tabular-nums">
-                                <span class="text-[#6E625F]">Convidado vê e paga</span>
-                                <span class="font-semibold text-[#2C2523]"
-                                      x-text="'R$ ' + formatBrl(numericPrice())">R$ {{ number_format((float) $previewBreakdown['gross_amount'], 2, ',', '.') }}</span>
-                            </div>
-                            <div class="flex items-center justify-between text-sm tabular-nums">
-                                <span class="text-[#6E625F]">Taxa automática ({{ number_format((float) $previewBreakdown['fee_percent'], 2, ',', '.') }}%)</span>
-                                <span class="font-semibold text-[#C25E38]"
-                                      x-text="'- R$ ' + formatBrl(feeAmount())">- R$ {{ number_format((float) $previewBreakdown['platform_fee_amount'], 2, ',', '.') }}</span>
-                            </div>
-                            <div class="pt-2 border-t border-[#EAE0DA] flex items-center justify-between text-sm tabular-nums">
-                                <span class="font-semibold text-[#2C2523]">Você recebe na Carteira Pix</span>
-                                <span class="text-base font-bold text-[#5A8F7B]"
-                                      x-text="'R$ ' + formatBrl(netAmount())">R$ {{ number_format((float) $previewBreakdown['net_couple_amount'], 2, ',', '.') }}</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div>
-                        <label for="gift_description" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                            Descrição Carinhosa (opcional)
-                        </label>
-                        <textarea id="gift_description"
-                                  rows="3"
-                                  wire:model="description"
-                                  placeholder="Conte aos convidados como esse presente vai tornar o momento especial..."
-                                  class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-3 text-sm text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none"></textarea>
-                        @error('description')
-                            <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
-                        @enderror
-                    </div>
-
-                    <div>
-                        <label for="gift_image_url" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                            URL da Foto (opcional)
-                        </label>
-                        <input id="gift_image_url"
-                               type="url"
-                               wire:model="image_url"
-                               placeholder="https://..."
-                               
-                               class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-3 min-h-[48px] text-sm text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
-                        @error('image_url')
-                            <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
-                        @enderror
-                    </div>
-
-                    @if (! $wedding->hasAcknowledgedGiftFee())
-                        <div class="rounded-xl border border-[#C25E38]/40 bg-[#F9EBE6]/50 p-3.5 space-y-2">
-                            <label class="flex items-start gap-2.5 cursor-pointer">
-                                <input type="checkbox"
-                                       wire:model="feeAcknowledgedCheckbox"
-                                       class="mt-1 h-4 w-4 rounded border-[#EAE0DA] text-[#C25E38] focus:ring-[#C25E38]">
-                                <span class="text-xs text-[#2C2523] leading-relaxed">
-                                    Estou ciente de que a taxa de <strong class="tabular-nums">{{ number_format($feePercent, 2, ',', '.') }}%</strong> é descontada automaticamente e não é exibida nem cobrada do convidado.
-                                </span>
-                            </label>
-                            @error('feeAcknowledgedCheckbox')
-                                <p class="text-xs font-medium text-red-600">{{ $message }}</p>
-                            @enderror
-                        </div>
-                    @endif
-
-                    <label class="flex items-center gap-2.5 cursor-pointer">
-                        <input type="checkbox"
-                               wire:model="is_active"
-                               class="h-4 w-4 rounded border-[#EAE0DA] text-[#C25E38] focus:ring-[#C25E38]">
-                        <span class="text-sm text-[#2C2523]">Exibir presente na página pública</span>
-                    </label>
-
-                    <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 pt-2">
-                        <button type="button"
-                                wire:click="closeGiftModal"
-                                class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-5 py-2.5 min-h-[44px] text-sm font-medium text-[#2C2523] hover:border-[#C25E38] cursor-pointer">
-                            Cancelar
-                        </button>
-                        <button type="submit"
-                                wire:loading.attr="disabled"
-                                wire:target="saveGiftItem"
-                                class="inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-6 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors cursor-pointer disabled:opacity-60">
-                            {{ $editingGiftId !== null ? 'Salvar Alterações' : 'Cadastrar Presente' }}
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    @endif
 </div>

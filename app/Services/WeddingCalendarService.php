@@ -7,7 +7,6 @@ use App\Models\WeddingChecklistItem;
 use App\Models\WeddingEvent;
 use Closure;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 
 class WeddingCalendarService
@@ -239,10 +238,6 @@ class WeddingCalendarService
         string $typeFilter = 'all',
         string $statusFilter = 'all',
     ): Collection {
-        if (! Schema::hasTable('wedding_checklist_items')) {
-            return collect();
-        }
-
         if ($typeFilter !== 'all' && $typeFilter !== 'checklist') {
             return collect();
         }
@@ -276,10 +271,6 @@ class WeddingCalendarService
         string $typeFilter = 'all',
         string $statusFilter = 'all',
     ): Collection {
-        if (! Schema::hasTable('wedding_checklist_items')) {
-            return collect();
-        }
-
         if ($typeFilter !== 'all' && $typeFilter !== 'checklist') {
             return collect();
         }

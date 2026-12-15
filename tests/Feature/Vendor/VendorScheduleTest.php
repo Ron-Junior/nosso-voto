@@ -3,7 +3,7 @@
 namespace Tests\Feature\Vendor;
 
 use App\Livewire\Dashboard\UserPanel;
-use App\Livewire\Vendor\VendorDashboard;
+use App\Livewire\Vendor\Modals\ScheduleEntryModal;
 use App\Livewire\Vendor\VendorProfileModal;
 use App\Livewire\Vendor\VendorSchedule;
 use App\Models\User;
@@ -97,7 +97,7 @@ class VendorScheduleTest extends TestCase
 
         $this->assertSame('atelie-luz-arte-2', $secondProfile->slug);
 
-        // Editing existing profile via VendorProfileModal + VendorDashboard alias works
+        // Editing existing profile via VendorProfileModal + UserPanel works
         $this->actingAs($vendorUser);
         Livewire::test(VendorProfileModal::class)
             ->call('openProfileModal')
@@ -108,7 +108,7 @@ class VendorScheduleTest extends TestCase
             ->assertDispatched('vendor-profile-updated')
             ->assertDispatched('toast', message: 'Perfil profissional atualizado com sucesso.');
 
-        Livewire::test(VendorDashboard::class)
+        Livewire::test(UserPanel::class)
             ->assertSee('Ateliê Luz & Arte Studio')
             ->assertSee('R$ 4.800,00');
 
@@ -122,9 +122,7 @@ class VendorScheduleTest extends TestCase
 
         $eventDate = now()->addDays(18)->toDateString();
 
-        Livewire::test(VendorSchedule::class)
-            ->call('openNewScheduleModal')
-            ->assertSet('showScheduleModal', true)
+        Livewire::test(ScheduleEntryModal::class)
             ->set('couple_names', 'Ana & Lucas')
             ->set('event_date', $eventDate)
             ->set('event_city', 'São Paulo - SP')
@@ -136,10 +134,13 @@ class VendorScheduleTest extends TestCase
             ->set('paid_amount', '2500.00')
             ->set('status', WeddingVendor::STATUS_CONTRACTED)
             ->set('notes', 'Serviço completo para 150 convidados.')
-            ->call('saveScheduleEntry')
+            ->call('save')
             ->assertHasNoErrors()
-            ->assertSet('showScheduleModal', false)
+            ->assertDispatched('vendor-schedule-updated')
             ->assertDispatched('toast', message: 'Casamento adicionado à agenda com sucesso.')
+            ->assertDispatched('close-modal');
+
+        Livewire::test(VendorSchedule::class)
             ->assertSee('Em 18 dias • Ana & Lucas • São Paulo - SP')
             ->assertSee('Cadastro Manual')
             ->assertSee('Fazenda Vila Rica')
@@ -179,13 +180,15 @@ class VendorScheduleTest extends TestCase
         $this->assertSame(0, User::query()->where('role', User::ROLE_COUPLE)->count());
         $this->assertDatabaseCount('weddings', 0);
 
-        Livewire::test(VendorSchedule::class)
-            ->call('editScheduleEntry', $entry->id)
+        Livewire::test(ScheduleEntryModal::class, ['entryId' => $entry->id])
             ->set('paid_amount', '8500.00')
             ->set('status', WeddingVendor::STATUS_PAID)
             ->set('notes', 'Contrato integralmente quitado.')
-            ->call('saveScheduleEntry')
+            ->call('save')
             ->assertHasNoErrors()
+            ->assertDispatched('vendor-schedule-updated');
+
+        Livewire::test(VendorSchedule::class)
             ->assertSee('Contrato integralmente quitado.')
             ->call('deleteScheduleEntry', $entry->id)
             ->assertDispatched('toast', message: 'Casamento removido da sua agenda.')
@@ -360,17 +363,18 @@ class VendorScheduleTest extends TestCase
         $this->actingAs($vendorUserA);
 
         // Update paid_amount, status, and notes on manual entry
-        Livewire::test(VendorSchedule::class)
-            ->call('editScheduleEntry', $manualEntry->id)
-            ->assertSet('showScheduleModal', true)
-            ->assertSet('editingEntryId', $manualEntry->id)
+        Livewire::test(ScheduleEntryModal::class, ['entryId' => $manualEntry->id])
+            ->assertSet('entryId', $manualEntry->id)
             ->set('paid_amount', '10000.00')
             ->set('status', WeddingVendor::STATUS_PAID)
             ->set('notes', 'Saldo final quitado via Pix.')
-            ->call('saveScheduleEntry')
+            ->call('save')
             ->assertHasNoErrors()
-            ->assertSet('showScheduleModal', false)
+            ->assertDispatched('vendor-schedule-updated')
             ->assertDispatched('toast', message: 'Casamento na agenda atualizado com sucesso.')
+            ->assertDispatched('close-modal');
+
+        Livewire::test(VendorSchedule::class)
             ->assertSee('Saldo final quitado via Pix.')
             ->assertSee('Quitado');
 
@@ -385,11 +389,10 @@ class VendorScheduleTest extends TestCase
             ->assertDispatched('toast', message: 'Status de Clara & Rodrigo atualizado para Quitado.');
 
         // Edit platform entry preserves couple's private estimated_amount
-        Livewire::test(VendorSchedule::class)
-            ->call('editScheduleEntry', $platformEntry->id)
+        Livewire::test(ScheduleEntryModal::class, ['entryId' => $platformEntry->id])
             ->set('paid_amount', '12000.00')
             ->set('notes', 'Pagamento integral confirmado.')
-            ->call('saveScheduleEntry')
+            ->call('save')
             ->assertHasNoErrors();
 
         $platformEntry->refresh();
@@ -402,8 +405,7 @@ class VendorScheduleTest extends TestCase
         VendorProfile::factory()->create(['user_id' => $vendorUserB->id]);
         $this->actingAs($vendorUserB);
 
-        Livewire::test(VendorSchedule::class)
-            ->call('editScheduleEntry', $manualEntry->id)
+        Livewire::test(ScheduleEntryModal::class, ['entryId' => $manualEntry->id])
             ->assertNotFound();
 
         Livewire::test(VendorSchedule::class)
@@ -561,16 +563,13 @@ class VendorScheduleTest extends TestCase
 
         $this->actingAs($vendorUser);
 
-        Livewire::test(VendorSchedule::class)
-            ->call('openNewScheduleModal')
+        Livewire::test(ScheduleEntryModal::class)
             ->set('couple_names', '')
             ->set('contact_email', 'email-invalido')
             ->set('contracted_amount', '-50.00')
             ->set('paid_amount', '-10.00')
-            ->call('saveScheduleEntry')
-            ->assertHasErrors(['couple_names', 'contact_email', 'contracted_amount', 'paid_amount'])
-            ->call('closeScheduleModal')
-            ->assertSet('showScheduleModal', false);
+            ->call('save')
+            ->assertHasErrors(['couple_names', 'contact_email', 'contracted_amount', 'paid_amount']);
     }
 
     public function test_vendor_schedule_skips_unused_platform_settings_and_contact_email_queries(): void

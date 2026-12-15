@@ -59,122 +59,102 @@
     </section>
 
     @if ($isCerimonialista)
-        {{-- Executive Summary Cards --}}
-        <section class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-label="Resumo executivo do casamento">
-            <article class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 shadow-sm space-y-1.5">
-                <p class="text-xs font-semibold uppercase tracking-wider text-[#6E625F]">Total de Fornecedores</p>
-                <p class="font-serif text-2xl font-semibold tabular-nums text-[#2C2523]">
-                    {{ $totalVendorsCount }}
-                </p>
-                <p class="text-xs text-[#6E625F]">
-                    {{ $totalVendorsCount === 1 ? 'Serviço vinculado ao evento' : 'Serviços vinculados ao evento' }}
-                </p>
-            </article>
+        @island(name: 'executive-summary')
+            @php
+                $summary = $this->executiveSummary;
+            @endphp
+            {{-- Executive Summary Cards --}}
+            <div class="space-y-6">
+                <section class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-label="Resumo executivo do casamento">
+                    <x-ui.stat-card label="Total de Fornecedores" :value="$summary['totalVendorsCount']">
+                        <p class="text-xs text-[#6E625F]">
+                            {{ $summary['totalVendorsCount'] === 1 ? 'Serviço vinculado ao evento' : 'Serviços vinculados ao evento' }}
+                        </p>
+                    </x-ui.stat-card>
 
-            <article class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 shadow-sm space-y-1.5">
-                <p class="text-xs font-semibold uppercase tracking-wider text-[#6E625F]">Em Cotação</p>
-                <p class="font-serif text-2xl font-semibold tabular-nums text-[#2C2523]">
-                    {{ $quotingCount }}
-                </p>
-                <p class="text-xs text-[#6E625F]">Aguardando definição</p>
-            </article>
+                    <x-ui.stat-card label="Em Cotação" :value="$summary['quotingCount']" hint="Aguardando definição" />
 
-            <article class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 shadow-sm space-y-1.5">
-                <p class="text-xs font-semibold uppercase tracking-wider text-[#6E625F]">Contratados</p>
-                <p class="font-serif text-2xl font-semibold tabular-nums text-[#C25E38]">
-                    {{ $contractedCount }}
-                </p>
-                <p class="text-xs text-[#6E625F]">Com contrato em andamento</p>
-            </article>
+                    <x-ui.stat-card label="Contratados" accent="terracotta" :value="$summary['contractedCount']" hint="Com contrato em andamento" />
 
-            <article class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 shadow-sm space-y-1.5">
-                <p class="text-xs font-semibold uppercase tracking-wider text-[#6E625F]">Quitados</p>
-                <p class="font-serif text-2xl font-semibold tabular-nums text-[#5A8F7B]">
-                    {{ $paidCount }}
-                </p>
-                <p class="text-xs text-[#6E625F]">Pagamentos integralizados</p>
-            </article>
-        </section>
+                    <x-ui.stat-card label="Quitados" accent="sage" :value="$summary['paidCount']" hint="Pagamentos integralizados" />
+                </section>
 
-        {{-- Consolidated Contract Financial Summary --}}
-        <section class="grid gap-4 sm:grid-cols-3" aria-label="Resumo financeiro dos contratos">
-            <article class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 shadow-sm space-y-1">
-                <p class="text-xs font-semibold uppercase tracking-wider text-[#6E625F]">Total Fechado nos Contratos</p>
-                <p class="font-serif text-xl font-semibold tabular-nums text-[#2C2523]">
-                    R$ {{ number_format($totalContracted, 2, ',', '.') }}
-                </p>
-            </article>
+                {{-- Consolidated Contract Financial Summary --}}
+                <section class="grid gap-4 sm:grid-cols-3" aria-label="Resumo financeiro dos contratos">
+                    <x-ui.stat-card label="Total Fechado nos Contratos" value-class="text-xl" :value="'R$ '.number_format($summary['totalContracted'], 2, ',', '.')" />
 
-            <article class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 shadow-sm space-y-1">
-                <p class="text-xs font-semibold uppercase tracking-wider text-[#6E625F]">Total Já Pago</p>
-                <p class="font-serif text-xl font-semibold tabular-nums text-[#5A8F7B]">
-                    R$ {{ number_format($totalPaid, 2, ',', '.') }}
-                </p>
-            </article>
+                    <x-ui.stat-card label="Total Já Pago" accent="sage" value-class="text-xl" :value="'R$ '.number_format($summary['totalPaid'], 2, ',', '.')" />
 
-            <article class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 shadow-sm space-y-1">
-                <p class="text-xs font-semibold uppercase tracking-wider text-[#6E625F]">Saldo a Pagar</p>
-                <p class="font-serif text-xl font-semibold tabular-nums text-[#2C2523]">
-                    R$ {{ number_format($remainingToPay, 2, ',', '.') }}
-                </p>
-            </article>
-        </section>
+                    <x-ui.stat-card label="Saldo a Pagar" value-class="text-xl" :value="'R$ '.number_format($summary['remainingToPay'], 2, ',', '.')" />
+                </section>
+            </div>
+        @endisland
 
         {{-- Section Tabs --}}
-        <div class="flex flex-wrap gap-2" role="tablist" aria-label="Áreas da cerimonialista">
-            <button type="button"
-                    role="tab"
-                    aria-selected="{{ $activeSection === 'vendors' ? 'true' : 'false' }}"
-                    wire:click="setActiveSection('vendors')"
-                    class="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 min-h-[44px] text-sm font-semibold transition-colors cursor-pointer {{ $activeSection === 'vendors' ? 'bg-[#C25E38] text-white' : 'border border-[#EAE0DA] bg-[#FFFFFF] text-[#2C2523] hover:border-[#C25E38]' }}">
-                <span>Fornecedores</span>
-                <span class="rounded-lg px-2 py-0.5 text-xs tabular-nums {{ $activeSection === 'vendors' ? 'bg-white/20 text-white' : 'bg-[#FBF9F7] text-[#6E625F]' }}">
-                    {{ $totalVendorsCount }}
-                </span>
-            </button>
-
-            <button type="button"
-                    role="tab"
-                    aria-selected="{{ $activeSection === 'checklist' ? 'true' : 'false' }}"
-                    wire:click="setActiveSection('checklist')"
-                    class="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 min-h-[44px] text-sm font-semibold transition-colors cursor-pointer {{ $activeSection === 'checklist' ? 'bg-[#C25E38] text-white' : 'border border-[#EAE0DA] bg-[#FFFFFF] text-[#2C2523] hover:border-[#C25E38]' }}">
-                <span>Checklist do Grande Dia</span>
-                @if ($checklistSummary !== null)
-                    <span class="rounded-lg px-2 py-0.5 text-xs tabular-nums {{ $activeSection === 'checklist' ? 'bg-white/20 text-white' : 'bg-[#FBF9F7] text-[#6E625F]' }}">
-                        {{ $checklistSummary['completed_items'] }}/{{ $checklistSummary['total_items'] }}
-                    </span>
-                @endif
-            </button>
-
-            <button type="button"
-                    role="tab"
-                    aria-selected="{{ $activeSection === 'calendar' ? 'true' : 'false' }}"
-                    wire:click="setActiveSection('calendar')"
-                    class="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 min-h-[44px] text-sm font-semibold transition-colors cursor-pointer {{ $activeSection === 'calendar' ? 'bg-[#C25E38] text-white' : 'border border-[#EAE0DA] bg-[#FFFFFF] text-[#2C2523] hover:border-[#C25E38]' }}">
-                <span>Calendário do Casamento</span>
-                <span class="rounded-lg px-2 py-0.5 text-xs tabular-nums {{ $activeSection === 'calendar' ? 'bg-white/20 text-white' : 'bg-[#FBF9F7] text-[#6E625F]' }}">
-                    {{ $calendarScheduledCount }}
-                </span>
-            </button>
-
-            @if ($supportsPinterestMoodboard)
+        @island(name: 'tab-counters')
+            @php
+                $accessVendor = $this->accessVendor;
+                $activeSection = $this->activeSection;
+                $supportsPinterestMoodboard = $accessVendor->supportsPinterestMoodboard();
+                $totalVendorsCount = $this->executiveSummary['totalVendorsCount'];
+                $checklistSummary = $this->checklistSummary;
+                $calendarScheduledCount = $this->calendarScheduledCount;
+                $pinterestTotalCount = $supportsPinterestMoodboard ? $this->pinterestTotalCount : 0;
+            @endphp
+            <div class="flex flex-wrap gap-2" role="tablist" aria-label="Áreas da cerimonialista">
                 <button type="button"
                         role="tab"
-                        aria-selected="{{ $activeSection === 'inspirations' ? 'true' : 'false' }}"
-                        wire:click="setActiveSection('inspirations')"
-                        class="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 min-h-[44px] text-sm font-semibold transition-colors cursor-pointer {{ $activeSection === 'inspirations' ? 'bg-[#C25E38] text-white' : 'border border-[#EAE0DA] bg-[#FFFFFF] text-[#2C2523] hover:border-[#C25E38]' }}">
-                    <span>Inspirações</span>
-                    <span class="rounded-lg px-2 py-0.5 text-xs tabular-nums {{ $activeSection === 'inspirations' ? 'bg-white/20 text-white' : 'bg-[#FBF9F7] text-[#6E625F]' }}">
-                        {{ $pinterestTotalCount }}
+                        aria-selected="{{ $activeSection === 'vendors' ? 'true' : 'false' }}"
+                        wire:click="setActiveSection('vendors')"
+                        class="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 min-h-[44px] text-sm font-semibold transition-colors cursor-pointer {{ $activeSection === 'vendors' ? 'bg-[#C25E38] text-white' : 'border border-[#EAE0DA] bg-[#FFFFFF] text-[#2C2523] hover:border-[#C25E38]' }}">
+                    <span>Fornecedores</span>
+                    <span class="rounded-lg px-2 py-0.5 text-xs tabular-nums {{ $activeSection === 'vendors' ? 'bg-white/20 text-white' : 'bg-[#FBF9F7] text-[#6E625F]' }}">
+                        {{ $totalVendorsCount }}
                     </span>
                 </button>
-            @endif
-        </div>
+
+                <button type="button"
+                        role="tab"
+                        aria-selected="{{ $activeSection === 'checklist' ? 'true' : 'false' }}"
+                        wire:click="setActiveSection('checklist')"
+                        class="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 min-h-[44px] text-sm font-semibold transition-colors cursor-pointer {{ $activeSection === 'checklist' ? 'bg-[#C25E38] text-white' : 'border border-[#EAE0DA] bg-[#FFFFFF] text-[#2C2523] hover:border-[#C25E38]' }}">
+                    <span>Checklist do Grande Dia</span>
+                    @if ($checklistSummary !== null)
+                        <span class="rounded-lg px-2 py-0.5 text-xs tabular-nums {{ $activeSection === 'checklist' ? 'bg-white/20 text-white' : 'bg-[#FBF9F7] text-[#6E625F]' }}">
+                            {{ $checklistSummary['completed_items'] }}/{{ $checklistSummary['total_items'] }}
+                        </span>
+                    @endif
+                </button>
+
+                <button type="button"
+                        role="tab"
+                        aria-selected="{{ $activeSection === 'calendar' ? 'true' : 'false' }}"
+                        wire:click="setActiveSection('calendar')"
+                        class="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 min-h-[44px] text-sm font-semibold transition-colors cursor-pointer {{ $activeSection === 'calendar' ? 'bg-[#C25E38] text-white' : 'border border-[#EAE0DA] bg-[#FFFFFF] text-[#2C2523] hover:border-[#C25E38]' }}">
+                    <span>Calendário do Casamento</span>
+                    <span class="rounded-lg px-2 py-0.5 text-xs tabular-nums {{ $activeSection === 'calendar' ? 'bg-white/20 text-white' : 'bg-[#FBF9F7] text-[#6E625F]' }}">
+                        {{ $calendarScheduledCount }}
+                    </span>
+                </button>
+
+                @if ($supportsPinterestMoodboard)
+                    <button type="button"
+                            role="tab"
+                            aria-selected="{{ $activeSection === 'inspirations' ? 'true' : 'false' }}"
+                            wire:click="setActiveSection('inspirations')"
+                            class="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 min-h-[44px] text-sm font-semibold transition-colors cursor-pointer {{ $activeSection === 'inspirations' ? 'bg-[#C25E38] text-white' : 'border border-[#EAE0DA] bg-[#FFFFFF] text-[#2C2523] hover:border-[#C25E38]' }}">
+                        <span>Inspirações</span>
+                        <span class="rounded-lg px-2 py-0.5 text-xs tabular-nums {{ $activeSection === 'inspirations' ? 'bg-white/20 text-white' : 'bg-[#FBF9F7] text-[#6E625F]' }}">
+                            {{ $pinterestTotalCount }}
+                        </span>
+                    </button>
+                @endif
+            </div>
+        @endisland
 
         @if ($activeSection === 'vendors')
             <livewire:wedding.access.cerimonialista-vendors-tab
                 :token="$token"
-                :open-on-mount="$openNewVendorOnMount"
                 :key="'access-vendors-'.$token" />
         @elseif ($activeSection === 'checklist')
             <livewire:wedding.access.cerimonialista-checklist-tab

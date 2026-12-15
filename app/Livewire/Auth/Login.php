@@ -30,6 +30,7 @@ class Login extends Component
         ]);
 
         if (! Auth::attempt($credentials, $this->remember)) {
+            $this->reset('password');
             $this->addError('email', 'Credenciais inválidas. Verifique seu e-mail e senha.');
 
             return;

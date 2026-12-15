@@ -117,4 +117,30 @@ class PerformanceSupportTest extends TestCase
 
         $this->assertNotSame($first, $nextRequest);
     }
+
+    public function test_static_js_brazil_locations_matches_php_brazil_locations(): void
+    {
+        $jsPath = resource_path('js/brazil-locations.js');
+        $this->assertFileExists($jsPath);
+
+        $contents = file_get_contents($jsPath);
+        $this->assertIsString($contents);
+
+        $jsonStart = strpos($contents, '{');
+        $jsonEnd = strrpos($contents, '}');
+        $this->assertNotFalse($jsonStart);
+        $this->assertNotFalse($jsonEnd);
+
+        $decoded = json_decode(substr($contents, $jsonStart, $jsonEnd - $jsonStart + 1), true);
+        $this->assertSame(BrazilLocations::allCitiesByState(), $decoded);
+    }
+
+    public function test_global_toast_component_listens_for_livewire_and_client_toast_events(): void
+    {
+        $html = view('components.toast', ['listen' => true])->render();
+
+        $this->assertStringContainsString('@toast.window', $html);
+        $this->assertStringContainsString('@client-toast.window', $html);
+        $this->assertStringContainsString('data-toast-listener', $html);
+    }
 }

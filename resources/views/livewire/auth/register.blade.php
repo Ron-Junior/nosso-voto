@@ -1,31 +1,9 @@
 <div class="max-w-lg mx-auto"
      x-data="{
          role: $wire.entangle('role'),
-         citiesMap: @js($citiesByState),
          syncCityOptions(selectEl, uf, preferredCity = '') {
-             if (!selectEl) return;
-             const normalizedUf = String(uf || '').trim().toUpperCase();
-             const cities = this.citiesMap[normalizedUf] || [];
              const currentCity = preferredCity !== '' ? preferredCity : ($wire.city || '');
-             selectEl.innerHTML = '';
-             const placeholder = document.createElement('option');
-             placeholder.value = '';
-             placeholder.textContent = cities.length === 0 ? 'Selecione o estado primeiro' : 'Selecione a cidade';
-             selectEl.appendChild(placeholder);
-             for (const cityName of cities) {
-                 const opt = document.createElement('option');
-                 opt.value = cityName;
-                 opt.textContent = cityName;
-                 selectEl.appendChild(opt);
-             }
-             selectEl.disabled = cities.length === 0;
-             if (cities.includes(currentCity)) {
-                 selectEl.value = currentCity;
-                 $wire.city = currentCity;
-             } else {
-                 selectEl.value = '';
-                 $wire.city = '';
-             }
+             $wire.city = window.syncBrazilCitySelect(selectEl, uf, currentCity, 'Selecione o estado primeiro', 'Selecione a cidade');
          }
      }">
     <div class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 sm:p-8 shadow-sm space-y-6">

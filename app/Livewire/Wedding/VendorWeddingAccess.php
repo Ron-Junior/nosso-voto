@@ -5,6 +5,7 @@ namespace App\Livewire\Wedding;
 use App\Models\Wedding;
 use App\Models\WeddingEvent;
 use App\Models\WeddingVendor;
+use App\Services\InviteTokenAccessResolver;
 use App\Services\WeddingChecklistService;
 use Illuminate\Contracts\View\View;
 use Livewire\Attributes\Computed;
@@ -23,8 +24,6 @@ class VendorWeddingAccess extends Component
     #[Url(as: 'aba', except: 'vendors')]
     public string $activeSection = 'vendors';
 
-    public bool $openNewVendorOnMount = false;
-
     public function mount(string $token): void
     {
         $this->token = $token;
@@ -38,14 +37,7 @@ class VendorWeddingAccess extends Component
     #[Computed]
     public function accessVendor(): WeddingVendor
     {
-        $vendor = WeddingVendor::query()
-            ->with('wedding')
-            ->where('invite_token', $this->token)
-            ->firstOrFail();
-
-        abort_if($vendor->wedding === null, 404);
-
-        return $vendor;
+        return app(InviteTokenAccessResolver::class)->resolve($this->token);
     }
 
     #[Computed]
@@ -134,10 +126,10 @@ class VendorWeddingAccess extends Component
     public function setActiveSection(string $section): void
     {
         $this->authorizeCerimonialistaAccess();
-        $this->openNewVendorOnMount = false;
         $this->activeSection = in_array($section, ['vendors', 'checklist', 'calendar', 'inspirations'], true)
             ? $section
             : 'vendors';
+        $this->renderIsland('tab-counters');
     }
 
     #[On('access-switch-section')]
@@ -149,33 +141,36 @@ class VendorWeddingAccess extends Component
     public function openNewVendorFromHeader(): void
     {
         $this->authorizeCerimonialistaAccess();
-
-        if ($this->activeSection === 'vendors') {
-            $this->dispatch('open-new-vendor-modal');
-
-            return;
-        }
-
         $this->activeSection = 'vendors';
-        $this->openNewVendorOnMount = true;
+        $this->dispatch(
+            'open-modal',
+            modal: 'wedding.vendor-form',
+            title: 'Adicionar Fornecedor para o Casal',
+            maxWidth: '2xl',
+            params: ['inviteToken' => $this->token],
+        );
     }
 
     #[On('access-vendors-updated')]
     public function refreshVendorCounters(): void
     {
         unset($this->executiveSummary);
+        $this->renderIsland('executive-summary');
+        $this->renderIsland('tab-counters');
     }
 
     #[On('access-checklist-updated')]
     public function refreshChecklistCounter(): void
     {
         unset($this->checklistSummary);
+        $this->renderIsland('tab-counters');
     }
 
     #[On('access-calendar-updated')]
     public function refreshCalendarCounter(): void
     {
         unset($this->calendarScheduledCount);
+        $this->renderIsland('tab-counters');
     }
 
     public function render(): View
@@ -185,28 +180,12 @@ class VendorWeddingAccess extends Component
         $isCerimonialista = $accessVendor->isCerimonialista();
         $supportsPinterestMoodboard = $accessVendor->supportsPinterestMoodboard();
 
-        $summary = $isCerimonialista
-            ? $this->executiveSummary
-            : [
-                'totalVendorsCount' => 0,
-                'quotingCount' => 0,
-                'contractedCount' => 0,
-                'paidCount' => 0,
-                'totalContracted' => 0.0,
-                'totalPaid' => 0.0,
-                'remainingToPay' => 0.0,
-            ];
-
         return view('livewire.wedding.vendor-wedding-access', [
             'accessVendor' => $accessVendor,
             'wedding' => $wedding,
             'isCerimonialista' => $isCerimonialista,
             'daysUntilWedding' => $wedding->daysUntilWedding(),
             'supportsPinterestMoodboard' => $supportsPinterestMoodboard,
-            'checklistSummary' => $isCerimonialista ? $this->checklistSummary : null,
-            'calendarScheduledCount' => $isCerimonialista ? $this->calendarScheduledCount : 0,
-            'pinterestTotalCount' => ($isCerimonialista && $supportsPinterestMoodboard) ? $this->pinterestTotalCount : 0,
-            ...$summary,
         ]);
     }
 

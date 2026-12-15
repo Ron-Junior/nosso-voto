@@ -1,59 +1,21 @@
-<div @keydown.escape.window="if ($wire.showProfileModal) $wire.closeProfileModal()">
+<div>
     @if ($showProfileModal)
-        <div x-data="{
-                 citiesMap: @js($citiesByState),
-                 syncCityOptions(selectEl, uf, preferredCity = '') {
-                     if (!selectEl) return;
-                     const normalizedUf = String(uf || '').trim().toUpperCase();
-                     const cities = this.citiesMap[normalizedUf] || [];
-                     const currentCity = preferredCity !== '' ? preferredCity : ($wire.city || '');
-                     selectEl.innerHTML = '';
-                     const placeholder = document.createElement('option');
-                     placeholder.value = '';
-                     placeholder.textContent = cities.length === 0 ? 'Selecione o estado primeiro' : 'Selecione a cidade';
-                     selectEl.appendChild(placeholder);
-                     for (const cityName of cities) {
-                         const opt = document.createElement('option');
-                         opt.value = cityName;
-                         opt.textContent = cityName;
-                         selectEl.appendChild(opt);
+        <x-ui.modal title="Perfil do Fornecedor"
+                    max-width="2xl"
+                    close-action="closeProfileModal"
+                    title-id="vendor-profile-modal-title">
+            <div x-data="{
+                     syncCityOptions(selectEl, uf, preferredCity = '') {
+                         const currentCity = preferredCity !== '' ? preferredCity : ($wire.city || '');
+                         $wire.city = window.syncBrazilCitySelect(selectEl, uf, currentCity, 'Selecione o estado primeiro', 'Selecione a cidade');
+                     },
+                     syncPrimaryCategory(checkedCategories) {
+                         if (!Array.isArray(checkedCategories) || checkedCategories.length === 0) return;
+                         if (!checkedCategories.includes($wire.profile_category)) {
+                             $wire.profile_category = checkedCategories[0];
+                         }
                      }
-                     selectEl.disabled = cities.length === 0;
-                     if (cities.includes(currentCity)) {
-                         selectEl.value = currentCity;
-                         $wire.city = currentCity;
-                     } else {
-                         selectEl.value = '';
-                         $wire.city = '';
-                     }
-                 },
-                 syncPrimaryCategory(checkedCategories) {
-                     if (!Array.isArray(checkedCategories) || checkedCategories.length === 0) return;
-                     if (!checkedCategories.includes($wire.profile_category)) {
-                         $wire.profile_category = checkedCategories[0];
-                     }
-                 }
-             }"
-             @click.self="$wire.closeProfileModal()"
-             class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#2C2523]/50 p-0 sm:p-4"
-             role="dialog"
-             aria-modal="true"
-             aria-labelledby="vendor-profile-modal-title">
-            <div class="w-full sm:max-w-2xl max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-xl space-y-5">
-                <div class="flex items-center justify-between gap-3">
-                    <h2 id="vendor-profile-modal-title" class="font-serif text-xl font-semibold text-[#2C2523]">
-                        Perfil do Fornecedor
-                    </h2>
-                    <button type="button"
-                            wire:click="closeProfileModal"
-                            aria-label="Fechar modal"
-                            class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[#EAE0DA] text-[#6E625F] hover:text-[#2C2523] cursor-pointer">
-                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
-                        </svg>
-                    </button>
-                </div>
-
+                 }">
                 <form wire:submit="saveVendorProfile" class="space-y-4">
                     <div class="grid gap-4 sm:grid-cols-2">
                         <div class="sm:col-span-2">
@@ -248,7 +210,7 @@
                     </div>
                 </form>
             </div>
-        </div>
+        </x-ui.modal>
     @endif
 </div>
 

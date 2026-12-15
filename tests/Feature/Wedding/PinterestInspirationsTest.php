@@ -5,6 +5,7 @@ namespace Tests\Feature\Wedding;
 use App\Livewire\Admin\PlatformSettings;
 use App\Livewire\Wedding\Access\CerimonialistaVendorsTab;
 use App\Livewire\Wedding\Access\VendorPinterestTab;
+use App\Livewire\Wedding\Modals\InspirationFormModal;
 use App\Livewire\Wedding\PinterestBoard;
 use App\Livewire\Wedding\PwaShareTarget;
 use App\Livewire\Wedding\VendorWeddingAccess;
@@ -45,29 +46,30 @@ class PinterestInspirationsTest extends TestCase
             ->assertDontSee('100% Gratuito')
             ->assertDontSee('Sem mensalidades');
 
-        $component = Livewire::test(PinterestBoard::class)
+        Livewire::test(InspirationFormModal::class)
             ->set('category', PinterestInspiration::CATEGORY_DECORACAO)
             ->set('type', PinterestInspiration::TYPE_BOARD)
             ->set('title', 'Pasta Arco Orgânico Terracota')
             ->set('pinterest_url', 'https://br.pinterest.com/clara/arco-terracota/')
             ->set('bride_notes', 'Usar flores secas e vasos em cerâmica.')
-            ->call('saveInspiration')
+            ->call('save')
             ->assertHasNoErrors()
+            ->assertDispatched('inspirations-updated')
             ->assertDispatched('toast', message: 'Inspiração salva no moodboard com sucesso.')
-            ->assertSeeHtml('data-toast')
+            ->assertDispatched('close-modal')
             ->set('category', PinterestInspiration::CATEGORY_MAQUIAGEM)
             ->set('type', PinterestInspiration::TYPE_PIN)
             ->set('title', 'Make Iluminada Rosê')
             ->set('pinterest_url', 'https://br.pinterest.com/pin/111222333/')
             ->set('bride_notes', 'Olhos esfumados suaves.')
-            ->call('saveInspiration')
+            ->call('save')
             ->assertHasNoErrors()
             ->set('category', PinterestInspiration::CATEGORY_PENTEADO)
             ->set('type', PinterestInspiration::TYPE_PIN)
             ->set('title', 'Coque Desconstruído')
             ->set('pinterest_url', 'https://br.pinterest.com/pin/444555666/')
             ->set('bride_notes', 'Fios soltos na frente.')
-            ->call('saveInspiration')
+            ->call('save')
             ->assertHasNoErrors();
 
         foreach ([
@@ -79,13 +81,13 @@ class PinterestInspirationsTest extends TestCase
             PinterestInspiration::CATEGORY_CERIMONIA_ESPACO => 'Altar Jardim Varal',
             PinterestInspiration::CATEGORY_ALIANCAS_ACESSORIOS => 'Alianças Ouro Rosé',
         ] as $newCategory => $newTitle) {
-            $component
+            Livewire::test(InspirationFormModal::class)
                 ->set('category', $newCategory)
                 ->set('type', PinterestInspiration::TYPE_PIN)
                 ->set('title', $newTitle)
                 ->set('pinterest_url', "https://br.pinterest.com/pin/{$newCategory}-1/")
                 ->set('bride_notes', "Nota para {$newCategory}")
-                ->call('saveInspiration')
+                ->call('save')
                 ->assertHasNoErrors();
         }
 
@@ -103,11 +105,13 @@ class PinterestInspirationsTest extends TestCase
         ]);
 
         // Invalid category validation fails cleanly
-        $component
+        Livewire::test(InspirationFormModal::class)
             ->set('category', 'categoria_inexistente')
             ->set('pinterest_url', 'https://br.pinterest.com/pin/999000111/')
-            ->call('saveInspiration')
+            ->call('save')
             ->assertHasErrors(['category']);
+
+        $component = Livewire::test(PinterestBoard::class);
 
         // Filter by category tabs (including new categories)
         $component
@@ -130,13 +134,16 @@ class PinterestInspirationsTest extends TestCase
             ->where('category', PinterestInspiration::CATEGORY_MAQUIAGEM)
             ->firstOrFail();
 
-        $component
-            ->call('editInspiration', $makeupPin->id)
-            ->assertSet('editingInspirationId', $makeupPin->id)
+        Livewire::test(InspirationFormModal::class, ['inspirationId' => $makeupPin->id])
+            ->assertSet('inspirationId', $makeupPin->id)
             ->set('title', 'Make Glow Editorial')
-            ->call('saveInspiration')
+            ->call('save')
             ->assertHasNoErrors()
-            ->assertDispatched('toast', message: 'Inspiração atualizada com sucesso.')
+            ->assertDispatched('inspirations-updated')
+            ->assertDispatched('toast', message: 'Inspiração atualizada com sucesso.');
+
+        $component
+            ->dispatch('inspirations-updated')
             ->assertSee('Make Glow Editorial')
             ->call('deleteInspiration', $makeupPin->id)
             ->assertDispatched('toast', message: 'Inspiração removida do moodboard.')
@@ -151,8 +158,7 @@ class PinterestInspirationsTest extends TestCase
 
         $this->actingAs($otherCouple);
 
-        Livewire::test(PinterestBoard::class)
-            ->call('editInspiration', $decoBoard->id)
+        Livewire::test(InspirationFormModal::class, ['inspirationId' => $decoBoard->id])
             ->assertNotFound();
 
         Livewire::test(PinterestBoard::class)
@@ -787,13 +793,14 @@ class PinterestInspirationsTest extends TestCase
         $originalToken = $couple->api_token;
         $this->actingAs($couple);
 
-        // Couple without a wedding record yet saves a board via alias component
-        $component = Livewire::test(\App\Livewire\PinterestBoard::class)
+        // Couple without a wedding record yet saves a board via on-demand modal
+        Livewire::test(InspirationFormModal::class)
             ->set('category', PinterestInspiration::CATEGORY_DECORACAO)
             ->set('type', PinterestInspiration::TYPE_BOARD)
             ->set('pinterest_url', 'https://br.pinterest.com/fernandadiego/terracota-boho/')
             ->call('save')
             ->assertHasNoErrors()
+            ->assertDispatched('inspirations-updated', weddingAutoCreated: true)
             ->assertDispatched('toast', message: 'Inspiração salva no moodboard com sucesso.');
 
         $wedding = $couple->fresh()->wedding;
@@ -805,13 +812,15 @@ class PinterestInspirationsTest extends TestCase
         ]);
 
         // Search, type filter, token copy & token regeneration
-        $component
+        Livewire::test(InspirationFormModal::class)
             ->set('category', PinterestInspiration::CATEGORY_MAQUIAGEM)
             ->set('type', PinterestInspiration::TYPE_PIN)
             ->set('title', 'Batom Terracota')
             ->set('pinterest_url', 'https://br.pinterest.com/pin/555666777/')
-            ->call('saveInspiration')
-            ->assertHasNoErrors()
+            ->call('save')
+            ->assertHasNoErrors();
+
+        Livewire::test(PinterestBoard::class)
             ->set('typeFilter', PinterestInspiration::TYPE_PIN)
             ->assertSee('Batom Terracota')
             ->assertDontSee('Pasta de Decoração')
@@ -827,10 +836,8 @@ class PinterestInspirationsTest extends TestCase
 
         $this->assertNotSame($originalToken, $couple->fresh()->api_token);
 
-        // Aliases render cleanly
-        Livewire::test(\App\Livewire\Dashboard\PinterestBoard::class)
-            ->assertSee('Batom Terracota');
-        Livewire::test(\App\Livewire\Pinterest\PinterestBoard::class)
+        // Canonical component renders cleanly
+        Livewire::test(PinterestBoard::class)
             ->assertSee('Batom Terracota');
 
         // API clip supports body api_token and url/notes aliases
@@ -843,14 +850,10 @@ class PinterestInspirationsTest extends TestCase
             ->assertJsonPath('data.title', 'Pin de Penteado')
             ->assertJsonPath('data.bride_notes', 'Trança boho lateral.');
 
-        // PWA Share Target validation & aliases
-        Livewire::test(\App\Livewire\PwaShareTarget::class)
+        // PWA Share Target validation & rendering
+        Livewire::test(PwaShareTarget::class)
             ->call('saveInspiration')
-            ->assertHasErrors(['pinterest_url']);
-
-        Livewire::test(\App\Livewire\Dashboard\PwaShareTarget::class)
-            ->assertSee('Salvar Pin do Celular');
-        Livewire::test(\App\Livewire\Pinterest\PwaShareTarget::class)
+            ->assertHasErrors(['pinterest_url'])
             ->assertSee('Salvar Pin do Celular');
     }
 
@@ -917,6 +920,7 @@ class PinterestInspirationsTest extends TestCase
         Livewire::withQueryParams([
             'text' => 'Olha esse pin https://pin.it/terracota42',
         ])->test(PwaShareTarget::class)
+            ->call('resolveIncomingMetadata')
             ->assertSet('pinterest_url', 'https://pin.it/terracota42')
             ->assertSet('image_url', 'https://i.pinimg.com/736x/ab/cd/ef/decor-terracota.jpg')
             ->assertSet('title', 'Arco Floral Terracota')
@@ -964,6 +968,7 @@ class PinterestInspirationsTest extends TestCase
         Livewire::withQueryParams([
             'url' => 'https://br.pinterest.com/pin/555444333/',
         ])->test(PwaShareTarget::class)
+            ->call('resolveIncomingMetadata')
             ->assertSet('image_url', 'https://i.pinimg.com/236x/11/22/33/oembed-make.jpg')
             ->assertSet('title', 'Make Noiva Clássica')
             ->call('quickSave', PinterestInspiration::CATEGORY_MAQUIAGEM)
@@ -980,6 +985,7 @@ class PinterestInspirationsTest extends TestCase
             'title' => 'Penteado Resiliente',
             'url' => 'https://br.pinterest.com/pin/666777888/',
         ])->test(PwaShareTarget::class)
+            ->call('resolveIncomingMetadata')
             ->assertSet('image_url', null)
             ->call('quickSave', PinterestInspiration::CATEGORY_PENTEADO)
             ->assertHasNoErrors();
@@ -999,12 +1005,12 @@ class PinterestInspirationsTest extends TestCase
             ->call('quickSave', PinterestInspiration::CATEGORY_DECORACAO)
             ->assertHasNoErrors();
 
-        // 4. PinterestBoard also resolves image_url automatically when omitted
-        Livewire::test(PinterestBoard::class)
+        // 4. InspirationFormModal resolves image_url automatically when omitted
+        Livewire::test(InspirationFormModal::class)
             ->set('category', PinterestInspiration::CATEGORY_DECORACAO)
             ->set('type', PinterestInspiration::TYPE_PIN)
             ->set('pinterest_url', 'https://br.pinterest.com/pin/888111222/')
-            ->call('saveInspiration')
+            ->call('save')
             ->assertHasNoErrors();
 
         $this->assertDatabaseHas('pinterest_inspirations', [

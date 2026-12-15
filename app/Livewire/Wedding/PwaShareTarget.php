@@ -8,6 +8,8 @@ use App\Services\PinterestMetadataResolver;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
@@ -30,10 +32,10 @@ class PwaShareTarget extends Component
 
     public ?string $bride_notes = null;
 
-    public string $statusMessage = '';
-
+    #[Locked]
     public ?int $savedInspirationId = null;
 
+    #[Locked]
     public string $resolvedMetadataForUrl = '';
 
     public function mount(?string $title = null, ?string $text = null, ?string $url = null, ?string $image_url = null): void
@@ -52,21 +54,27 @@ class PwaShareTarget extends Component
         $this->syncUrlFromIncomingShare();
     }
 
+    public function resolveIncomingMetadata(): void
+    {
+        $this->authorizeCoupleAccess();
+
+        if (blank($this->image_url) && filled($this->pinterest_url)) {
+            $this->hydrateMetadataFromPinterestUrl();
+        }
+    }
+
     public function updatedUrl(): void
     {
-        $this->statusMessage = '';
-        $this->syncUrlFromIncomingShare();
+        $this->syncUrlFromIncomingShare(resolveMetadata: true);
     }
 
     public function updatedText(): void
     {
-        $this->statusMessage = '';
-        $this->syncUrlFromIncomingShare();
+        $this->syncUrlFromIncomingShare(resolveMetadata: true);
     }
 
     public function updatedPinterestUrl(string $value): void
     {
-        $this->statusMessage = '';
         $trimmed = trim($value);
 
         if ($trimmed !== '') {
@@ -142,20 +150,34 @@ class PwaShareTarget extends Component
         ]);
 
         $this->savedInspirationId = $inspiration->id;
-        $this->notify("Inspiração salva em {$inspiration->categoryLabel()} com sucesso!");
+        unset($this->savedInspiration);
+        $this->dispatch('toast', message: "Inspiração salva em {$inspiration->categoryLabel()} com sucesso!");
+    }
+
+    #[Computed]
+    public function savedInspiration(): ?PinterestInspiration
+    {
+        if ($this->savedInspirationId === null) {
+            return null;
+        }
+
+        $wedding = $this->authorizeCoupleAccess()->wedding()->first();
+
+        if ($wedding === null) {
+            return null;
+        }
+
+        return $wedding->pinterestInspirations()->find($this->savedInspirationId);
     }
 
     public function render(): View
     {
-        $user = $this->authorizeCoupleAccess();
+        $this->authorizeCoupleAccess();
 
         return view('livewire.wedding.pwa-share-target', [
-            'user' => $user,
             'categoryLabels' => PinterestInspiration::categoryLabels(),
             'typeLabels' => PinterestInspiration::typeLabels(),
-            'savedInspiration' => $this->savedInspirationId !== null
-                ? PinterestInspiration::query()->find($this->savedInspirationId)
-                : null,
+            'savedInspiration' => $this->savedInspiration,
         ]);
     }
 
@@ -168,7 +190,7 @@ class PwaShareTarget extends Component
         return $user;
     }
 
-    private function syncUrlFromIncomingShare(): void
+    private function syncUrlFromIncomingShare(bool $resolveMetadata = false): void
     {
         $extracted = PinterestInspiration::extractFirstUrl($this->url, $this->text, $this->title);
 
@@ -184,7 +206,7 @@ class PwaShareTarget extends Component
             }
         }
 
-        if (blank($this->image_url) && filled($this->pinterest_url)) {
+        if ($resolveMetadata && blank($this->image_url) && filled($this->pinterest_url)) {
             $this->hydrateMetadataFromPinterestUrl();
         }
     }
@@ -211,11 +233,5 @@ class PwaShareTarget extends Component
         if (filled($metadata['canonical_url'])) {
             $this->type = PinterestInspiration::inferTypeFromUrl($metadata['canonical_url']);
         }
-    }
-
-    private function notify(string $message): void
-    {
-        $this->statusMessage = $message;
-        $this->dispatch('toast', message: $message);
     }
 }

@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Vendor;
 
+use App\Livewire\Vendor\Modals\BlockDatesModal;
+use App\Livewire\Vendor\Modals\ScheduleEntryModal;
 use App\Livewire\Vendor\VendorSchedule;
 use App\Models\User;
 use App\Models\VendorBlockedDate;
@@ -144,18 +146,20 @@ class VendorCalendarTest extends TestCase
             ->assertSee('Helena & Lucas')
             ->assertSee('Sofia & Gabriel');
 
-        // Clicking contextual "+ Novo Casamento em DD/MM/AAAA" pre-fills event_date and allows saving a 3rd entry
-        $component
-            ->call('openNewScheduleModal', $targetDate->toDateString())
-            ->assertSet('showScheduleModal', true)
+        // Contextual presetDate opens modal pre-filled and allows saving a 3rd entry
+        Livewire::test(ScheduleEntryModal::class, ['presetDate' => $targetDate->toDateString()])
             ->assertSet('event_date', $targetDate->toDateString())
             ->assertSeeHtml('data-same-day-wedding-warning')
             ->set('couple_names', 'Marina & Pedro')
             ->set('contracted_amount', '4500.00')
             ->set('paid_amount', '1000.00')
             ->set('status', WeddingVendor::STATUS_CONTRACTED)
-            ->call('saveScheduleEntry')
+            ->call('save')
             ->assertHasNoErrors()
+            ->assertDispatched('vendor-schedule-updated');
+
+        $component
+            ->dispatch('vendor-schedule-updated')
             ->assertSee('Conflito de agenda: 3 casamentos na mesma data')
             ->assertSee('Marina & Pedro');
     }
@@ -174,17 +178,19 @@ class VendorCalendarTest extends TestCase
 
         $this->actingAs($vendorUser);
 
-        $component = Livewire::test(VendorSchedule::class)
-            ->call('setViewMode', 'calendar')
-            ->call('openNewBlockModal', $singleDay->toDateString())
-            ->assertSet('showBlockModal', true)
+        Livewire::test(BlockDatesModal::class, ['presetDate' => $singleDay->toDateString()])
             ->assertSet('block_start_date', $singleDay->toDateString())
             ->set('block_end_date', $singleDay->toDateString())
             ->set('block_type', VendorBlockedDate::TYPE_PESSOAL)
             ->set('block_reason', 'Folga da equipe')
-            ->call('saveBlockedDates')
+            ->call('save')
             ->assertHasNoErrors()
-            ->assertSet('showBlockModal', false)
+            ->assertDispatched('vendor-schedule-updated', focusDate: $singleDay->toDateString())
+            ->assertDispatched('close-modal');
+
+        $component = Livewire::test(VendorSchedule::class)
+            ->call('setViewMode', 'calendar')
+            ->dispatch('vendor-schedule-updated', focusDate: $singleDay->toDateString())
             ->assertSee('Folga da equipe');
 
         $singleBlock = VendorBlockedDate::query()
@@ -192,46 +198,43 @@ class VendorCalendarTest extends TestCase
             ->whereDate('blocked_date', $singleDay->toDateString())
             ->firstOrFail();
 
-        // Range over 31 days must be rejected
-        $component
-            ->call('openNewBlockModal', $rangeStart->toDateString())
+        // Range over 31 days must be rejected; valid 5-day range succeeds via upsert
+        Livewire::test(BlockDatesModal::class, ['presetDate' => $rangeStart->toDateString()])
             ->set('block_end_date', $rangeStart->addDays(31)->toDateString()) // 32 inclusive days
-            ->call('saveBlockedDates')
-            ->assertHasErrors(['block_end_date']);
-
-        // Valid 5-day range succeeds via upsert
-        $component
+            ->call('save')
+            ->assertHasErrors(['block_end_date'])
             ->set('block_end_date', $rangeEnd->toDateString())
             ->set('block_type', VendorBlockedDate::TYPE_INDISPONIVEL)
             ->set('block_reason', 'Férias de Julho')
-            ->call('saveBlockedDates')
+            ->call('save')
             ->assertHasNoErrors()
             ->assertDispatched('toast');
 
         $this->assertSame(6, VendorBlockedDate::query()->where('vendor_profile_id', $profile->id)->count());
 
         // Edit single block reason
-        $component
-            ->call('openEditBlockModal', $singleBlock->id)
+        Livewire::test(BlockDatesModal::class, ['blockId' => $singleBlock->id])
             ->set('block_type', VendorBlockedDate::TYPE_EVENTO_EXTERNO)
             ->set('block_reason', 'Feira de Noivas')
-            ->call('saveBlockedDates')
+            ->call('save')
             ->assertHasNoErrors()
             ->assertDispatched('toast', message: 'Bloqueio de disponibilidade atualizado com sucesso.');
 
         $this->assertSame('Feira de Noivas', $singleBlock->fresh()->reason);
 
         // Creating a wedding on blocked date displays clear unavailability warning, still allows saving
-        $component
-            ->call('openNewScheduleModal', $singleDay->toDateString())
+        Livewire::test(ScheduleEntryModal::class, ['presetDate' => $singleDay->toDateString()])
             ->assertSeeHtml('data-blocked-date-conflict')
             ->assertSee('Atenção: data marcada como indisponível')
             ->assertSee('Feira de Noivas')
             ->set('couple_names', 'Julia & Henrique')
             ->set('contracted_amount', '6000.00')
             ->set('paid_amount', '2000.00')
-            ->call('saveScheduleEntry')
-            ->assertHasNoErrors()
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $component
+            ->dispatch('vendor-schedule-updated')
             ->assertSee('Julia & Henrique');
 
         $savedEntry = WeddingVendor::query()
@@ -240,12 +243,10 @@ class VendorCalendarTest extends TestCase
             ->firstOrFail();
 
         // Editing an existing entry onto another blocked date in the range also shows the conflict warning
-        $component
-            ->call('editScheduleEntry', $savedEntry->id)
+        Livewire::test(ScheduleEntryModal::class, ['entryId' => $savedEntry->id])
             ->set('event_date', $rangeStart->toDateString())
             ->assertSeeHtml('data-blocked-date-conflict')
-            ->assertSee('Férias de Julho')
-            ->call('closeScheduleModal');
+            ->assertSee('Férias de Julho');
 
         // 1-click unblock from day panel
         $component
@@ -276,8 +277,9 @@ class VendorCalendarTest extends TestCase
         Livewire::test(VendorSchedule::class)
             ->call('setViewMode', 'calendar')
             ->call('selectDate', $blockDate->toDateString())
-            ->assertDontSee('Segredo do Fornecedor A')
-            ->call('openEditBlockModal', $blockA->id)
+            ->assertDontSee('Segredo do Fornecedor A');
+
+        Livewire::test(BlockDatesModal::class, ['blockId' => $blockA->id])
             ->assertNotFound();
 
         Livewire::test(VendorSchedule::class)

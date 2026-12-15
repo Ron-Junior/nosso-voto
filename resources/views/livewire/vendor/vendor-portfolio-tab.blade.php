@@ -1,6 +1,4 @@
 <div class="space-y-6">
-    <x-toast :message="$statusMessage" />
-
     @if ($vendorProfile === null)
         <section class="rounded-2xl border border-dashed border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-sm space-y-4">
             <div class="space-y-1.5">
@@ -23,7 +21,7 @@
             $portfolioActive = $vendorProfile->hasActivePaidPortfolio();
             $portfolioExpired = $vendorProfile->hasExpiredPaidPortfolio();
             $instagramConnected = $vendorProfile->hasConnectedInstagram();
-            $visibleItemsCount = $portfolioItems->where('is_visible', true)->count();
+            $visibleItemsCount = $this->visiblePortfolioItemsCount;
         @endphp
 
         <div class="grid gap-6 lg:grid-cols-12">
@@ -208,7 +206,7 @@
                         Galeria do Portfólio
                     </h2>
                     <p class="text-sm text-[#6E625F] tabular-nums">
-                        {{ $portfolioItems->count() }} {{ $portfolioItems->count() === 1 ? 'item cadastrado' : 'itens cadastrados' }}
+                        {{ $portfolioItems->total() }} {{ $portfolioItems->total() === 1 ? 'item cadastrado' : 'itens cadastrados' }}
                         • {{ $visibleItemsCount }} {{ $visibleItemsCount === 1 ? 'visível na Vitrine' : 'visíveis na Vitrine' }}
                     </p>
                 </div>
@@ -221,95 +219,50 @@
             @else
                 <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     @foreach ($portfolioItems as $item)
-                        <article wire:key="portfolio-item-{{ $item->id }}"
-                                 data-portfolio-item-id="{{ $item->id }}"
-                                 class="rounded-2xl border {{ $item->is_visible ? 'border-[#EAE0DA]' : 'border-dashed border-[#EAE0DA] opacity-80' }} bg-[#FBF9F7] overflow-hidden flex flex-col justify-between">
-                            <div>
-                                <div class="relative aspect-[4/3] w-full bg-[#FFFFFF] border-b border-[#EAE0DA] overflow-hidden">
-                                    <img src="{{ $item->displayImageUrl() }}"
-                                         alt="{{ $item->caption ?: $vendorProfile->business_name }}"
-                                         class="h-full w-full object-cover"
-                                         loading="lazy">
+                        <x-vendor.portfolio-item-card wire:key="portfolio-item-{{ $item->id }}"
+                                                       :item="$item"
+                                                       :vendor-name="$vendorProfile->business_name"
+                                                       mode="manage">
+                            <button type="button"
+                                    wire:click="movePortfolioItemUp({{ $item->id }})"
+                                    @disabled($loop->first)
+                                    aria-label="Mover item para cima"
+                                    class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+                                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 15.75 7.5-7.5 7.5 7.5" />
+                                </svg>
+                            </button>
 
-                                    @if ($item->isVideo())
-                                        <span class="absolute top-2.5 right-2.5 inline-flex items-center rounded-lg bg-[#2C2523]/80 px-2.5 py-1 text-[11px] font-semibold text-white">
-                                            Vídeo / Reel
-                                        </span>
-                                    @elseif ($item->isCarousel())
-                                        <span class="absolute top-2.5 right-2.5 inline-flex items-center rounded-lg bg-[#2C2523]/80 px-2.5 py-1 text-[11px] font-semibold text-white">
-                                            Carrossel
-                                        </span>
-                                    @endif
-                                </div>
+                            <button type="button"
+                                    wire:click="movePortfolioItemDown({{ $item->id }})"
+                                    @disabled($loop->last)
+                                    aria-label="Mover item para baixo"
+                                    class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+                                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
+                                </svg>
+                            </button>
 
-                                <div class="p-4 space-y-2.5">
-                                    <div class="flex flex-wrap items-center gap-1.5">
-                                        <span class="inline-flex items-center rounded-lg px-2 py-0.5 text-[11px] font-semibold {{ $item->isFromInstagram() ? 'bg-[#F9EBE6] text-[#C25E38]' : 'bg-[#FFFFFF] border border-[#EAE0DA] text-[#2C2523]' }}">
-                                            {{ $item->sourceLabel() }}
-                                        </span>
-                                        <span class="inline-flex items-center rounded-lg px-2 py-0.5 text-[11px] font-medium bg-[#FFFFFF] border border-[#EAE0DA] text-[#6E625F]">
-                                            {{ $item->mediaTypeLabel() }}
-                                        </span>
-                                        <span class="inline-flex items-center rounded-lg px-2 py-0.5 text-[11px] font-semibold {{ $item->is_visible ? 'bg-[#EBF3F0] text-[#5A8F7B]' : 'bg-[#FFFFFF] border border-[#EAE0DA] text-[#6E625F]' }}">
-                                            {{ $item->is_visible ? 'Visível' : 'Oculto' }}
-                                        </span>
-                                    </div>
+                            <button type="button"
+                                    wire:click="togglePortfolioItemVisibility({{ $item->id }})"
+                                    class="flex-1 inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-3 py-2 min-h-[44px] text-xs font-semibold text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors cursor-pointer">
+                                {{ $item->is_visible ? 'Ocultar' : 'Exibir' }}
+                            </button>
 
-                                    @if (filled($item->caption))
-                                        <p class="text-sm text-[#2C2523] leading-relaxed line-clamp-3">
-                                            {{ $item->caption }}
-                                        </p>
-                                    @else
-                                        <p class="text-xs text-[#6E625F]">Sem legenda cadastrada.</p>
-                                    @endif
-
-                                    @if (filled($item->permalink))
-                                        <a href="{{ $item->permalink }}"
-                                           target="_blank"
-                                           rel="noopener noreferrer"
-                                           class="inline-flex items-center text-xs font-semibold text-[#C25E38] hover:text-[#A84D2B] underline underline-offset-2">
-                                            Ver publicação original
-                                        </a>
-                                    @endif
-                                </div>
-                            </div>
-
-                            <div class="p-3 border-t border-[#EAE0DA] bg-[#FFFFFF] flex flex-wrap items-center gap-2">
-                                <button type="button"
-                                        wire:click="movePortfolioItemUp({{ $item->id }})"
-                                        @disabled($loop->first)
-                                        aria-label="Mover item para cima"
-                                        class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
-                                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                        <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 15.75 7.5-7.5 7.5 7.5" />
-                                    </svg>
-                                </button>
-
-                                <button type="button"
-                                        wire:click="movePortfolioItemDown({{ $item->id }})"
-                                        @disabled($loop->last)
-                                        aria-label="Mover item para baixo"
-                                        class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
-                                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                        <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
-                                    </svg>
-                                </button>
-
-                                <button type="button"
-                                        wire:click="togglePortfolioItemVisibility({{ $item->id }})"
-                                        class="flex-1 inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-3 py-2 min-h-[44px] text-xs font-semibold text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors cursor-pointer">
-                                    {{ $item->is_visible ? 'Ocultar' : 'Exibir' }}
-                                </button>
-
-                                <button type="button"
-                                        wire:click="deletePortfolioItem({{ $item->id }})"
-                                        class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-3 py-2 min-h-[44px] text-xs font-semibold text-red-700 hover:border-red-300 hover:bg-red-50 transition-colors cursor-pointer">
-                                    Excluir
-                                </button>
-                            </div>
-                        </article>
+                            <button type="button"
+                                    wire:click="deletePortfolioItem({{ $item->id }})"
+                                    class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-3 py-2 min-h-[44px] text-xs font-semibold text-red-700 hover:border-red-300 hover:bg-red-50 transition-colors cursor-pointer">
+                                Excluir
+                            </button>
+                        </x-vendor.portfolio-item-card>
                     @endforeach
                 </div>
+
+                @if ($portfolioItems->hasPages())
+                    <div class="pt-2">
+                        {{ $portfolioItems->links() }}
+                    </div>
+                @endif
             @endif
         </section>
     @endif

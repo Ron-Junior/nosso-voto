@@ -1,6 +1,4 @@
 <div x-data="{ activeInspCat: $wire.entangle('inspirationCategoryFilter') }">
-    <x-toast :message="$statusMessage" />
-
     @php
         $accessVendor = $this->accessVendor;
         $pinterestCountsByCategory = $this->pinterestCountsByCategory;

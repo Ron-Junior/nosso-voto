@@ -3,6 +3,8 @@
 namespace Tests\Feature\Wedding;
 
 use App\Livewire\Wedding\CoupleDashboard;
+use App\Livewire\Wedding\Modals\VendorFormModal;
+use App\Livewire\Wedding\Modals\WeddingSettingsModal;
 use App\Models\User;
 use App\Models\Wedding;
 use App\Models\WeddingVendor;
@@ -32,7 +34,6 @@ class BudgetTest extends TestCase
             ->call('saveWedding')
             ->assertHasNoErrors()
             ->assertDispatched('toast')
-            ->assertSeeHtml('data-toast')
             ->assertSee('Ana & Lucas')
             ->assertSee('Belo Horizonte - MG')
             ->assertSee('Faltam 90 dias')
@@ -58,16 +59,17 @@ class BudgetTest extends TestCase
 
         $this->assertSame('ana-e-lucas-2', $secondWedding->slug);
 
-        // First couple edits wedding and inline estimated budget
+        // First couple edits wedding via WeddingSettingsModal and inline estimated budget
         $this->actingAs($couple);
 
-        Livewire::test(CoupleDashboard::class)
-            ->call('openWeddingModal')
-            ->assertSet('showWeddingModal', true)
+        Livewire::test(WeddingSettingsModal::class)
             ->set('venue_name', 'Espaço Vista Serra')
-            ->call('saveWedding')
+            ->call('save')
             ->assertHasNoErrors()
-            ->assertSet('showWeddingModal', false)
+            ->assertDispatched('wedding-settings-saved')
+            ->assertDispatched('close-modal');
+
+        Livewire::test(CoupleDashboard::class)
             ->assertSee('Espaço Vista Serra')
             ->set('estimated_budget', '82500.00')
             ->call('saveBudget')
@@ -89,9 +91,7 @@ class BudgetTest extends TestCase
 
         $this->actingAs($couple);
 
-        Livewire::test(CoupleDashboard::class)
-            ->call('openNewVendorModal')
-            ->assertSet('showVendorModal', true)
+        Livewire::test(VendorFormModal::class)
             ->set('vendor_name', 'Buffet Sabor Mineiro')
             ->set('category', 'buffet')
             ->set('status', WeddingVendor::STATUS_CONTRACTED)
@@ -102,10 +102,14 @@ class BudgetTest extends TestCase
             ->set('contracted_amount', '14200.00')
             ->set('paid_amount', '4200.00')
             ->set('notes', 'Cardápio completo para 120 convidados.')
-            ->call('saveVendor')
+            ->call('save')
             ->assertHasNoErrors()
-            ->assertSet('showVendorModal', false)
-            ->assertDispatched('toast', message: 'Fornecedor cadastrado com sucesso.')
+            ->assertDispatched('wedding-vendor-saved')
+            ->assertDispatched('close-modal')
+            ->assertDispatched('toast', message: 'Fornecedor cadastrado com sucesso.');
+
+        Livewire::test(CoupleDashboard::class)
+            ->assertDontSeeHtml('role="dialog"')
             ->assertSee('Buffet Sabor Mineiro')
             ->assertSee('Cadastro manual')
             ->assertSee('R$ 14.200,00')
@@ -120,14 +124,17 @@ class BudgetTest extends TestCase
         $this->assertGreaterThanOrEqual(40, strlen($vendor->invite_token));
 
         // Edit vendor
-        Livewire::test(CoupleDashboard::class)
-            ->call('editVendor', $vendor->id)
-            ->assertSet('editingVendorId', $vendor->id)
+        Livewire::test(VendorFormModal::class, ['vendorId' => $vendor->id])
+            ->assertSet('vendorId', $vendor->id)
             ->set('paid_amount', '14200.00')
             ->set('status', WeddingVendor::STATUS_PAID)
-            ->call('saveVendor')
+            ->call('save')
             ->assertHasNoErrors()
-            ->assertDispatched('toast', message: 'Fornecedor atualizado com sucesso.')
+            ->assertDispatched('wedding-vendor-saved')
+            ->assertDispatched('close-modal')
+            ->assertDispatched('toast', message: 'Fornecedor atualizado com sucesso.');
+
+        Livewire::test(CoupleDashboard::class)
             ->assertSee('Quitado')
             ->assertSee('R$ 0,00');
 
@@ -155,20 +162,19 @@ class BudgetTest extends TestCase
         $this->actingAs($couple);
 
         // Vendor 1 within item estimate and within global budget
-        $component = Livewire::test(CoupleDashboard::class)
-            ->call('openNewVendorModal')
+        Livewire::test(VendorFormModal::class)
             ->set('vendor_name', 'Espaço Solar')
             ->set('category', 'espaco')
             ->set('status', WeddingVendor::STATUS_CONTRACTED)
             ->set('estimated_amount', '10000.00')
             ->set('contracted_amount', '10000.00')
             ->set('paid_amount', '4000.00')
-            ->call('saveVendor')
+            ->call('save')
             ->assertHasNoErrors();
 
         $vendor1 = $wedding->vendors()->where('vendor_name', 'Espaço Solar')->firstOrFail();
 
-        $component
+        $component = Livewire::test(CoupleDashboard::class)
             ->assertSee('R$ 10.000,00')
             ->assertSee('R$ 4.000,00')
             ->assertSee('R$ 6.000,00')
@@ -176,15 +182,14 @@ class BudgetTest extends TestCase
             ->assertDontSeeHtml("data-vendor-over-estimate=\"{$vendor1->id}\"");
 
         // Vendor 2 exceeds item estimate AND pushes total contracted above wedding estimated_budget
-        $component
-            ->call('openNewVendorModal')
+        Livewire::test(VendorFormModal::class)
             ->set('vendor_name', 'Decoradora Encanto')
             ->set('category', 'decoracao')
             ->set('status', WeddingVendor::STATUS_CONTRACTED)
             ->set('estimated_amount', '8000.00')
             ->set('contracted_amount', '12500.00')
             ->set('paid_amount', '3500.00')
-            ->call('saveVendor')
+            ->call('save')
             ->assertHasNoErrors();
 
         $vendor2 = $wedding->vendors()->where('vendor_name', 'Decoradora Encanto')->firstOrFail();
@@ -197,6 +202,7 @@ class BudgetTest extends TestCase
         $this->assertTrue($vendor2->isOverEstimate());
 
         $component
+            ->dispatch('wedding-vendor-saved')
             ->assertSee('R$ 22.500,00')
             ->assertSee('R$ 7.500,00')
             ->assertSee('R$ 15.000,00')
@@ -240,8 +246,6 @@ class BudgetTest extends TestCase
             ->assertSee($vendorA->inviteUrl())
             ->assertSee($vendorB->inviteUrl())
             ->assertSee('Copiar Link de Acesso')
-            ->call('notifyInviteCopied', $vendorA->vendor_name)
-            ->assertDispatched('toast', message: 'Link de acesso de Cerimonial Alfa copiado para a área de transferência.')
             ->call('regenerateVendorInviteToken', $vendorA->id)
             ->assertDispatched('toast', message: 'Novo link de acesso gerado para Cerimonial Alfa.');
 
@@ -289,8 +293,7 @@ class BudgetTest extends TestCase
         // Couple B cannot edit, delete, or regenerate invite token for Couple A's vendor
         $this->actingAs($coupleB);
 
-        Livewire::test(CoupleDashboard::class)
-            ->call('editVendor', $vendorA->id)
+        Livewire::test(VendorFormModal::class, ['vendorId' => $vendorA->id])
             ->assertNotFound();
 
         Livewire::test(CoupleDashboard::class)
@@ -335,22 +338,27 @@ class BudgetTest extends TestCase
             ->call('saveWedding')
             ->assertHasErrors(['city']);
 
-        // Selecting a valid city for RJ succeeds and modal also uses dropdowns
+        // Selecting a valid city for RJ succeeds and WeddingSettingsModal also uses reactive dropdowns
         $component
             ->set('city', 'Armação dos Búzios')
             ->set('estimated_budget', '60000.00')
             ->call('saveWedding')
             ->assertHasNoErrors()
-            ->assertSee('Armação dos Búzios - RJ')
-            ->call('openWeddingModal')
+            ->assertSee('Armação dos Búzios - RJ');
+
+        Livewire::test(WeddingSettingsModal::class)
             ->assertSeeHtml('<select id="modal_state"')
             ->assertSeeHtml('<select id="modal_city"')
             ->set('state', 'SC')
             ->assertSet('city', '')
             ->assertSee('Balneário Camboriú')
             ->set('city', 'Balneário Camboriú')
-            ->call('saveWedding')
+            ->call('save')
             ->assertHasNoErrors()
+            ->assertDispatched('wedding-settings-saved');
+
+        $component
+            ->dispatch('wedding-settings-saved')
             ->assertSee('Balneário Camboriú - SC');
 
         $wedding = $couple->fresh()->wedding;
