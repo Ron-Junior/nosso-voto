@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Extension\ExtensionInspirationController;
 use App\Http\Controllers\Vendor\InstagramOAuthController;
 use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Livewire\Admin\PlatformSettings;
@@ -30,6 +31,16 @@ Route::get('/casamento/{slug}', PublicWeddingGifts::class)->name('gifts.public')
 
 Route::get('/acesso/profissional/{token}', VendorWeddingAccess::class)
     ->name('vendor.wedding.access');
+
+Route::prefix('api/extension')->name('extension.')->group(function () {
+    Route::get('/session', [ExtensionInspirationController::class, 'session'])
+        ->name('session');
+    Route::post('/inspirations', [ExtensionInspirationController::class, 'store'])
+        ->name('inspirations.store');
+    Route::delete('/inspirations/{inspiration}', [ExtensionInspirationController::class, 'destroy'])
+        ->whereNumber('inspiration')
+        ->name('inspirations.destroy');
+});
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', Login::class)->name('login');

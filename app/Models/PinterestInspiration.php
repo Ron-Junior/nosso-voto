@@ -78,6 +78,30 @@ class PinterestInspiration extends Model
         self::SOURCE_PWA_SHARE,
     ];
 
+    public const RESERVED_BOARD_SEGMENTS = [
+        'pin',
+        'search',
+        'ideas',
+        'today',
+        'explore',
+        'settings',
+        'business',
+        'login',
+        'logout',
+        'signup',
+        'join',
+        'about',
+        'categories',
+        'topics',
+        'videos',
+        'watch',
+        'homefeed',
+        'notifications',
+        'messages',
+        'resource',
+        '_',
+    ];
+
     /**
      * Bootstrap defaults for inspiration type and capture source.
      */
@@ -221,6 +245,57 @@ class PinterestInspiration extends Model
     }
 
     /**
+     * Normalize a Pinterest URL into a canonical comparison key.
+     */
+    public static function normalizeKey(?string $url): ?string
+    {
+        $trimmed = trim((string) $url);
+
+        if ($trimmed === '' || filter_var($trimmed, FILTER_VALIDATE_URL) === false) {
+            return null;
+        }
+
+        $parsed = parse_url($trimmed);
+
+        if (! is_array($parsed)) {
+            return null;
+        }
+
+        $scheme = Str::lower((string) ($parsed['scheme'] ?? ''));
+        $host = Str::lower((string) ($parsed['host'] ?? ''));
+
+        if (! in_array($scheme, ['http', 'https'], true) || $host === '') {
+            return null;
+        }
+
+        $path = (string) ($parsed['path'] ?? '/');
+
+        if (preg_match('#(?:^|/)pin/(\d+)(?:/|$)#i', $path, $matches) === 1) {
+            return 'pin:'.$matches[1];
+        }
+
+        if (preg_match('/^(?:[a-z0-9-]+\.)*pinterest\.[a-z]{2,}(?:\.[a-z]{2})?$/i', $host) === 1) {
+            $segments = array_values(array_filter(
+                explode('/', trim($path, '/')),
+                static fn (string $segment): bool => $segment !== '',
+            ));
+
+            if (count($segments) === 2) {
+                $first = Str::lower($segments[0]);
+                $second = Str::lower($segments[1]);
+
+                if (! in_array($first, self::RESERVED_BOARD_SEGMENTS, true)) {
+                    return "board:{$first}/{$second}";
+                }
+            }
+        }
+
+        $cleanPath = rtrim($path, '/');
+
+        return 'url:'.Str::lower($host.$cleanPath);
+    }
+
+    /**
      * Return a sanitized title or a sensible fallback based on category and type.
      */
     public static function fallbackTitle(?string $title, string $category, string $type = self::TYPE_PIN): string
@@ -265,5 +340,10 @@ class PinterestInspiration extends Model
     public function isPin(): bool
     {
         return $this->type === self::TYPE_PIN;
+    }
+
+    public function normalizedKey(): ?string
+    {
+        return self::normalizeKey($this->pinterest_url);
     }
 }

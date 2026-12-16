@@ -41,7 +41,9 @@ class PinterestInspirationsTest extends TestCase
         $this->get('/inspiracoes')
             ->assertOk()
             ->assertSee('Inspirações do Pinterest')
-            ->assertSee($couple->api_token)
+            ->assertDontSee($couple->api_token)
+            ->assertDontSee('Copiar Token')
+            ->assertDontSee('Gerar Novo Token')
             ->assertSee('chrome-extension/')
             ->assertDontSee('100% Gratuito')
             ->assertDontSee('Sem mensalidades');
@@ -281,34 +283,91 @@ class PinterestInspirationsTest extends TestCase
     {
         $extensionDir = base_path('chrome-extension');
 
-        $this->assertFileExists($extensionDir.'/manifest.json');
-        $this->assertFileExists($extensionDir.'/content.js');
-        $this->assertFileExists($extensionDir.'/content.css');
-        $this->assertFileExists($extensionDir.'/popup.html');
-        $this->assertFileExists($extensionDir.'/popup.js');
+        $expectedFiles = [
+            'manifest.json',
+            'shared.js',
+            'background.js',
+            'content.js',
+            'content.css',
+            'popup.html',
+            'popup.js',
+        ];
+
+        foreach ($expectedFiles as $file) {
+            $this->assertFileExists($extensionDir.'/'.$file);
+            $contents = (string) file_get_contents($extensionDir.'/'.$file);
+            $this->assertStringNotContainsString('api_token', $contents);
+            $this->assertStringNotContainsString('X-Api-Token', $contents);
+            $this->assertStringNotContainsString('Configurações avançadas', $contents);
+            $this->assertStringNotContainsString('Categoria Padrão', $contents);
+            $this->assertStringNotContainsString('default_category', $contents);
+            $this->assertStringNotContainsString('base_url', $contents);
+            $this->assertStringNotContainsString('NV_UPDATE_SETTINGS', $contents);
+
+            if ($file !== 'background.js') {
+                $this->assertStringNotContainsString('defaultCategory', $contents);
+            }
+        }
 
         $manifest = json_decode((string) file_get_contents($extensionDir.'/manifest.json'), true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertSame(3, $manifest['manifest_version']);
+        $this->assertSame('2.0.0', $manifest['version']);
         $this->assertContains('storage', $manifest['permissions']);
+        $this->assertContains('tabs', $manifest['permissions']);
+        $this->assertSame('background.js', $manifest['background']['service_worker']);
         $this->assertSame('popup.html', $manifest['action']['default_popup']);
         $this->assertContains('*://*.pinterest.com/*', $manifest['content_scripts'][0]['matches']);
         $this->assertContains('*://*.pinterest.com.br/*', $manifest['content_scripts'][0]['matches']);
-        $this->assertContains('content.js', $manifest['content_scripts'][0]['js']);
+        $this->assertSame(['shared.js', 'content.js'], $manifest['content_scripts'][0]['js']);
         $this->assertContains('content.css', $manifest['content_scripts'][0]['css']);
 
+        $sharedJs = (string) file_get_contents($extensionDir.'/shared.js');
+        $backgroundJs = (string) file_get_contents($extensionDir.'/background.js');
         $contentJs = (string) file_get_contents($extensionDir.'/content.js');
+        $contentCss = (string) file_get_contents($extensionDir.'/content.css');
         $popupHtml = (string) file_get_contents($extensionDir.'/popup.html');
         $popupJs = (string) file_get_contents($extensionDir.'/popup.js');
 
+        $appUrl = rtrim((string) config('app.url'), '/');
+
+        $this->assertStringContainsString("const APP_URL = '{$appUrl}'", $sharedJs);
+        $this->assertStringContainsString("importScripts('shared.js')", $backgroundJs);
+        $this->assertStringContainsString('/api/extension/session', $backgroundJs);
+        $this->assertStringContainsString('/api/extension/inspirations', $backgroundJs);
+        $this->assertStringContainsString('MESSAGE_TYPES.SYNC_SESSION', $backgroundJs);
+        $this->assertStringContainsString('MESSAGE_TYPES.SAVE_INSPIRATION', $backgroundJs);
+        $this->assertStringContainsString('MESSAGE_TYPES.REMOVE_INSPIRATION', $backgroundJs);
+        $this->assertStringContainsString('MESSAGE_TYPES.OPEN_URL', $backgroundJs);
+
+        $this->assertStringContainsString('NV_SYNC_SESSION', $sharedJs);
+        $this->assertStringContainsString('NV_SAVE_INSPIRATION', $sharedJs);
+        $this->assertStringContainsString('NV_REMOVE_INSPIRATION', $sharedJs);
+        $this->assertStringContainsString('NV_OPEN_URL', $sharedJs);
+
         $this->assertStringContainsString('Salvar no Nosso Voto', $contentJs);
-        $this->assertStringContainsString('/api/v1/inspirations/clip', $contentJs);
-        $this->assertStringContainsString('X-Api-Token', $contentJs);
-        $this->assertStringContainsString('/api/v1/inspirations/clip', $popupJs);
+        $this->assertStringContainsString('✓ Salvo • Remover', $contentJs);
+        $this->assertStringContainsString("let selectedCategory = ''", $contentJs);
+        $this->assertStringContainsString('nv-toast', $contentJs);
+        $this->assertStringNotContainsString('fetch(', $contentJs);
+
+        $this->assertStringContainsString('.is-saved', $contentCss);
+        $this->assertStringContainsString('#5A8F7B', $contentCss);
+        $this->assertStringContainsString('#B91C1C', $contentCss);
+        $this->assertStringContainsString('.nv-toast', $contentCss);
+
+        $this->assertStringContainsString('Entrar no Nosso Voto', $popupHtml);
+        $this->assertStringContainsString('Salvar Página Atual do Pinterest', $popupHtml);
+        $this->assertStringContainsString('tabular-nums', $popupHtml);
+        $this->assertStringContainsString('id="save_category"', $popupHtml);
+        $this->assertStringContainsString('Selecione uma categoria...', $popupHtml);
+        $this->assertStringNotContainsString('<details', $popupHtml);
+        $this->assertStringContainsString('Remover Página Atual do Nosso Voto', $popupJs);
+        $this->assertStringNotContainsString('fetch(', $popupJs);
 
         foreach (PinterestInspiration::categoryLabels() as $key => $label) {
-            $this->assertStringContainsString($key, $contentJs);
-            $this->assertStringContainsString($label, $contentJs);
+            $this->assertStringContainsString($key, $sharedJs);
+            $this->assertStringContainsString($label, $sharedJs);
             $this->assertStringContainsString("value=\"{$key}\"", $popupHtml);
             $this->assertStringContainsString(e($label), $popupHtml);
         }
@@ -811,7 +870,7 @@ class PinterestInspirationsTest extends TestCase
             'title' => 'Pasta de Decoração',
         ]);
 
-        // Search, type filter, token copy & token regeneration
+        // Search and type filter
         Livewire::test(InspirationFormModal::class)
             ->set('category', PinterestInspiration::CATEGORY_MAQUIAGEM)
             ->set('type', PinterestInspiration::TYPE_PIN)
@@ -828,21 +887,15 @@ class PinterestInspirationsTest extends TestCase
             ->set('search', 'Batom')
             ->assertSee('Batom Terracota')
             ->assertDontSee('Pasta de Decoração')
-            ->set('search', '')
-            ->call('notifyTokenCopied')
-            ->assertDispatched('toast', message: 'Token de API copiado para a área de transferência.')
-            ->call('regenerateToken')
-            ->assertDispatched('toast', message: 'Novo token de integração gerado com sucesso.');
-
-        $this->assertNotSame($originalToken, $couple->fresh()->api_token);
+            ->set('search', '');
 
         // Canonical component renders cleanly
         Livewire::test(PinterestBoard::class)
             ->assertSee('Batom Terracota');
 
-        // API clip supports body api_token and url/notes aliases
+        // Legacy API clip supports body api_token and url/notes aliases
         $this->postJson('/api/v1/inspirations/clip', [
-            'api_token' => $couple->fresh()->api_token,
+            'api_token' => $originalToken,
             'category' => PinterestInspiration::CATEGORY_PENTEADO,
             'url' => 'https://br.pinterest.com/pin/888999000/',
             'notes' => 'Trança boho lateral.',
@@ -1084,5 +1137,214 @@ class PinterestInspirationsTest extends TestCase
         );
 
         $this->assertCount(0, $vendorQueries);
+    }
+
+    public function test_pinterest_inspiration_normalize_key_handles_pins_boards_and_fallback_urls(): void
+    {
+        $this->assertSame(
+            'pin:1234567890',
+            PinterestInspiration::normalizeKey('https://www.pinterest.com/pin/1234567890/'),
+        );
+        $this->assertSame(
+            'pin:1234567890',
+            PinterestInspiration::normalizeKey('https://br.pinterest.com/pin/1234567890/sent/?invite_code=xyz'),
+        );
+        $this->assertSame(
+            'pin:1234567890',
+            PinterestInspiration::normalizeKey('https://pinterest.com.br/pin/1234567890'),
+        );
+        $this->assertSame(
+            'board:claranoiva/arco-terracota',
+            PinterestInspiration::normalizeKey('https://br.pinterest.com/ClaraNoiva/Arco-Terracota/?utm=1'),
+        );
+        $this->assertSame(
+            'url:www.pinterest.com/search/pins',
+            PinterestInspiration::normalizeKey('https://www.pinterest.com/search/pins/?q=noiva'),
+        );
+        $this->assertSame(
+            'url:pin.it/abcd123',
+            PinterestInspiration::normalizeKey('https://pin.it/AbCd123/'),
+        );
+        $this->assertNull(PinterestInspiration::normalizeKey(''));
+        $this->assertNull(PinterestInspiration::normalizeKey('javascript:alert(1)'));
+    }
+
+    public function test_extension_session_endpoint_returns_expected_state_for_guest_vendor_and_couple(): void
+    {
+        $appUrl = rtrim((string) config('app.url'), '/');
+
+        // Guest receives 200 JSON (never HTML redirect)
+        $this->get('/api/extension/session')
+            ->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonPath('authenticated', false)
+            ->assertJsonPath('can_use_extension', false)
+            ->assertJsonPath('user', null)
+            ->assertJsonPath('app_url', $appUrl)
+            ->assertJsonPath('items', []);
+
+        // Vendor receives authenticated: true, can_use_extension: false
+        $vendor = User::factory()->vendor()->create(['name' => 'Studio Luz']);
+        $this->actingAs($vendor)
+            ->get('/api/extension/session')
+            ->assertOk()
+            ->assertJsonPath('authenticated', true)
+            ->assertJsonPath('can_use_extension', false)
+            ->assertJsonPath('user.name', 'Studio Luz')
+            ->assertJsonPath('items', []);
+
+        // Couple receives items with normalized keys and categories
+        $couple = User::factory()->couple()->create(['name' => 'Ana & Lucas']);
+        $wedding = Wedding::factory()->create(['user_id' => $couple->id]);
+        $pin = PinterestInspiration::factory()->fotografia()->create([
+            'wedding_id' => $wedding->id,
+            'title' => 'Ensaio no Campo',
+            'pinterest_url' => 'https://br.pinterest.com/pin/456789123/sent/?s=1',
+            'image_url' => 'https://i.pinimg.com/736x/11/22/33/campo.jpg',
+        ]);
+
+        $response = $this->actingAs($couple)
+            ->get('/api/extension/session')
+            ->assertOk()
+            ->assertJsonPath('authenticated', true)
+            ->assertJsonPath('can_use_extension', true)
+            ->assertJsonPath('app_url', $appUrl)
+            ->assertJsonPath('user.name', 'Ana & Lucas')
+            ->assertJsonCount(1, 'items')
+            ->assertJsonPath('items.0.id', $pin->id)
+            ->assertJsonPath('items.0.key', 'pin:456789123')
+            ->assertJsonPath('items.0.category', PinterestInspiration::CATEGORY_FOTOGRAFIA)
+            ->assertJsonPath('items.0.category_label', 'Fotografia')
+            ->assertJsonCount(count(PinterestInspiration::CATEGORIES), 'categories');
+
+        $this->assertNotEmpty($response->json('csrf_token'));
+    }
+
+    public function test_extension_store_endpoint_enforces_session_role_metadata_and_idempotency_by_normalized_key(): void
+    {
+        config()->set('services.pinterest.fetch_metadata', true);
+
+        Http::fake([
+            'https://br.pinterest.com/pin/987654321/' => Http::response(
+                '<html><head>'
+                .'<meta property="og:title" content="Buquê Outonal Terracota | Pinterest">'
+                .'<meta property="og:image" content="https://i.pinimg.com/736x/aa/bb/cc/buque.jpg">'
+                .'</head></html>',
+                200,
+            ),
+        ]);
+
+        // Guest gets 401 JSON
+        $this->postJson('/api/extension/inspirations', [
+            'category' => PinterestInspiration::CATEGORY_BUQUE_FLORES,
+            'pinterest_url' => 'https://br.pinterest.com/pin/987654321/',
+        ])->assertUnauthorized();
+
+        // Vendor gets 403 JSON
+        $vendor = User::factory()->vendor()->create();
+        $this->actingAs($vendor)
+            ->postJson('/api/extension/inspirations', [
+                'category' => PinterestInspiration::CATEGORY_BUQUE_FLORES,
+                'pinterest_url' => 'https://br.pinterest.com/pin/987654321/',
+            ])->assertForbidden();
+
+        // Couple saves pin with metadata resolution
+        $couple = User::factory()->couple()->create(['name' => 'Julia & Pedro']);
+        $this->actingAs($couple);
+
+        $created = $this->postJson('/api/extension/inspirations', [
+            'category' => PinterestInspiration::CATEGORY_BUQUE_FLORES,
+            'pinterest_url' => 'https://br.pinterest.com/pin/987654321/',
+            'bride_notes' => 'Flores secas e folhagens.',
+        ])->assertCreated()
+            ->assertJsonPath('already_saved', false)
+            ->assertJsonPath('data.key', 'pin:987654321')
+            ->assertJsonPath('data.source', PinterestInspiration::SOURCE_CHROME_EXTENSION)
+            ->assertJsonPath('data.title', 'Buquê Outonal Terracota')
+            ->assertJsonPath('data.image_url', 'https://i.pinimg.com/736x/aa/bb/cc/buque.jpg');
+
+        $createdId = $created->json('data.id');
+
+        // Saving same pin with different subdomain/query params is idempotent (200 already_saved: true)
+        $this->postJson('/api/extension/inspirations', [
+            'category' => PinterestInspiration::CATEGORY_DECORACAO,
+            'pinterest_url' => 'https://www.pinterest.com/pin/987654321/sent/?invite_code=abc',
+        ])->assertOk()
+            ->assertJsonPath('already_saved', true)
+            ->assertJsonPath('data.id', $createdId)
+            ->assertJsonPath('data.key', 'pin:987654321')
+            ->assertJsonPath('data.category', PinterestInspiration::CATEGORY_BUQUE_FLORES);
+
+        $this->assertDatabaseCount('pinterest_inspirations', 1);
+
+        // Omitting category fails with 422 (explicit category choice is required)
+        $this->postJson('/api/extension/inspirations', [
+            'pinterest_url' => 'https://br.pinterest.com/pin/111000222/',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['category']);
+
+        // Validation failure returns 422
+        $this->postJson('/api/extension/inspirations', [
+            'category' => 'invalida',
+            'pinterest_url' => 'nao-e-url',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['category', 'pinterest_url']);
+    }
+
+    public function test_extension_destroy_endpoint_deletes_own_inspiration_and_isolates_other_couples(): void
+    {
+        $coupleA = User::factory()->couple()->create();
+        $weddingA = Wedding::factory()->create(['user_id' => $coupleA->id]);
+        $inspirationA = PinterestInspiration::factory()->decoracao()->create([
+            'wedding_id' => $weddingA->id,
+            'pinterest_url' => 'https://br.pinterest.com/pin/333222111/',
+        ]);
+
+        $coupleB = User::factory()->couple()->create();
+        Wedding::factory()->create(['user_id' => $coupleB->id]);
+
+        // Guest gets 401
+        $this->deleteJson("/api/extension/inspirations/{$inspirationA->id}")
+            ->assertUnauthorized();
+
+        // Vendor gets 403
+        $vendor = User::factory()->vendor()->create();
+        $this->actingAs($vendor)
+            ->deleteJson("/api/extension/inspirations/{$inspirationA->id}")
+            ->assertForbidden();
+
+        // Couple B gets 404 for Couple A's inspiration
+        $this->actingAs($coupleB)
+            ->deleteJson("/api/extension/inspirations/{$inspirationA->id}")
+            ->assertNotFound()
+            ->assertJsonPath('deleted', false);
+
+        $this->assertDatabaseHas('pinterest_inspirations', ['id' => $inspirationA->id]);
+
+        // Couple A deletes own inspiration
+        $this->actingAs($coupleA)
+            ->deleteJson("/api/extension/inspirations/{$inspirationA->id}")
+            ->assertOk()
+            ->assertJsonPath('deleted', true)
+            ->assertJsonPath('id', $inspirationA->id)
+            ->assertJsonPath('key', 'pin:333222111');
+
+        $this->assertDatabaseMissing('pinterest_inspirations', ['id' => $inspirationA->id]);
+    }
+
+    public function test_inspirations_page_hides_api_token_and_shows_session_extension_instructions(): void
+    {
+        $couple = User::factory()->couple()->create(['name' => 'Beatriz & Caio']);
+        Wedding::factory()->create(['user_id' => $couple->id]);
+
+        $this->actingAs($couple)
+            ->get('/inspiracoes')
+            ->assertOk()
+            ->assertDontSee($couple->api_token)
+            ->assertDontSee('Copiar Token')
+            ->assertDontSee('Gerar Novo Token')
+            ->assertDontSee('/api/v1/inspirations/clip')
+            ->assertSee('Extensão do Chrome e Captura pelo Celular')
+            ->assertSee('✓ Salvo • Remover');
     }
 }

@@ -36,7 +36,7 @@ Expandir o módulo de **Inspirações do Pinterest** de 3 para **10 categorias f
      - A seção de compartilhamento lista todos os fornecedores vinculados que possuam moodboard mapeado (`supportsPinterestMoodboard()`), com controle individual de autorização (`is_pinterest_authorized`).
    - **Canal 2 (API REST `POST /api/v1/inspirations/clip` & Extensão Chrome MV3):**
      - `Api\InspirationClipController` passa a validar todas as 10 categorias via `PinterestInspiration::CATEGORIES` (com mensagem de erro dinâmica).
-     - Atualizar `chrome-extension/content.js` (popover seletor compacto/rolável com as 10 categorias) e `chrome-extension/popup.html` (`<select>` de categoria padrão) para oferecer todo o catálogo. *(Nota de alinhamento com a Spec 13: ao implementar a Spec 13, `/extensao/api/session` passará a enviar dinamicamente essas 10 categorias via `PinterestInspiration::categoryLabels()`.)*
+     - Atualizar `chrome-extension/content.js` (popover seletor compacto/rolável com as 10 categorias) e `chrome-extension/popup.html` (`<select>` de categoria padrão) para oferecer todo o catálogo. *(Nota de alinhamento com a Spec 13: ao implementar a Spec 13, `/api/extension/session` passará a enviar dinamicamente essas 10 categorias via `PinterestInspiration::categoryLabels()`.)*
    - **Canal 3 (PWA Web Share Target `/compartilhar-pin` — `PwaShareTarget`):**
      - Atualizar o `<select>` completo e os botões rápidos mobile-first (`min-h-[44px]`) de 1 toque para salvar diretamente em qualquer uma das 10 categorias.
 3. **Mapeamento Segmentado por Especialidade (`WeddingVendor::pinterestCategories()`):**

@@ -7,8 +7,8 @@
   <style>
     body {
       margin: 0;
-      padding: 16px;
-      width: 320px;
+      padding: 14px;
+      width: 340px;
       background-color: #FBF9F7;
       color: #2C2523;
       font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -18,6 +18,9 @@
       border: 1px solid #EAE0DA;
       border-radius: 16px;
       padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
     }
     .brand {
       font-size: 11px;
@@ -25,64 +28,123 @@
       letter-spacing: 0.06em;
       text-transform: uppercase;
       color: #C25E38;
-      margin: 0 0 4px;
+      margin: 0;
     }
     h1 {
       font-size: 18px;
-      margin: 0 0 8px;
+      margin: 2px 0 0;
       color: #2C2523;
     }
     p {
       font-size: 12px;
       line-height: 1.45;
       color: #6E625F;
-      margin: 0 0 12px;
+      margin: 0;
+    }
+    .panel-box {
+      border: 1px solid #EAE0DA;
+      border-radius: 12px;
+      background-color: #FBF9F7;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .row-between {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .user-name {
+      font-size: 13px;
+      font-weight: 700;
+      color: #2C2523;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      border-radius: 8px;
+      padding: 3px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .badge-ok {
+      background-color: #EBF3F0;
+      color: #5A8F7B;
+    }
+    .badge-warn {
+      background-color: #F9EBE6;
+      color: #C25E38;
+    }
+    .count-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #6E625F;
+    }
+    .count-value {
+      font-size: 15px;
+      font-weight: 700;
+      color: #2C2523;
+      font-variant-numeric: tabular-nums;
+    }
+    .inline-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
     }
     label {
       display: block;
       font-size: 12px;
       font-weight: 600;
-      margin: 10px 0 4px;
+      margin-bottom: 4px;
       color: #2C2523;
     }
-    input, select {
+    select {
       width: 100%;
       box-sizing: border-box;
       min-height: 40px;
       padding: 8px 10px;
       border: 1px solid #EAE0DA;
       border-radius: 10px;
-      background-color: #FBF9F7;
+      background-color: #FFFFFF;
       color: #2C2523;
       font-size: 12px;
       font-family: inherit;
     }
-    input:focus, select:focus {
+    select:focus {
       outline: none;
       border-color: #C25E38;
-      background-color: #FFFFFF;
-    }
-    .actions {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      margin-top: 14px;
     }
     button {
       width: 100%;
-      min-height: 42px;
+      min-height: 40px;
       border-radius: 10px;
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 600;
       cursor: pointer;
       font-family: inherit;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+    button.is-loading:disabled {
+      cursor: wait;
     }
     .btn-primary {
       border: none;
       background-color: #C25E38;
       color: #FFFFFF;
     }
-    .btn-primary:hover {
+    .btn-primary:hover:not(:disabled) {
       background-color: #A84D2B;
     }
     .btn-secondary {
@@ -90,8 +152,28 @@
       background-color: #F9EBE6;
       color: #C25E38;
     }
+    .btn-secondary:hover:not(:disabled) {
+      background-color: #C25E38;
+      color: #FFFFFF;
+    }
+    .btn-danger {
+      border: none;
+      background-color: #B91C1C;
+      color: #FFFFFF;
+    }
+    .btn-danger:hover:not(:disabled) {
+      background-color: #991B1B;
+    }
+    .btn-neutral {
+      border: 1px solid #EAE0DA;
+      background-color: #FFFFFF;
+      color: #2C2523;
+    }
+    .btn-neutral:hover:not(:disabled) {
+      border-color: #C25E38;
+      color: #C25E38;
+    }
     .status {
-      margin-top: 10px;
       font-size: 12px;
       font-weight: 500;
       min-height: 16px;
@@ -100,45 +182,80 @@
     .status.is-error {
       color: #B91C1C;
     }
+    .hidden {
+      display: none !important;
+    }
   </style>
 </head>
 <body>
   <div class="card">
-    <p class="brand">Nosso Voto</p>
-    <h1>Clipper do Pinterest</h1>
-    <p>Cole o <strong>api_token</strong> do seu painel em <code>/inspiracoes</code> para autenticar a captura em 1 clique.</p>
+    <div>
+      <p class="brand">Nosso Voto</p>
+      <h1>Clipper do Pinterest</h1>
+    </div>
 
-    <form id="settings-form">
-      <label for="base_url">URL do Nosso Voto</label>
-      <input id="base_url" type="url" placeholder="http://localhost:8000" required>
-
-      <label for="api_token">API Token da Noiva</label>
-      <input id="api_token" type="text" placeholder="nv_..." required>
-
-      <label for="default_category">Categoria Padrão</label>
-      <select id="default_category">
-        <option value="decoracao">Decoração</option>
-        <option value="maquiagem">Maquiagem</option>
-        <option value="penteado">Penteado</option>
-        <option value="fotografia">Fotografia</option>
-        <option value="vestido_trajes">Vestido &amp; Trajes</option>
-        <option value="convites_papelaria">Convites &amp; Papelaria</option>
-        <option value="buque_flores">Buquê &amp; Flores</option>
-        <option value="lembrancinhas_mimos">Lembrancinhas &amp; Mimos</option>
-        <option value="cerimonia_espaco">Cerimônia &amp; Espaço</option>
-        <option value="aliancas_acessorios">Alianças &amp; Acessórios</option>
-      </select>
-
-      <div class="actions">
-        <button type="submit" class="btn-primary">Salvar Configurações</button>
-        <button type="button" id="clip-current-tab" class="btn-secondary">Salvar Página Atual do Pinterest</button>
+    <!-- Connected Couple / Admin -->
+    <div id="connected-panel" class="panel-box hidden">
+      <div class="row-between">
+        <span id="user-name" class="user-name"></span>
+        <span class="badge badge-ok">Sessão ativa</span>
       </div>
-    </form>
+      <div class="count-row">
+        <span>Inspirações sincronizadas</span>
+        <span id="saved-count" class="count-value">0</span>
+      </div>
+      <div class="inline-actions">
+        <button type="button" id="open-board-btn" class="btn-secondary">Abrir Moodboard</button>
+        <button type="button" id="sync-now-btn" class="btn-neutral">Sincronizar</button>
+      </div>
+    </div>
+
+    <!-- Disconnected -->
+    <div id="disconnected-panel" class="panel-box hidden">
+      <div class="row-between">
+        <span class="user-name">Sessão desconectada</span>
+        <span class="badge badge-warn">Offline</span>
+      </div>
+      <p>Entre na sua conta do Nosso Voto no navegador para sincronizar automaticamente seus pins salvos.</p>
+      <button type="button" id="login-btn" class="btn-primary">Entrar no Nosso Voto</button>
+      <button type="button" id="retry-session-btn" class="btn-neutral">Verificar Sessão</button>
+    </div>
+
+    <!-- Vendor notice -->
+    <div id="vendor-panel" class="panel-box hidden">
+      <div class="row-between">
+        <span id="vendor-user-name" class="user-name"></span>
+        <span class="badge badge-warn">Fornecedor</span>
+      </div>
+      <p>Contas de fornecedor não possuem moodboard pessoal. Acesse com uma conta de noivos para salvar inspirações.</p>
+    </div>
+
+    <!-- Contextual Active Tab Action -->
+    <div id="tab-action-box" class="panel-box hidden">
+      <p id="tab-context-label"></p>
+      <div id="save-category-wrapper" class="hidden">
+        <label for="save_category">Escolha a categoria</label>
+        <select id="save_category" required>
+          <option value="" selected disabled>Selecione uma categoria...</option>
+          <option value="decoracao">Decoração</option>
+          <option value="maquiagem">Maquiagem</option>
+          <option value="penteado">Penteado</option>
+          <option value="fotografia">Fotografia</option>
+          <option value="vestido_trajes">Vestido &amp; Trajes</option>
+          <option value="convites_papelaria">Convites &amp; Papelaria</option>
+          <option value="buque_flores">Buquê &amp; Flores</option>
+          <option value="lembrancinhas_mimos">Lembrancinhas &amp; Mimos</option>
+          <option value="cerimonia_espaco">Cerimônia &amp; Espaço</option>
+          <option value="aliancas_acessorios">Alianças &amp; Acessórios</option>
+        </select>
+      </div>
+      <button type="button" id="tab-action-btn" class="btn-primary">Salvar Página Atual do Pinterest</button>
+    </div>
 
     <div id="status" class="status" role="status"></div>
   </div>
 
+  <script src="shared.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>
-

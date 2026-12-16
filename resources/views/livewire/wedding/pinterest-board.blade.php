@@ -281,60 +281,18 @@
         </section>
     @endisland
 
-    {{-- Chrome Extension MV3 & API Token Instructions --}}
+    {{-- Chrome Extension MV3 & PWA Instructions --}}
     <section id="extensao-chrome" class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-sm space-y-5">
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div>
-                <p class="text-xs font-semibold uppercase tracking-wider text-[#C25E38]">
-                    Captura em 1 Clique • Extensão Chrome MV3 & Celular PWA
-                </p>
-                <h2 class="font-serif text-xl font-semibold text-[#2C2523]">
-                    Seu Token de API e Instruções da Extensão
-                </h2>
-                <p class="text-sm text-[#6E625F]">
-                    Configure este token na extensão do Google Chrome (<code class="font-mono text-xs text-[#2C2523]">chrome-extension/</code>) para salvar pins direto de <code class="font-mono text-xs text-[#2C2523]">pinterest.com</code> e <code class="font-mono text-xs text-[#2C2523]">pinterest.com.br</code>.
-                </p>
-            </div>
-
-            <button type="button"
-                    wire:click="regenerateToken"
-                    wire:loading.attr="disabled"
-                    wire:target="regenerateToken"
-                    class="inline-flex items-center justify-center rounded-xl border border-[#C25E38] bg-[#F9EBE6] px-4 py-2.5 min-h-[44px] text-sm font-semibold text-[#C25E38] hover:bg-[#C25E38] hover:text-white transition-colors cursor-pointer shrink-0 disabled:opacity-60 disabled:cursor-wait">
-                <span wire:loading.remove wire:target="regenerateToken">Gerar Novo Token</span>
-                <span wire:loading wire:target="regenerateToken">Gerando...</span>
-            </button>
-        </div>
-
-        <div class="flex flex-col sm:flex-row sm:items-center gap-2.5">
-            <div class="flex-1 rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-3 font-mono text-xs sm:text-sm text-[#2C2523] break-all select-all">
-                {{ $user->api_token }}
-            </div>
-
-            <button type="button"
-                    x-data="{ token: @js($user->api_token) }"
-                    @click="
-                        (async () => {
-                            try {
-                                if (navigator.clipboard && window.isSecureContext) {
-                                    await navigator.clipboard.writeText(token);
-                                } else {
-                                    const el = document.createElement('textarea');
-                                    el.value = token;
-                                    el.style.position = 'fixed';
-                                    el.style.opacity = '0';
-                                    document.body.appendChild(el);
-                                    el.select();
-                                    document.execCommand('copy');
-                                    document.body.removeChild(el);
-                                }
-                            } catch (e) {}
-                            window.dispatchEvent(new CustomEvent('client-toast', { detail: { message: 'Token de API copiado para a área de transferência.' } }));
-                        })()
-                    "
-                    class="inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-4 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors cursor-pointer shrink-0">
-                Copiar Token
-            </button>
+        <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-[#C25E38]">
+                Captura em 1 Clique • Extensão Chrome MV3 &amp; Celular PWA
+            </p>
+            <h2 class="font-serif text-xl font-semibold text-[#2C2523]">
+                Extensão do Chrome e Captura pelo Celular
+            </h2>
+            <p class="text-sm text-[#6E625F]">
+                A extensão do Google Chrome (<code class="font-mono text-xs text-[#2C2523]">chrome-extension/</code>) usa automaticamente sua sessão conectada no Nosso Voto — sem precisar copiar tokens — e mantém seus pins de <code class="font-mono text-xs text-[#2C2523]">pinterest.com</code> e <code class="font-mono text-xs text-[#2C2523]">pinterest.com.br</code> sincronizados em tempo real.
+            </p>
         </div>
 
         <div class="grid gap-4 md:grid-cols-2">
@@ -345,8 +303,8 @@
                 <ol class="list-decimal list-inside space-y-1.5 text-sm text-[#6E625F]">
                     <li>Abra <code class="font-mono text-xs text-[#2C2523]">chrome://extensions</code> no Google Chrome e ative o <strong class="font-medium text-[#2C2523]">Modo do desenvolvedor</strong>.</li>
                     <li>Clique em <strong class="font-medium text-[#2C2523]">Carregar sem compactação</strong> e selecione a pasta <code class="font-mono text-xs text-[#2C2523]">chrome-extension/</code>.</li>
-                    <li>No popup da extensão, cole seu <code class="font-mono text-xs text-[#2C2523]">api_token</code> acima e informe a URL do servidor (<code class="font-mono text-xs text-[#2C2523]">{{ url('/') }}</code>).</li>
-                    <li>Navegue pelo Pinterest e clique no botão flutuante <strong class="font-medium text-[#2C2523]">"Salvar no Nosso Voto"</strong> sobre qualquer Pin para enviar via <code class="font-mono text-xs text-[#2C2523]">POST /api/v1/inspirations/clip</code>.</li>
+                    <li>Mantenha sua conta logada no <strong class="font-medium text-[#2C2523]">Nosso Voto</strong> neste navegador (<code class="font-mono text-xs text-[#2C2523]">{{ url('/') }}</code>) — a extensão reconhece e sincroniza sua sessão automaticamente.</li>
+                    <li>No Pinterest, clique em <strong class="font-medium text-[#2C2523]">&ldquo;Salvar no Nosso Voto&rdquo;</strong> para guardar um Pin ou Pasta; itens já salvos exibem <strong class="font-medium text-[#2C2523]">&ldquo;✓ Salvo • Remover&rdquo;</strong> para exclusão em 1 clique.</li>
                 </ol>
             </div>
 

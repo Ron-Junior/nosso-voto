@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
   "name": "Nosso Voto — Salvar Inspirações do Pinterest",
-  "version": "1.0.0",
-  "description": "Salve pins e pastas do Pinterest diretamente no seu moodboard de Decoração, Maquiagem e Penteado no Nosso Voto.",
+  "version": "2.0.0",
+  "description": "Salve e gerencie pins e pastas do Pinterest no seu moodboard do Nosso Voto usando sua sessão web.",
   "permissions": [
     "storage",
-    "activeTab"
+    "tabs"
   ],
   "host_permissions": [
     "*://*.pinterest.com/*",
@@ -13,6 +13,9 @@
     "http://localhost:8000/*",
     "https://*/*"
   ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "action": {
     "default_title": "Nosso Voto — Salvar no Moodboard",
     "default_popup": "popup.html"
@@ -27,10 +30,10 @@
         "content.css"
       ],
       "js": [
+        "shared.js",
         "content.js"
       ],
       "run_at": "document_idle"
     }
   ]
 }
-

@@ -95,20 +95,6 @@ class PinterestBoard extends Component
         $this->dispatch('toast', message: $message);
     }
 
-    public function regenerateToken(): void
-    {
-        $user = $this->authorizeCoupleAccess();
-        $user->regenerateApiToken();
-
-        $this->dispatch('toast', message: 'Novo token de integração gerado com sucesso.');
-    }
-
-    public function notifyTokenCopied(): void
-    {
-        $this->authorizeCoupleAccess();
-        $this->dispatch('toast', message: 'Token de API copiado para a área de transferência.');
-    }
-
     public function shouldRenderSpecialtyVendors(): bool
     {
         return $this->refreshSpecialtyVendorsInline;
@@ -116,7 +102,7 @@ class PinterestBoard extends Component
 
     public function render(): View
     {
-        $user = $this->authorizeCoupleAccess();
+        $this->authorizeCoupleAccess();
         $wedding = $this->wedding;
 
         $inspirations = collect();
@@ -172,7 +158,6 @@ class PinterestBoard extends Component
         }
 
         return view('livewire.wedding.pinterest-board', [
-            'user' => $user,
             'wedding' => $wedding,
             'inspirations' => $inspirations,
             'countsByCategory' => $countsByCategory,
@@ -180,7 +165,6 @@ class PinterestBoard extends Component
             'categoryLabels' => PinterestInspiration::categoryLabels(),
             'typeLabels' => PinterestInspiration::typeLabels(),
             'sourceLabels' => PinterestInspiration::sourceLabels(),
-            'clipEndpointUrl' => url('/api/v1/inspirations/clip'),
             'vendorCategoryLabels' => WeddingVendor::categoryLabels(),
         ]);
     }
