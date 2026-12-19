@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\BrazilRegions;
 use Carbon\CarbonInterface;
 use Database\Factories\BannerCycleFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -13,6 +14,7 @@ use Illuminate\Support\Str;
 
 #[Fillable([
     'title',
+    'region_slug',
     'city',
     'state',
     'duration_months',
@@ -41,6 +43,12 @@ class BannerCycle extends Model
 
             if (filled($cycle->city)) {
                 $cycle->city = trim($cycle->city);
+            }
+
+            if (blank($cycle->region_slug)) {
+                $cycle->region_slug = BrazilRegions::resolveRegion($cycle->city, $cycle->state);
+            } else {
+                $cycle->region_slug = Str::lower(trim((string) $cycle->region_slug));
             }
 
             $cycle->duration_months = max(1, (int) ($cycle->duration_months ?? 2));
@@ -86,21 +94,35 @@ class BannerCycle extends Model
             ->where('ends_at', '>=', $moment);
     }
 
-    public function scopeForRegion(Builder $query, ?string $state, ?string $city = null): Builder
+    public function scopeForRegion(Builder $query, ?string $regionSlug): Builder
     {
-        $normalizedState = Str::upper(trim((string) $state));
+        $normalized = Str::lower(trim((string) $regionSlug));
 
-        if ($normalizedState !== '') {
-            $query->where('state', $normalizedState);
-        }
-
-        $normalizedCity = trim((string) $city);
-
-        if ($normalizedCity !== '') {
-            $query->whereRaw('LOWER(TRIM(city)) = ?', [Str::lower($normalizedCity)]);
+        if ($normalized !== '') {
+            $query->where('region_slug', $normalized);
         }
 
         return $query;
+    }
+
+    /**
+     * @param  list<string>  $regionSlugs
+     */
+    public function scopeForRegions(Builder $query, array $regionSlugs): Builder
+    {
+        $sanitized = BrazilRegions::sanitizeSlugs($regionSlugs);
+
+        if ($sanitized === []) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->whereIn('region_slug', $sanitized);
+    }
+
+    public function regionName(): string
+    {
+        return BrazilRegions::name($this->region_slug)
+            ?? (filled($this->city) && filled($this->state) ? "{$this->city} - {$this->state}" : (string) $this->region_slug);
     }
 
     public function effectiveMaxSlots(): int

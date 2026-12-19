@@ -6,8 +6,10 @@ use App\Models\User;
 use App\Models\VendorProfile;
 use App\Models\WeddingVendor;
 use App\Support\BrazilLocations;
+use App\Support\BrazilRegions;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
@@ -30,6 +32,13 @@ class VendorProfileModal extends Component
     public string $state = '';
 
     public string $city = '';
+
+    /**
+     * @var list<string>
+     */
+    public array $service_regions = [];
+
+    public bool $serves_nationwide = false;
 
     public string $whatsapp = '';
 
@@ -73,6 +82,46 @@ class VendorProfileModal extends Component
         }
     }
 
+    public function updatedCity(): void
+    {
+        $this->city = trim($this->city);
+
+        if ($this->vendorProfile === null && $this->service_regions === [] && $this->city !== '') {
+            $resolved = BrazilRegions::resolveRegion($this->city, $this->state);
+
+            if ($resolved !== null) {
+                $this->service_regions = [$resolved];
+            }
+        }
+    }
+
+    public function addServiceRegion(string $slug): void
+    {
+        $normalized = Str::lower(trim($slug));
+
+        if (! BrazilRegions::isValid($normalized)) {
+            return;
+        }
+
+        $sanitized = BrazilRegions::sanitizeSlugs($this->service_regions);
+
+        if (! in_array($normalized, $sanitized, true)) {
+            $sanitized[] = $normalized;
+            $this->service_regions = $sanitized;
+        }
+
+        $this->resetErrorBag('service_regions');
+    }
+
+    public function removeServiceRegion(string $slug): void
+    {
+        $normalized = Str::lower(trim($slug));
+        $this->service_regions = array_values(array_filter(
+            BrazilRegions::sanitizeSlugs($this->service_regions),
+            fn (string $item): bool => $item !== $normalized,
+        ));
+    }
+
     public function updatedProfileCategory(string $value): void
     {
         if (! in_array($value, WeddingVendor::CATEGORIES, true)) {
@@ -113,6 +162,7 @@ class VendorProfileModal extends Component
 
         $this->state = Str::upper(trim($this->state));
         $this->city = trim($this->city);
+        $this->service_regions = BrazilRegions::sanitizeSlugs($this->service_regions);
 
         $validated = $this->validate([
             'business_name' => ['required', 'string', 'max:255'],
@@ -121,6 +171,9 @@ class VendorProfileModal extends Component
             'profile_categories.*' => ['required', 'string', Rule::in(WeddingVendor::CATEGORIES)],
             'state' => ['required', 'string', Rule::in(BrazilLocations::stateCodes())],
             'city' => ['required', 'string', Rule::in(BrazilLocations::citiesForState($this->state))],
+            'service_regions' => ['array'],
+            'service_regions.*' => ['string', Rule::in(BrazilRegions::slugs())],
+            'serves_nationwide' => ['boolean'],
             'whatsapp' => ['required', 'string', 'max:50'],
             'instagram' => ['nullable', 'string', 'max:120'],
             'description' => ['nullable', 'string', 'max:2000'],
@@ -132,15 +185,25 @@ class VendorProfileModal extends Component
             'profile_categories.required' => 'Selecione ao menos uma área de atuação.',
             'profile_categories.min' => 'Selecione ao menos uma área de atuação.',
             'profile_categories.*.in' => 'Selecione apenas áreas de atuação válidas.',
-            'state.required' => 'Selecione o estado (UF) de atuação.',
+            'state.required' => 'Selecione o estado (UF) da cidade-base.',
             'state.in' => 'Selecione um estado (UF) válido.',
-            'city.required' => 'Selecione a cidade de atuação.',
+            'city.required' => 'Selecione a cidade-base (sede).',
             'city.in' => 'Selecione uma cidade válida para o estado escolhido.',
+            'service_regions.*.in' => 'Selecione apenas regiões de atendimento válidas.',
             'whatsapp.required' => 'Informe o WhatsApp comercial para atendimento.',
             'cover_image_url.url' => 'Informe uma URL válida para a imagem de capa.',
             'price_from.numeric' => 'O valor inicial deve ser numérico.',
             'price_from.min' => 'O valor inicial não pode ser negativo.',
         ]);
+
+        $sanitizedRegions = BrazilRegions::sanitizeSlugs($validated['service_regions'] ?? []);
+        $servesNationwide = (bool) ($validated['serves_nationwide'] ?? false);
+
+        if ($sanitizedRegions === [] && ! $servesNationwide) {
+            $this->addError('service_regions', 'Selecione ao menos uma região de atendimento ou ative "Atendo em todo o Brasil".');
+
+            return;
+        }
 
         $categories = VendorProfile::sanitizeCategories($validated['profile_categories']);
         $primaryCategory = filled($validated['profile_category'] ?? null) && in_array($validated['profile_category'], $categories, true)
@@ -153,6 +216,7 @@ class VendorProfileModal extends Component
             'categories' => $categories,
             'state' => Str::upper(trim($validated['state'])),
             'city' => trim($validated['city']),
+            'serves_nationwide' => $servesNationwide,
             'whatsapp' => trim($validated['whatsapp']),
             'instagram' => filled($validated['instagram']) ? trim((string) $validated['instagram']) : null,
             'description' => filled($validated['description']) ? trim((string) $validated['description']) : null,
@@ -160,20 +224,26 @@ class VendorProfileModal extends Component
             'price_from' => filled($validated['price_from']) ? $validated['price_from'] : null,
         ];
 
-        $profile = $this->vendorProfile;
+        $existingProfile = $this->vendorProfile;
+        $isUpdating = $existingProfile !== null;
 
-        if ($profile !== null) {
-            $profile->update($payload);
-            $message = 'Perfil profissional atualizado com sucesso.';
-        } else {
-            $profile = VendorProfile::query()->create([
-                'user_id' => $user->id,
-                ...$payload,
-            ]);
-            $message = 'Perfil profissional criado com sucesso!';
-        }
+        $profile = DB::transaction(function () use ($existingProfile, $user, $payload, $sanitizedRegions): VendorProfile {
+            if ($existingProfile !== null) {
+                $existingProfile->update($payload);
+                $savedProfile = $existingProfile;
+            } else {
+                $savedProfile = VendorProfile::query()->create([
+                    'user_id' => $user->id,
+                    ...$payload,
+                ]);
+            }
 
-        $freshProfile = $profile->fresh();
+            $savedProfile->syncServiceRegions($sanitizedRegions);
+
+            return $savedProfile;
+        });
+
+        $freshProfile = $profile->fresh(['serviceRegions']);
         $user->setRelation('vendorProfile', $freshProfile);
         unset($this->vendorProfile);
 
@@ -181,7 +251,9 @@ class VendorProfileModal extends Component
         $this->resetFormFields();
 
         $this->dispatch('vendor-profile-updated');
-        $this->dispatch('toast', message: $message);
+        $this->dispatch('toast', message: $isUpdating
+            ? 'Perfil profissional atualizado com sucesso.'
+            : 'Perfil profissional criado com sucesso!');
     }
 
     #[Computed]
@@ -193,15 +265,24 @@ class VendorProfileModal extends Component
             return null;
         }
 
-        return $user->vendorProfile()->first();
+        return $user->vendorProfile()->with('serviceRegions')->first();
     }
 
     public function render(): View
     {
+        $selectedRegionLabels = [];
+
+        if ($this->showProfileModal) {
+            foreach (BrazilRegions::sanitizeSlugs($this->service_regions) as $slug) {
+                $selectedRegionLabels[$slug] = BrazilRegions::name($slug) ?? $slug;
+            }
+        }
+
         return view('livewire.vendor.vendor-profile-modal', [
             'categoryLabels' => $this->showProfileModal ? WeddingVendor::categoryLabels() : [],
             'states' => $this->showProfileModal ? BrazilLocations::states() : [],
             'citiesForSelectedState' => $this->showProfileModal ? BrazilLocations::citiesForState($this->state) : [],
+            'selectedRegionLabels' => $selectedRegionLabels,
         ]);
     }
 
@@ -221,6 +302,8 @@ class VendorProfileModal extends Component
         $this->profile_categories = $profile->allCategories();
         $this->state = $profile->state;
         $this->city = $profile->city;
+        $this->service_regions = $profile->serviceRegionSlugs();
+        $this->serves_nationwide = (bool) $profile->serves_nationwide;
         $this->whatsapp = $profile->whatsapp;
         $this->instagram = $profile->instagram;
         $this->description = $profile->description;
@@ -242,6 +325,9 @@ class VendorProfileModal extends Component
         $this->city = $hasValidState && BrazilLocations::isValidCityForState($this->state, $user->city)
             ? trim((string) $user->city)
             : '';
+        $initialRegion = $this->city !== '' ? BrazilRegions::resolveRegion($this->city, $this->state) : null;
+        $this->service_regions = $initialRegion !== null ? [$initialRegion] : [];
+        $this->serves_nationwide = false;
         $this->whatsapp = '';
         $this->instagram = null;
         $this->description = null;
@@ -257,6 +343,8 @@ class VendorProfileModal extends Component
             'profile_categories',
             'state',
             'city',
+            'service_regions',
+            'serves_nationwide',
             'whatsapp',
             'instagram',
             'description',

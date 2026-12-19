@@ -123,7 +123,7 @@ class VendorBannerCyclesSection extends Component
             return null;
         }
 
-        return $user->vendorProfile()->first();
+        return $user->vendorProfile()->with('serviceRegions')->first();
     }
 
     /**
@@ -138,14 +138,18 @@ class VendorBannerCyclesSection extends Component
             return collect();
         }
 
-        return BannerCycle::query()
+        $query = BannerCycle::query()
             ->openForSubmissions()
-            ->forRegion($profile->state, $profile->city)
             ->withCount([
                 'submissions as active_slots_count' => fn ($query) => $query->where('status', BannerSubmission::STATUS_ACTIVE),
             ])
-            ->orderBy('starts_at')
-            ->get();
+            ->orderBy('starts_at');
+
+        if (! $profile->serves_nationwide) {
+            $query->forRegions($profile->serviceRegionSlugs());
+        }
+
+        return $query->get();
     }
 
     /**

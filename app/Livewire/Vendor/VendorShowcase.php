@@ -9,7 +9,7 @@ use App\Models\VendorProfile;
 use App\Models\Wedding;
 use App\Models\WeddingVendor;
 use App\Services\WeddingVendorLinkService;
-use App\Support\BrazilLocations;
+use App\Support\BrazilRegions;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
@@ -28,11 +28,11 @@ class VendorShowcase extends Component
 {
     use WithPagination;
 
-    #[Url(as: 'uf', except: '')]
-    public string $stateFilter = '';
+    #[Url(as: 'regiao', except: '')]
+    public string $regionFilter = '';
 
     #[Url(as: 'cidade', except: '')]
-    public string $cityFilter = '';
+    public string $cityContext = '';
 
     #[Url(as: 'categoria', except: '')]
     public string $categoryFilter = '';
@@ -50,13 +50,36 @@ class VendorShowcase extends Component
     {
         $this->shuffleSeed = Str::random(12);
 
-        if (filled($this->stateFilter)) {
-            $this->stateFilter = Str::upper(trim($this->stateFilter));
-        }
+        $this->regionFilter = Str::lower(trim($this->regionFilter));
+        $this->cityContext = trim($this->cityContext);
 
-        if ($this->stateFilter !== '' && ! in_array($this->stateFilter, BrazilLocations::stateCodes(), true)) {
-            $this->stateFilter = '';
-            $this->cityFilter = '';
+        // Retrocompatibilidade com URLs legadas (?uf=SP&cidade=Campinas)
+        if ($this->regionFilter === '') {
+            $legacyState = trim((string) request()->query('uf', ''));
+            $legacyCity = trim((string) request()->query('cidade', $this->cityContext));
+
+            if ($legacyState !== '' || $legacyCity !== '') {
+                $resolvedRegion = BrazilRegions::resolveRegion($legacyCity, $legacyState);
+
+                if ($resolvedRegion !== null) {
+                    $this->regionFilter = $resolvedRegion;
+                    $this->cityContext = $legacyCity !== '' ? $legacyCity : '';
+                } else {
+                    $this->cityContext = '';
+                }
+            }
+        } elseif (! BrazilRegions::isValid($this->regionFilter)) {
+            $resolved = BrazilRegions::resolveRegionForCity($this->regionFilter);
+
+            if ($resolved !== null) {
+                if ($this->cityContext === '') {
+                    $this->cityContext = trim($this->regionFilter);
+                }
+                $this->regionFilter = $resolved;
+            } else {
+                $this->regionFilter = '';
+                $this->cityContext = '';
+            }
         }
 
         if ($slug !== null) {
@@ -65,12 +88,25 @@ class VendorShowcase extends Component
         }
     }
 
-    public function updatedStateFilter(): void
+    public function updatedRegionFilter(): void
     {
-        $this->stateFilter = Str::upper(trim($this->stateFilter));
+        $normalized = Str::lower(trim($this->regionFilter));
 
-        if ($this->stateFilter === '' || ! BrazilLocations::isValidCityForState($this->stateFilter, $this->cityFilter)) {
-            $this->cityFilter = '';
+        if ($normalized === '') {
+            $this->regionFilter = '';
+            $this->cityContext = '';
+        } elseif (! BrazilRegions::isValid($normalized)) {
+            $resolved = BrazilRegions::resolveRegionForCity($normalized);
+
+            if ($resolved !== null) {
+                $this->cityContext = trim($this->regionFilter);
+                $this->regionFilter = $resolved;
+            } else {
+                $this->regionFilter = '';
+                $this->cityContext = '';
+            }
+        } else {
+            $this->regionFilter = $normalized;
         }
 
         unset($this->activeBannerSubmissions);
@@ -78,9 +114,29 @@ class VendorShowcase extends Component
         $this->resetPage();
     }
 
-    public function updatedCityFilter(): void
+    public function selectRegion(string $regionSlug, string $cityContext = ''): void
     {
-        $this->cityFilter = trim($this->cityFilter);
+        $normalized = Str::lower(trim($regionSlug));
+
+        if ($normalized === '' || ! BrazilRegions::isValid($normalized)) {
+            $this->clearRegionFilter();
+
+            return;
+        }
+
+        $this->regionFilter = $normalized;
+        $this->cityContext = trim($cityContext);
+
+        unset($this->activeBannerSubmissions);
+        $this->renderIsland('showcase-banners');
+        $this->resetPage();
+    }
+
+    public function clearRegionFilter(): void
+    {
+        $this->regionFilter = '';
+        $this->cityContext = '';
+
         unset($this->activeBannerSubmissions);
         $this->renderIsland('showcase-banners');
         $this->resetPage();
@@ -104,12 +160,15 @@ class VendorShowcase extends Component
         $regionState = $wedding?->state ?? $user?->state;
         $regionCity = $wedding?->city ?? $user?->city;
 
-        if (blank($regionState) || blank($regionCity)) {
+        $resolvedRegion = BrazilRegions::resolveRegion($regionCity, $regionState);
+
+        if ($resolvedRegion === null) {
             return;
         }
 
-        $this->stateFilter = Str::upper(trim((string) $regionState));
-        $this->cityFilter = trim((string) $regionCity);
+        $this->regionFilter = $resolvedRegion;
+        $this->cityContext = filled($regionCity) ? trim((string) $regionCity) : '';
+
         unset($this->activeBannerSubmissions);
         $this->renderIsland('showcase-banners');
         $this->resetPage();
@@ -117,10 +176,11 @@ class VendorShowcase extends Component
 
     public function clearFilters(): void
     {
-        $this->stateFilter = '';
-        $this->cityFilter = '';
+        $this->regionFilter = '';
+        $this->cityContext = '';
         $this->categoryFilter = '';
         $this->search = '';
+
         unset($this->activeBannerSubmissions);
         $this->renderIsland('showcase-banners');
         $this->resetPage();
@@ -129,7 +189,12 @@ class VendorShowcase extends Component
     public function openVendorDetails(int $vendorProfileId): void
     {
         $profile = VendorProfile::query()->findOrFail($vendorProfileId);
-        $this->dispatch('open-vendor-details', vendorProfileId: $profile->id, preferredCategory: $this->categoryFilter);
+        $this->dispatch(
+            'open-vendor-details',
+            vendorProfileId: $profile->id,
+            preferredCategory: $this->categoryFilter,
+            activeRegionSlug: $this->regionFilter,
+        );
     }
 
     #[On('vendor-linked-to-wedding')]
@@ -171,17 +236,16 @@ class VendorShowcase extends Component
     #[Computed]
     public function activeBannerSubmissions(): Collection
     {
-        $normalizedState = Str::upper(trim($this->stateFilter));
-        $normalizedCity = trim($this->cityFilter);
+        $regionSlug = BrazilRegions::isValid($this->regionFilter) ? $this->regionFilter : null;
 
         return BannerSubmission::query()
             ->with(['vendorProfile', 'bannerCycle'])
             ->where('status', BannerSubmission::STATUS_ACTIVE)
-            ->whereHas('bannerCycle', function ($query) use ($normalizedState, $normalizedCity): void {
+            ->whereHas('bannerCycle', function ($query) use ($regionSlug): void {
                 $query->current();
 
-                if ($normalizedState !== '' || $normalizedCity !== '') {
-                    $query->forRegion($normalizedState, $normalizedCity);
+                if ($regionSlug !== null) {
+                    $query->forRegion($regionSlug);
                 }
             })
             ->orderBy('slot_number')
@@ -193,17 +257,16 @@ class VendorShowcase extends Component
     #[Computed]
     public function vendors(): LengthAwarePaginator
     {
-        $normalizedState = Str::upper(trim($this->stateFilter));
-        $normalizedCity = trim($this->cityFilter);
+        $regionSlug = BrazilRegions::isValid($this->regionFilter) ? $this->regionFilter : null;
 
-        $vendorQuery = VendorProfile::query()->withCount('visiblePortfolioItems');
+        $vendorQuery = VendorProfile::query()
+            ->select('vendor_profiles.*')
+            ->with(['serviceRegions'])
+            ->withCount('visiblePortfolioItems')
+            ->withHighlightFlagForRegion($regionSlug);
 
-        if ($normalizedState !== '') {
-            $vendorQuery->where('state', $normalizedState);
-        }
-
-        if ($normalizedCity !== '') {
-            $vendorQuery->whereRaw('LOWER(TRIM(city)) = ?', [Str::lower($normalizedCity)]);
+        if ($regionSlug !== null) {
+            $vendorQuery->forRegion($regionSlug);
         }
 
         if ($this->categoryFilter !== '' && in_array($this->categoryFilter, WeddingVendor::CATEGORIES, true)) {
@@ -221,7 +284,7 @@ class VendorShowcase extends Component
         }
 
         return $vendorQuery
-            ->orderedForShowcase(null, $this->shuffleSeed)
+            ->orderedForShowcase(null, $this->shuffleSeed, $regionSlug)
             ->paginate(12);
     }
 
@@ -283,7 +346,6 @@ class VendorShowcase extends Component
         $user = Auth::user();
         $canLinkVendors = $user !== null && ($user->isCouple() || $user->isAdmin());
         $coupleWedding = $this->coupleWedding;
-        $normalizedState = Str::upper(trim($this->stateFilter));
 
         $preferredRegionState = filled($coupleWedding?->state)
             ? Str::upper(trim((string) $coupleWedding->state))
@@ -291,19 +353,25 @@ class VendorShowcase extends Component
         $preferredRegionCity = filled($coupleWedding?->city)
             ? trim((string) $coupleWedding->city)
             : (filled($user?->city) ? trim((string) $user->city) : null);
+        $preferredRegionSlug = BrazilRegions::resolveRegion($preferredRegionCity, $preferredRegionState);
+        $preferredRegionName = BrazilRegions::name($preferredRegionSlug);
+
+        $activeRegionSlug = BrazilRegions::isValid($this->regionFilter) ? $this->regionFilter : '';
+        $activeRegionName = BrazilRegions::name($activeRegionSlug);
 
         return view('livewire.vendor.vendor-showcase', [
             'user' => $user,
             'canLinkVendors' => $canLinkVendors,
             'coupleWedding' => $coupleWedding,
-            'preferredRegionState' => $preferredRegionState,
+            'preferredRegionSlug' => $preferredRegionSlug,
+            'preferredRegionName' => $preferredRegionName,
             'preferredRegionCity' => $preferredRegionCity,
+            'activeRegionSlug' => $activeRegionSlug,
+            'activeRegionName' => $activeRegionName,
             'vendors' => $this->vendors,
             'portfolioPreviewsByVendorId' => $this->portfolioPreviewsByVendorId,
             'linkedVendorProfileIds' => $this->linkedVendorProfileIds,
             'categoryLabels' => WeddingVendor::categoryLabels(),
-            'states' => BrazilLocations::states(),
-            'citiesForSelectedState' => BrazilLocations::citiesForState($normalizedState),
         ]);
     }
 }

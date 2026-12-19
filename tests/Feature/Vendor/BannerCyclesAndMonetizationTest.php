@@ -8,12 +8,16 @@ use App\Livewire\Admin\PlatformSettings;
 use App\Livewire\Dashboard\UserPanel;
 use App\Livewire\Vendor\VendorBannerCyclesSection;
 use App\Livewire\Vendor\VendorProfileModal;
+use App\Livewire\Vendor\VendorRegionalHighlightsSection;
 use App\Models\BannerCycle;
 use App\Models\BannerSubmission;
+use App\Models\PlatformSetting;
 use App\Models\User;
 use App\Models\VendorProfile;
 use App\Services\BannerCycleService;
+use App\Services\VendorHighlightService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use InvalidArgumentException;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -21,7 +25,7 @@ class BannerCyclesAndMonetizationTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_vendor_can_edit_multiple_categories_and_activate_regional_highlight_on_panel(): void
+    public function test_vendor_can_edit_multiple_categories_regions_and_activate_highlight_per_region(): void
     {
         $vendorUser = User::factory()->vendor()->create(['name' => 'Espaço & Sabor']);
         $profile = VendorProfile::factory()->withCategories(['buffet'])->create([
@@ -29,6 +33,7 @@ class BannerCyclesAndMonetizationTest extends TestCase
             'business_name' => 'Espaço & Sabor Eventos',
             'state' => 'SP',
             'city' => 'Campinas',
+            'serves_nationwide' => false,
             'is_regional_highlight' => false,
             'highlight_expires_at' => null,
         ]);
@@ -42,11 +47,21 @@ class BannerCyclesAndMonetizationTest extends TestCase
             ->call('saveVendorProfile')
             ->assertHasErrors(['profile_categories']);
 
-        // Can update to multiple categories
+        // Cannot save empty service regions when serves_nationwide is false
+        Livewire::test(VendorProfileModal::class)
+            ->call('openProfileModal')
+            ->set('service_regions', [])
+            ->set('serves_nationwide', false)
+            ->call('saveVendorProfile')
+            ->assertHasErrors(['service_regions']);
+
+        // Can update to multiple categories and multiple regions
         Livewire::test(VendorProfileModal::class)
             ->call('openProfileModal')
             ->set('profile_categories', ['buffet', 'espaco', 'decoracao'])
             ->set('profile_category', 'buffet')
+            ->set('service_regions', ['campinas-e-regiao', 'sao-paulo-e-grande-sp'])
+            ->set('serves_nationwide', false)
             ->call('saveVendorProfile')
             ->assertHasNoErrors()
             ->assertDispatched('vendor-profile-updated')
@@ -55,39 +70,82 @@ class BannerCyclesAndMonetizationTest extends TestCase
         Livewire::test(UserPanel::class)
             ->assertSee('Buffet & Gastronomia')
             ->assertSee('Espaço & Recepção')
-            ->assertSee('Decoração');
+            ->assertSee('Decoração')
+            ->assertSee('Campinas e Região')
+            ->assertSee('São Paulo e Grande SP')
+            ->assertSeeLivewire(VendorRegionalHighlightsSection::class);
 
         $profile->refresh();
         $this->assertSame('buffet', $profile->category);
         $this->assertSame(['buffet', 'espaco', 'decoracao'], $profile->categories);
+        $this->assertSame(['campinas-e-regiao', 'sao-paulo-e-grande-sp'], $profile->serviceRegionSlugs());
 
-        // Activate regional highlight monthly subscription
-        Livewire::test(UserPanel::class)
-            ->call('activateRegionalHighlight')
+        // Cannot activate highlight for a region the vendor does NOT serve
+        Livewire::test(VendorRegionalHighlightsSection::class)
+            ->call('activateHighlightForRegion', 'curitiba-e-litoral-pr')
+            ->assertHasErrors(['highlight']);
+
+        $this->assertDatabaseMissing('vendor_regional_highlights', [
+            'vendor_profile_id' => $profile->id,
+            'region_slug' => 'curitiba-e-litoral-pr',
+        ]);
+
+        // Activate highlight strictly for Campinas e Região
+        $expectedPrice = number_format((float) PlatformSetting::current()->regional_highlight_monthly_price, 2, '.', '');
+
+        Livewire::test(VendorRegionalHighlightsSection::class)
+            ->call('activateHighlightForRegion', 'campinas-e-regiao')
             ->assertHasNoErrors()
-            ->assertDispatched('toast', message: 'Destaque Regional ativado por 30 dias! Seu perfil entra na rotação randômica no topo da Vitrine.')
-            ->assertSee('Ativo');
+            ->assertDispatched('vendor-highlights-updated')
+            ->assertDispatched('toast');
 
-        $profile->refresh();
-        $this->assertTrue($profile->is_regional_highlight);
-        $this->assertTrue($profile->hasActiveRegionalHighlight());
-        $this->assertNotNull($profile->highlight_expires_at);
-        $this->assertTrue($profile->highlight_expires_at->isFuture());
+        $this->assertDatabaseHas('vendor_regional_highlights', [
+            'vendor_profile_id' => $profile->id,
+            'region_slug' => 'campinas-e-regiao',
+            'price_paid' => $expectedPrice,
+        ]);
+
+        $this->assertTrue($profile->hasActiveRegionalHighlight('campinas-e-regiao'));
+        $this->assertFalse($profile->hasActiveRegionalHighlight('sao-paulo-e-grande-sp'));
+
+        // Renewing adds +30 days on top of existing expiration
+        $firstExpiry = $profile->regionalHighlights()->where('region_slug', 'campinas-e-regiao')->firstOrFail()->expires_at;
+        $renewed = app(VendorHighlightService::class)->activateForRegion($profile, 'campinas-e-regiao', 1);
+        $this->assertEqualsWithDelta(30, $firstExpiry->diffInDays($renewed->expires_at), 1);
+
+        // Enabling serves_nationwide allows saving with empty service_regions and highlighting any region
+        Livewire::test(VendorProfileModal::class)
+            ->call('openProfileModal')
+            ->set('service_regions', [])
+            ->set('serves_nationwide', true)
+            ->call('saveVendorProfile')
+            ->assertHasNoErrors();
+
+        Livewire::test(VendorRegionalHighlightsSection::class)
+            ->set('nationwideRegionSlug', 'curitiba-e-litoral-pr')
+            ->call('activateNationwideHighlight')
+            ->assertHasNoErrors()
+            ->assertDispatched('toast');
+
+        $this->assertTrue($profile->fresh()->hasActiveRegionalHighlight('curitiba-e-litoral-pr'));
+
+        // Invalid region slug rejected by service
+        $this->expectException(InvalidArgumentException::class);
+        app(VendorHighlightService::class)->activateForRegion($profile, 'regiao-inexistente');
     }
 
-    public function test_all_regional_vendors_can_submit_to_active_banner_cycle_and_sixth_activation_is_blocked(): void
+    public function test_vendors_serving_region_even_from_outside_city_can_submit_and_sixth_activation_is_blocked(): void
     {
         $admin = User::factory()->admin()->create();
         $this->actingAs($admin);
 
-        // Admin creates an active cycle in São Paulo/SP with 5 slots
+        // Admin creates an active cycle for São Paulo e Grande SP with 5 slots
         Livewire::test(PlatformSettings::class)
             ->assertSeeLivewire(BannerCyclesManager::class);
 
         Livewire::test(BannerCyclesManager::class)
-            ->set('cycle_title', 'Ciclo Bimestral Mai-Jun • São Paulo/SP')
-            ->set('cycle_state', 'SP')
-            ->set('cycle_city', 'São Paulo')
+            ->set('cycle_title', 'Ciclo Bimestral Mai-Jun • São Paulo e Grande SP')
+            ->set('cycle_region_slug', 'sao-paulo-e-grande-sp')
             ->set('cycle_duration_months', 2)
             ->set('cycle_max_slots', 5)
             ->set('cycle_price', '149.90')
@@ -96,12 +154,13 @@ class BannerCyclesAndMonetizationTest extends TestCase
             ->call('createBannerCycle')
             ->assertHasNoErrors()
             ->assertDispatched('toast', message: 'Ciclo do banner criado com sucesso.')
-            ->assertSee('Ciclo Bimestral Mai-Jun • São Paulo/SP');
+            ->assertSee('Ciclo Bimestral Mai-Jun • São Paulo e Grande SP');
 
         $cycle = BannerCycle::query()->firstOrFail();
+        $this->assertSame('sao-paulo-e-grande-sp', $cycle->region_slug);
         $this->assertSame(5, $cycle->max_slots);
 
-        // Vendor from another city cannot submit to São Paulo cycle
+        // Vendor from Curitiba who does NOT serve São Paulo cannot submit
         $outsideUser = User::factory()->vendor()->create();
         $outsideProfile = VendorProfile::factory()->create([
             'user_id' => $outsideUser->id,
@@ -114,7 +173,7 @@ class BannerCyclesAndMonetizationTest extends TestCase
             ->assertSeeLivewire(VendorBannerCyclesSection::class);
 
         Livewire::test(VendorBannerCyclesSection::class)
-            ->assertDontSee('Ciclo Bimestral Mai-Jun • São Paulo/SP')
+            ->assertDontSee('Ciclo Bimestral Mai-Jun • São Paulo e Grande SP')
             ->set('selected_banner_cycle_id', $cycle->id)
             ->set('banner_headline', 'Tentativa de fora da região')
             ->call('submitToBannerCycle')
@@ -124,17 +183,42 @@ class BannerCyclesAndMonetizationTest extends TestCase
             'vendor_profile_id' => $outsideProfile->id,
         ]);
 
-        // All 6 regional vendors in São Paulo/SP can submit applications
-        $spVendors = collect();
-        foreach (range(1, 6) as $index) {
+        // Vendor based in Curitiba/PR who ALSO serves São Paulo e Grande SP CAN see and submit to the SP cycle!
+        $crossBorderUser = User::factory()->vendor()->create(['name' => 'Fornecedor Cross-State 1']);
+        $crossBorderProfile = VendorProfile::factory()
+            ->withCategories(['decoracao'])
+            ->withRegions(['curitiba-e-litoral-pr', 'sao-paulo-e-grande-sp'])
+            ->create([
+                'user_id' => $crossBorderUser->id,
+                'business_name' => 'Fornecedor Cross-State 1',
+                'state' => 'PR',
+                'city' => 'Curitiba',
+            ]);
+
+        $this->actingAs($crossBorderUser);
+        Livewire::test(VendorBannerCyclesSection::class)
+            ->assertSee('Ciclo Bimestral Mai-Jun • São Paulo e Grande SP')
+            ->assertSee('5 de 5 vagas disponíveis')
+            ->set('selected_banner_cycle_id', $cycle->id)
+            ->set('banner_headline', 'Atendimento SP vindo de Curitiba')
+            ->call('submitToBannerCycle')
+            ->assertHasNoErrors()
+            ->assertDispatched('toast', message: 'Candidatura ao Banner Principal enviada com sucesso! Aguarde a aprovação.');
+
+        $this->assertDatabaseHas('banner_submissions', [
+            'banner_cycle_id' => $cycle->id,
+            'vendor_profile_id' => $crossBorderProfile->id,
+        ]);
+
+        // Plus 5 more regional vendors in São Paulo e Grande SP submit applications (total 6)
+        foreach (range(2, 6) as $index) {
             $user = User::factory()->vendor()->create(['name' => "Fornecedor SP {$index}"]);
-            $profile = VendorProfile::factory()->withCategories(['decoracao'])->create([
+            VendorProfile::factory()->withCategories(['decoracao'])->create([
                 'user_id' => $user->id,
                 'business_name' => "Fornecedor SP {$index}",
                 'state' => 'SP',
                 'city' => 'São Paulo',
             ]);
-            $spVendors->push(['user' => $user, 'profile' => $profile]);
 
             $this->actingAs($user);
             Livewire::test(VendorBannerCyclesSection::class)
@@ -265,8 +349,7 @@ class BannerCyclesAndMonetizationTest extends TestCase
 
         Livewire::test(BannerCyclesManager::class)
             ->set('cycle_title', 'Ciclo Inválido 6 Vagas')
-            ->set('cycle_state', 'SP')
-            ->set('cycle_city', 'São Paulo')
+            ->set('cycle_region_slug', 'sao-paulo-e-grande-sp')
             ->set('cycle_duration_months', 2)
             ->set('cycle_max_slots', 6)
             ->set('cycle_price', '149.90')

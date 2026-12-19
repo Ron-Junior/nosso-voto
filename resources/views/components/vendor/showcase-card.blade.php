@@ -4,11 +4,28 @@
     'canLinkVendors' => false,
     'isGuest' => false,
     'categoryFilter' => '',
+    'activeRegionSlug' => '',
+    'activeRegionName' => null,
     'portfolioPreviewItems' => null,
 ])
 
 @php
-    $isHighlighted = $vendor->hasActiveRegionalHighlight();
+    $normalizedRegionSlug = trim((string) $activeRegionSlug);
+    $isHighlighted = $vendor->hasActiveHighlightInFilteredRegion($normalizedRegionSlug !== '' ? $normalizedRegionSlug : null);
+    $highlightLabel = $normalizedRegionSlug !== '' && filled($activeRegionName)
+        ? 'Destaque em '.$activeRegionName
+        : 'Destaque Regional';
+
+    $regionNames = $vendor->serviceRegionNames();
+    if ($normalizedRegionSlug !== '' && isset($regionNames[$normalizedRegionSlug])) {
+        $activeRegionLabel = $regionNames[$normalizedRegionSlug];
+        unset($regionNames[$normalizedRegionSlug]);
+        $regionNames = [$normalizedRegionSlug => $activeRegionLabel] + $regionNames;
+    }
+
+    $displayedRegions = array_slice($regionNames, 0, 3, true);
+    $extraRegionsCount = max(0, count($regionNames) - count($displayedRegions));
+
     $whatsappUrl = $vendor->whatsappUrl();
     $hasPaidPortfolio = $vendor->hasActivePaidPortfolio();
     $portfolioCount = $hasPaidPortfolio ? (int) $vendor->visible_portfolio_items_count : 0;
@@ -33,12 +50,12 @@
         <div class="p-5 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <span class="text-xs font-medium text-[#6E625F]">
-                    {{ $vendor->city }} - {{ $vendor->state }}
+                    Sede: {{ $vendor->city }} - {{ $vendor->state }}
                 </span>
 
                 @if ($isHighlighted)
                     <span class="inline-flex items-center rounded-full bg-[#F9EBE6] px-2.5 py-1 text-[11px] font-semibold text-[#C25E38]">
-                        Destaque Regional
+                        {{ $highlightLabel }}
                     </span>
                 @endif
             </div>
@@ -63,6 +80,29 @@
                     </span>
                 @endforeach
             </div>
+
+            {{-- Service Regions & Nationwide Badge --}}
+            @if ($vendor->serves_nationwide || count($displayedRegions) > 0)
+                <div class="flex flex-wrap gap-1.5">
+                    @if ($vendor->serves_nationwide)
+                        <span class="inline-flex items-center rounded-full bg-[#EBF3F0] px-2.5 py-0.5 text-[11px] font-semibold text-[#5A8F7B]">
+                            Atende todo o Brasil
+                        </span>
+                    @endif
+
+                    @foreach ($displayedRegions as $regSlug => $regName)
+                        <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium {{ $regSlug === $normalizedRegionSlug ? 'bg-[#F9EBE6]/80 text-[#C25E38] border border-[#C25E38]/30' : 'bg-[#FBF9F7] border border-[#EAE0DA] text-[#6E625F]' }}">
+                            {{ $regName }}
+                        </span>
+                    @endforeach
+
+                    @if ($extraRegionsCount > 0)
+                        <span class="inline-flex items-center rounded-full bg-[#FBF9F7] border border-[#EAE0DA] px-2 py-0.5 text-[11px] font-medium text-[#6E625F] tabular-nums">
+                            +{{ $extraRegionsCount }} {{ $extraRegionsCount === 1 ? 'região' : 'regiões' }}
+                        </span>
+                    @endif
+                </div>
+            @endif
 
             @if (filled($vendor->description))
                 <p class="text-sm text-[#6E625F] leading-relaxed line-clamp-3">
@@ -123,7 +163,7 @@
 
         <div class="flex flex-wrap gap-2">
             <button type="button"
-                    @click="$dispatch('open-vendor-details', { vendorProfileId: {{ $vendor->id }}, preferredCategory: @js($categoryFilter) })"
+                    @click="$dispatch('open-vendor-details', { vendorProfileId: {{ $vendor->id }}, preferredCategory: @js($categoryFilter), activeRegionSlug: @js($normalizedRegionSlug) })"
                     class="flex-1 inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-3.5 py-2 min-h-[44px] text-xs font-semibold text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors cursor-pointer">
                 {{ $hasPaidPortfolio && $portfolioCount > 0 ? 'Ver Perfil e Portfólio' : 'Ver Perfil' }}
             </button>
@@ -139,4 +179,3 @@
         </div>
     </div>
 </article>
-

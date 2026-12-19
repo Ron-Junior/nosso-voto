@@ -40,6 +40,7 @@ class VendorProfileFactory extends Factory
             'description' => fake()->sentence(12),
             'cover_image_url' => null,
             'price_from' => 3500.00,
+            'serves_nationwide' => false,
             'is_regional_highlight' => false,
             'highlight_expires_at' => null,
             'has_paid_portfolio' => false,
@@ -51,12 +52,61 @@ class VendorProfileFactory extends Factory
         ];
     }
 
-    public function regionalHighlight(?CarbonInterface $expiresAt = null): static
+    public function nationwide(bool $serves = true): static
     {
         return $this->state(fn (): array => [
-            'is_regional_highlight' => true,
-            'highlight_expires_at' => $expiresAt ?? now()->addMonth(),
+            'serves_nationwide' => $serves,
         ]);
+    }
+
+    /**
+     * @param  list<string>  $regionSlugs
+     */
+    public function withRegions(array $regionSlugs): static
+    {
+        return $this->afterCreating(function (VendorProfile $profile) use ($regionSlugs): void {
+            $profile->syncServiceRegions($regionSlugs);
+        });
+    }
+
+    public function withRegionalHighlight(
+        string $regionSlug,
+        ?CarbonInterface $expiresAt = null,
+        ?float $pricePaid = 69.90,
+    ): static {
+        return $this->afterCreating(function (VendorProfile $profile) use ($regionSlug, $expiresAt, $pricePaid): void {
+            $profile->regionalHighlights()->updateOrCreate(
+                ['region_slug' => $regionSlug],
+                [
+                    'starts_at' => now(),
+                    'expires_at' => $expiresAt ?? now()->addMonth(),
+                    'price_paid' => $pricePaid,
+                ],
+            );
+        });
+    }
+
+    public function regionalHighlight(?CarbonInterface $expiresAt = null, ?string $regionSlug = null): static
+    {
+        $resolvedExpiry = $expiresAt ?? now()->addMonth();
+
+        return $this->state(fn (): array => [
+            'is_regional_highlight' => true,
+            'highlight_expires_at' => $resolvedExpiry,
+        ])->afterCreating(function (VendorProfile $profile) use ($resolvedExpiry, $regionSlug): void {
+            $targetRegion = $regionSlug ?? $profile->baseRegionSlug();
+
+            if ($targetRegion !== null) {
+                $profile->regionalHighlights()->updateOrCreate(
+                    ['region_slug' => $targetRegion],
+                    [
+                        'starts_at' => now(),
+                        'expires_at' => $resolvedExpiry,
+                        'price_paid' => 69.90,
+                    ],
+                );
+            }
+        });
     }
 
     public function paidPortfolio(?CarbonInterface $expiresAt = null): static

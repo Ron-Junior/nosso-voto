@@ -15,8 +15,13 @@
                             </span>
                         @endforeach
                         <span class="text-xs text-[#6E625F]">
-                            {{ $vendorProfile->city }} - {{ $vendorProfile->state }}
+                            Sede: {{ $vendorProfile->city }} - {{ $vendorProfile->state }}
                         </span>
+                        @if ($vendorProfile->serves_nationwide)
+                            <span class="inline-flex items-center rounded-full bg-[#EBF3F0] px-2.5 py-0.5 text-[11px] font-semibold text-[#5A8F7B]">
+                                Atende todo o Brasil
+                            </span>
+                        @endif
                     @endif
                 </div>
 
@@ -25,6 +30,18 @@
                 </h1>
 
                 @if ($isVendorArea && $vendorProfile !== null)
+                    @php
+                        $headerRegionNames = $vendorProfile->serviceRegionNames();
+                    @endphp
+                    @if (count($headerRegionNames) > 0)
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            @foreach ($headerRegionNames as $headerRegionName)
+                                <span class="inline-flex items-center rounded-full bg-[#FBF9F7] border border-[#EAE0DA] px-2.5 py-0.5 text-[11px] font-medium text-[#6E625F]">
+                                    {{ $headerRegionName }}
+                                </span>
+                            @endforeach
+                        </div>
+                    @endif
                     <p class="text-sm text-[#6E625F]">
                         <strong class="font-semibold text-[#2C2523]">{{ $vendorProfile->business_name }}</strong>
                         @if (filled($vendorProfile->whatsapp))
@@ -227,18 +244,21 @@
                 </a>
             </article>
 
-            {{-- Destaque Regional Mensal --}}
+            {{-- Destaque por Praça --}}
+            @php
+                $activeHighlightsCount = $vendorProfile !== null ? $vendorProfile->activeRegionalHighlights->count() : 0;
+            @endphp
             <article class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 space-y-3 flex flex-col justify-between">
                 <div class="space-y-1.5">
                     <div class="flex items-center justify-between gap-2">
-                        <span class="text-xs font-semibold uppercase tracking-wider text-[#6E625F]">Destaque Regional</span>
-                        @if ($vendorProfile !== null && $vendorProfile->hasActiveRegionalHighlight())
-                            <span class="inline-flex items-center rounded-full bg-[#EBF3F0] px-2.5 py-0.5 text-[11px] font-semibold text-[#5A8F7B]">
-                                Ativo
+                        <span class="text-xs font-semibold uppercase tracking-wider text-[#6E625F]">Destaque por Praça</span>
+                        @if ($activeHighlightsCount > 0)
+                            <span class="inline-flex items-center rounded-full bg-[#EBF3F0] px-2.5 py-0.5 text-[11px] font-semibold text-[#5A8F7B] tabular-nums">
+                                {{ $activeHighlightsCount }} {{ $activeHighlightsCount === 1 ? 'praça ativa' : 'praças ativas' }}
                             </span>
                         @else
                             <span class="inline-flex items-center rounded-full bg-[#FBF9F7] border border-[#EAE0DA] px-2.5 py-0.5 text-[11px] font-medium text-[#6E625F]">
-                                Inativo
+                                Orgânico
                             </span>
                         @endif
                     </div>
@@ -248,31 +268,15 @@
                     </h2>
 
                     <p class="text-sm text-[#6E625F]">
-                        Exibição em ordem randômica no topo da sua cidade e áreas de atuação na Vitrine.
+                        Ative destaque individual por região e apareça em rotação justa no topo apenas na praça escolhida.
                     </p>
-
-                    @if ($vendorProfile !== null && $vendorProfile->hasActiveRegionalHighlight() && $vendorProfile->highlight_expires_at !== null)
-                        <p class="text-xs font-medium text-[#5A8F7B]">
-                            Válido até {{ $vendorProfile->highlight_expires_at->format('d/m/Y') }}.
-                        </p>
-                    @endif
-
-                    @error('highlight')
-                        <p class="text-xs font-medium text-red-600">{{ $message }}</p>
-                    @enderror
                 </div>
 
                 <div class="flex flex-wrap gap-2">
-                    <button type="button"
-                            wire:click="activateRegionalHighlight"
-                            wire:loading.attr="disabled"
-                            wire:target="activateRegionalHighlight"
-                            class="flex-1 inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-4 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors cursor-pointer disabled:opacity-60">
-                        <span wire:loading.remove wire:target="activateRegionalHighlight">
-                            {{ $vendorProfile !== null && $vendorProfile->hasActiveRegionalHighlight() ? 'Renovar +30 dias' : 'Ativar Destaque Regional' }}
-                        </span>
-                        <span wire:loading wire:target="activateRegionalHighlight">Ativando...</span>
-                    </button>
+                    <a href="#destaque-regional-pracas"
+                       class="flex-1 inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-4 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors">
+                        Gerenciar Destaques
+                    </a>
 
                     <a href="{{ route('showcase.index') }}"
                        wire:navigate
@@ -327,6 +331,9 @@
                 </div>
             </article>
         </section>
+
+        {{-- Destaque Pago por Praça --}}
+        <livewire:vendor.vendor-regional-highlights-section key="vendor-regional-highlights-section" />
 
         {{-- Banner Principal por Ciclo (Máx. 5 Vagas) --}}
         <livewire:vendor.vendor-banner-cycles-section key="vendor-banner-cycles-section" />

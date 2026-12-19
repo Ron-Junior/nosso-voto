@@ -7,7 +7,6 @@ use App\Models\BannerCycle;
 use App\Models\BannerSubmission;
 use App\Models\VendorProfile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 class BannerCycleService
@@ -23,11 +22,8 @@ class BannerCycleService
             throw new InvalidArgumentException('Este ciclo de banner não está mais aberto para candidaturas.');
         }
 
-        if (
-            Str::upper(trim($vendor->state)) !== Str::upper(trim($cycle->state))
-            || Str::lower(trim($vendor->city)) !== Str::lower(trim($cycle->city))
-        ) {
-            throw new InvalidArgumentException('Apenas fornecedores desta cidade/UF podem se candidatar a este ciclo.');
+        if (blank($cycle->region_slug) || ! $vendor->servesRegion($cycle->region_slug)) {
+            throw new InvalidArgumentException("Apenas fornecedores que atendem a região {$cycle->regionName()} podem se candidatar a este ciclo.");
         }
 
         return DB::transaction(function () use ($cycle, $vendor, $data): BannerSubmission {

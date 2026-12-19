@@ -1,6 +1,10 @@
 import { BRAZIL_CITIES_BY_STATE } from './brazil-locations';
+import { BRAZIL_SERVICE_REGIONS, normalizeRegionText, searchBrazilRegions } from './brazil-regions';
 
 window.BRAZIL_CITIES_BY_STATE = BRAZIL_CITIES_BY_STATE;
+window.BRAZIL_SERVICE_REGIONS = BRAZIL_SERVICE_REGIONS;
+window.normalizeRegionText = normalizeRegionText;
+window.searchBrazilRegions = searchBrazilRegions;
 
 window.brazilCitiesFor = function (state) {
     if (!state || typeof state !== 'string') {

@@ -17,17 +17,27 @@ class VendorDetailModal extends Component
 
     public string $preferredCategory = '';
 
-    public function mount(?int $initialVendorId = null, string $preferredCategory = ''): void
-    {
+    public string $activeRegionSlug = '';
+
+    public function mount(
+        ?int $initialVendorId = null,
+        string $preferredCategory = '',
+        string $activeRegionSlug = '',
+    ): void {
         $this->vendorId = $initialVendorId;
         $this->preferredCategory = $preferredCategory;
+        $this->activeRegionSlug = $activeRegionSlug;
     }
 
     #[On('open-vendor-details')]
-    public function open(int $vendorProfileId, string $preferredCategory = ''): void
-    {
+    public function open(
+        int $vendorProfileId,
+        string $preferredCategory = '',
+        string $activeRegionSlug = '',
+    ): void {
         $this->vendorId = $vendorProfileId;
         $this->preferredCategory = $preferredCategory;
+        $this->activeRegionSlug = $activeRegionSlug;
         unset($this->selectedVendor, $this->isLinkedToCoupleWedding);
 
         abort_if($this->selectedVendor === null, 404);
@@ -61,7 +71,9 @@ class VendorDetailModal extends Component
             return null;
         }
 
-        $vendor = VendorProfile::query()->find($this->vendorId);
+        $vendor = VendorProfile::query()
+            ->with(['serviceRegions', 'activeRegionalHighlights'])
+            ->find($this->vendorId);
 
         if ($vendor !== null && $vendor->hasActivePaidPortfolio()) {
             $vendor->loadMissing('visiblePortfolioItems');

@@ -45,6 +45,12 @@ class UserPanel extends Component
         unset($this->vendorProfile);
     }
 
+    #[On('vendor-highlights-updated')]
+    public function handleVendorHighlightsUpdated(): void
+    {
+        unset($this->vendorProfile);
+    }
+
     #[On('portfolio-items-updated')]
     public function handlePortfolioItemsUpdated(): void
     {
@@ -77,33 +83,6 @@ class UserPanel extends Component
         $this->dispatch('toast', message: "Casamento de {$coupleTitle} adicionado à sua agenda.");
     }
 
-    public function activateRegionalHighlight(): void
-    {
-        $user = $this->authorizeVendorAccess();
-        $profile = $this->vendorProfile;
-
-        if ($profile === null) {
-            $this->addError('highlight', 'Configure seu perfil profissional com cidade e estado antes de ativar o Destaque Regional.');
-
-            return;
-        }
-
-        $baseDate = $profile->hasActiveRegionalHighlight() && $profile->highlight_expires_at !== null
-            ? $profile->highlight_expires_at->copy()
-            : now();
-
-        $profile->update([
-            'is_regional_highlight' => true,
-            'highlight_expires_at' => $baseDate->addMonth(),
-        ]);
-
-        $freshProfile = $profile->fresh();
-        $user->setRelation('vendorProfile', $freshProfile);
-        unset($this->vendorProfile);
-
-        $this->dispatch('toast', message: 'Destaque Regional ativado por 30 dias! Seu perfil entra na rotação randômica no topo da Vitrine.');
-    }
-
     public function shouldRenderLinkedWeddings(): bool
     {
         return $this->refreshLinkedWeddingsInline;
@@ -119,6 +98,7 @@ class UserPanel extends Component
         }
 
         return $user->vendorProfile()
+            ->with(['serviceRegions', 'activeRegionalHighlights'])
             ->withCount('portfolioItems')
             ->first();
     }

@@ -1,8 +1,31 @@
 <section class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-sm space-y-6"
          x-data="{
-             syncCycleCities(selectEl, uf, preferredCity = '') {
-                 const currentCity = preferredCity !== '' ? preferredCity : ($wire.cycle_city || '');
-                 $wire.cycle_city = window.syncBrazilCitySelect(selectEl, uf, currentCity, 'Selecione o estado primeiro', 'Selecione a cidade');
+             regionQuery: @js($selectedRegionName),
+             regionOpen: false,
+             activeSlug: @entangle('cycle_region_slug'),
+             init() {
+                 this.$watch('activeSlug', (slug) => {
+                     const found = (window.BRAZIL_SERVICE_REGIONS || []).find((r) => r.slug === slug);
+                     this.regionQuery = found ? found.name : '';
+                 });
+             },
+             filteredRegions() {
+                 const list = window.BRAZIL_SERVICE_REGIONS || [];
+                 const q = typeof window.normalizeRegionText === 'function'
+                     ? window.normalizeRegionText(this.regionQuery)
+                     : String(this.regionQuery || '').trim().toLowerCase();
+                 return list.filter((r) => {
+                     if (q === '') return true;
+                     const nameHit = window.normalizeRegionText(r.name).includes(q);
+                     const macroHit = window.normalizeRegionText(r.macro_label).includes(q);
+                     const cityHit = (r.cities || []).some((c) => window.normalizeRegionText(c).includes(q));
+                     return nameHit || macroHit || cityHit;
+                 }).slice(0, 14);
+             },
+             pickRegion(region) {
+                 this.regionQuery = region.name;
+                 this.regionOpen = false;
+                 $wire.cycle_region_slug = region.slug;
              },
              syncCycleEndDateClient() {
                  const startVal = String($wire.cycle_starts_at || '').trim();
@@ -29,7 +52,7 @@
             Gestão de Ciclos do Banner Principal (Máx. 5 Vagas)
         </h2>
         <p class="text-sm text-[#6E625F]">
-            Crie ciclos regionais por cidade/UF e aprove candidaturas respeitando a trava rígida de até 5 vagas simultâneas.
+            Crie ciclos por região/polo e aprove candidaturas de fornecedores que atendam a praça respeitando a trava rígida de até 5 vagas simultâneas.
         </p>
     </div>
 
@@ -54,32 +77,37 @@
                             bg="bg-[#FFFFFF]" />
             </div>
 
-            <x-ui.select id="cycle_state"
-                         label="Estado (UF)"
-                         wire:model="cycle_state"
-                         placeholder="Selecione"
-                         @change="syncCycleCities($refs.cycleCitySelect, $el.value)"
-                         bg="bg-[#FFFFFF]">
-                @foreach ($states as $uf => $stateName)
-                    <option value="{{ $uf }}">{{ $uf }} — {{ $stateName }}</option>
-                @endforeach
-            </x-ui.select>
-
-            <div>
-                <label for="cycle_city" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                    Cidade
+            <div class="relative sm:col-span-2" @click.outside="regionOpen = false">
+                <label for="cycle_region_search" class="block text-sm font-medium text-[#2C2523] mb-1.5">
+                    Região / Polo do Ciclo
                 </label>
-                <select id="cycle_city"
-                        x-ref="cycleCitySelect"
-                        wire:model="cycle_city"
-                        @disabled(empty($citiesForCycleState))
-                        class="w-full rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-3.5 py-2.5 min-h-[44px] text-sm text-[#2C2523] focus:border-[#C25E38] focus:outline-none disabled:opacity-60">
-                    <option value="">Selecione a cidade</option>
-                    @foreach ($citiesForCycleState as $cityOption)
-                        <option value="{{ $cityOption }}">{{ $cityOption }}</option>
-                    @endforeach
-                </select>
-                @error('cycle_city')
+                <input id="cycle_region_search"
+                       type="text"
+                       autocomplete="off"
+                       x-model="regionQuery"
+                       @focus="regionOpen = true"
+                       @input="regionOpen = true; $wire.cycle_region_slug = ''"
+                       @keydown.escape="regionOpen = false"
+                       placeholder="Busque por polo ou cidade (ex.: São Paulo, Campinas, Trancoso...)"
+                       class="w-full rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-3.5 py-2.5 min-h-[44px] text-sm text-[#2C2523] focus:border-[#C25E38] focus:outline-none">
+
+                <div x-cloak
+                     x-show="regionOpen"
+                     class="absolute left-0 right-0 z-20 mt-1.5 max-h-64 overflow-y-auto rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] p-1.5 shadow-lg">
+                    <template x-if="filteredRegions().length === 0">
+                        <p class="px-3 py-2 text-xs text-[#6E625F]">Nenhuma região encontrada.</p>
+                    </template>
+                    <template x-for="region in filteredRegions()" :key="region.slug">
+                        <button type="button"
+                                @click="pickRegion(region)"
+                                class="w-full flex items-center justify-between gap-2 rounded-lg px-3 py-2 min-h-[44px] text-left hover:bg-[#F9EBE6]/70 cursor-pointer">
+                            <span class="text-xs font-semibold text-[#2C2523]" x-text="region.name"></span>
+                            <span class="text-[11px] text-[#6E625F]" x-text="region.macro_label"></span>
+                        </button>
+                    </template>
+                </div>
+
+                @error('cycle_region_slug')
                     <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
                 @enderror
             </div>
@@ -178,7 +206,7 @@
                                 {{ $cycle->title }}
                             </h3>
                             <p class="text-xs text-[#6E625F] tabular-nums">
-                                {{ $cycle->city }} - {{ $cycle->state }} • {{ $cycle->periodLabel() }} • {{ $cycle->duration_months }} meses • R$ {{ number_format((float) $cycle->price, 2, ',', '.') }}
+                                {{ $cycle->regionName() }} • {{ $cycle->periodLabel() }} • {{ $cycle->duration_months }} meses • R$ {{ number_format((float) $cycle->price, 2, ',', '.') }}
                             </p>
                         </div>
 
@@ -216,7 +244,7 @@
                                             </span>
                                             @if ($submission->vendorProfile !== null)
                                                 <span class="text-xs text-[#6E625F]">
-                                                    {{ $submission->vendorProfile->city }} - {{ $submission->vendorProfile->state }}
+                                                    Sede: {{ $submission->vendorProfile->city }} - {{ $submission->vendorProfile->state }}
                                                 </span>
                                             @endif
                                         </div>

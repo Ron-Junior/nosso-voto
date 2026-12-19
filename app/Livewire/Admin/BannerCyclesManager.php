@@ -7,7 +7,7 @@ use App\Models\BannerCycle;
 use App\Models\BannerSubmission;
 use App\Models\PlatformSetting;
 use App\Services\BannerCycleService;
-use App\Support\BrazilLocations;
+use App\Support\BrazilRegions;
 use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Contracts\View\View;
@@ -24,9 +24,7 @@ class BannerCyclesManager extends Component
 
     public string $cycle_title = '';
 
-    public string $cycle_state = 'SP';
-
-    public string $cycle_city = 'São Paulo';
+    public string $cycle_region_slug = 'sao-paulo-e-grande-sp';
 
     public int $cycle_duration_months = 2;
 
@@ -45,13 +43,9 @@ class BannerCyclesManager extends Component
         $this->resetCycleDefaults(PlatformSetting::current());
     }
 
-    public function updatedCycleState(): void
+    public function updatedCycleRegionSlug(): void
     {
-        $this->cycle_state = Str::upper(trim($this->cycle_state));
-
-        if (! BrazilLocations::isValidCityForState($this->cycle_state, $this->cycle_city)) {
-            $this->cycle_city = '';
-        }
+        $this->cycle_region_slug = Str::lower(trim($this->cycle_region_slug));
     }
 
     public function updatedCycleDurationMonths(): void
@@ -68,13 +62,11 @@ class BannerCyclesManager extends Component
     {
         abort_unless(Auth::user()?->isAdmin(), 403);
 
-        $this->cycle_state = Str::upper(trim($this->cycle_state));
-        $this->cycle_city = trim($this->cycle_city);
+        $this->cycle_region_slug = Str::lower(trim($this->cycle_region_slug));
 
         $validated = $this->validate([
             'cycle_title' => ['required', 'string', 'max:255'],
-            'cycle_state' => ['required', 'string', Rule::in(BrazilLocations::stateCodes())],
-            'cycle_city' => ['required', 'string', Rule::in(BrazilLocations::citiesForState($this->cycle_state))],
+            'cycle_region_slug' => ['required', 'string', Rule::in(BrazilRegions::slugs())],
             'cycle_duration_months' => ['required', 'integer', 'min:1', 'max:24'],
             'cycle_max_slots' => ['required', 'integer', 'min:1', 'max:'.BannerCycle::HARD_MAX_SLOTS],
             'cycle_price' => ['required', 'numeric', 'min:0'],
@@ -82,17 +74,17 @@ class BannerCyclesManager extends Component
             'cycle_ends_at' => ['required', 'date', 'after:cycle_starts_at'],
         ], [
             'cycle_title.required' => 'Informe o título do ciclo do banner.',
-            'cycle_state.required' => 'Selecione o estado (UF) do ciclo.',
-            'cycle_city.required' => 'Selecione a cidade do ciclo.',
-            'cycle_city.in' => 'Selecione uma cidade válida para o estado escolhido.',
+            'cycle_region_slug.required' => 'Selecione a região/polo do ciclo.',
+            'cycle_region_slug.in' => 'Selecione uma região/polo válida.',
             'cycle_max_slots.max' => 'Cada ciclo do banner permite no máximo '.BannerCycle::HARD_MAX_SLOTS.' vagas.',
             'cycle_ends_at.after' => 'A data final do ciclo deve ser posterior à data inicial.',
         ]);
 
         BannerCycle::query()->create([
             'title' => trim($validated['cycle_title']),
-            'state' => $validated['cycle_state'],
-            'city' => $validated['cycle_city'],
+            'region_slug' => $validated['cycle_region_slug'],
+            'state' => null,
+            'city' => null,
             'duration_months' => (int) $validated['cycle_duration_months'],
             'max_slots' => (int) $validated['cycle_max_slots'],
             'price' => $validated['cycle_price'],
@@ -193,8 +185,7 @@ class BannerCyclesManager extends Component
         abort_unless(Auth::user()?->isAdmin(), 403);
 
         return view('livewire.admin.banner-cycles-manager', [
-            'states' => BrazilLocations::states(),
-            'citiesForCycleState' => BrazilLocations::citiesForState($this->cycle_state),
+            'selectedRegionName' => BrazilRegions::name($this->cycle_region_slug) ?? '',
             'bannerCycles' => $this->bannerCycles,
             'submissionStatusLabels' => BannerSubmission::statusLabels(),
         ]);

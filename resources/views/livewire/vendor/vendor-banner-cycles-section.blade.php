@@ -9,20 +9,27 @@
             </p>
         </div>
         @if ($bannerProfile !== null)
+            @php
+                $bannerCoverageCount = count($bannerProfile->serviceRegionSlugs());
+            @endphp
             <span class="inline-flex items-center self-start rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-3 py-1.5 text-xs font-medium text-[#2C2523]">
-                Região: {{ $bannerProfile->city }} - {{ $bannerProfile->state }}
+                @if ($bannerProfile->serves_nationwide)
+                    Cobertura: Todo o Brasil
+                @else
+                    Cobertura: {{ $bannerCoverageCount }} {{ $bannerCoverageCount === 1 ? 'região atendida' : 'regiões atendidas' }}
+                @endif
             </span>
         @endif
     </div>
 
     @if ($bannerProfile === null)
         <div class="rounded-xl border border-dashed border-[#EAE0DA] bg-[#FBF9F7] p-5 text-sm text-[#6E625F]">
-            Configure primeiro o seu perfil profissional (cidade, estado e áreas de atuação) para visualizar e enviar candidatura aos ciclos do Banner Principal da sua região.
+            Configure primeiro o seu perfil profissional (sede, regiões atendidas e áreas de atuação) para visualizar e enviar candidatura aos ciclos do Banner Principal das suas praças.
         </div>
     @elseif ($activeBannerCycles->isEmpty())
         <div class="rounded-xl border border-dashed border-[#EAE0DA] bg-[#FBF9F7] p-5 text-sm text-[#6E625F] space-y-1">
-            <p class="font-medium text-[#2C2523]">Nenhum ciclo de banner aberto em {{ $bannerProfile->city }} - {{ $bannerProfile->state }} no momento.</p>
-            <p class="tabular-nums">Quando um ciclo de {{ $bannerSettings->banner_cycle_months }} meses (até {{ min((int) $bannerSettings->banner_max_slots, \App\Models\BannerCycle::HARD_MAX_SLOTS) }} vagas por R$ {{ number_format((float) $bannerSettings->banner_cycle_price, 2, ',', '.') }}) for aberto para sua cidade, você poderá enviar sua candidatura aqui.</p>
+            <p class="font-medium text-[#2C2523]">Nenhum ciclo de banner aberto para as regiões que você atende no momento.</p>
+            <p class="tabular-nums">Quando um ciclo de {{ $bannerSettings->banner_cycle_months }} meses (até {{ min((int) $bannerSettings->banner_max_slots, \App\Models\BannerCycle::HARD_MAX_SLOTS) }} vagas por R$ {{ number_format((float) $bannerSettings->banner_cycle_price, 2, ',', '.') }}) for aberto para uma das suas praças, você poderá enviar sua candidatura aqui.</p>
         </div>
     @else
         <div class="grid gap-4 lg:grid-cols-12">
@@ -37,6 +44,9 @@
                              class="rounded-xl border p-4 space-y-2.5 {{ (int) $selected_banner_cycle_id === $cycle->id ? 'border-[#C25E38] bg-[#F9EBE6]/40' : 'border-[#EAE0DA] bg-[#FBF9F7]' }}">
                         <div class="flex items-start justify-between gap-2">
                             <div>
+                                <span class="inline-flex items-center rounded-full bg-[#FFFFFF] border border-[#EAE0DA] px-2 py-0.5 text-[10px] font-semibold text-[#C25E38] mb-1">
+                                    {{ $cycle->regionName() }}
+                                </span>
                                 <h3 class="font-serif text-base font-semibold text-[#2C2523]">
                                     {{ $cycle->title }}
                                 </h3>
@@ -95,7 +105,7 @@
                                  bg="bg-[#FFFFFF]">
                         @foreach ($activeBannerCycles as $cycle)
                             <option value="{{ $cycle->id }}">
-                                {{ $cycle->title }} ({{ $cycle->remainingSlotsCount() }} de {{ $cycle->effectiveMaxSlots() }} vagas)
+                                {{ $cycle->title }} • {{ $cycle->regionName() }} ({{ $cycle->remainingSlotsCount() }} de {{ $cycle->effectiveMaxSlots() }} vagas)
                             </option>
                         @endforeach
                     </x-ui.select>

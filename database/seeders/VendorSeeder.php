@@ -10,6 +10,7 @@ use App\Models\VendorBlockedDate;
 use App\Models\VendorPortfolioItem;
 use App\Models\VendorProfile;
 use App\Models\WeddingVendor;
+use App\Support\BrazilRegions;
 use Illuminate\Database\Seeder;
 
 class VendorSeeder extends Seeder
@@ -50,6 +51,7 @@ class VendorSeeder extends Seeder
                     'description' => $vendorData['description'],
                     'cover_image_url' => $vendorData['cover_image_url'],
                     'price_from' => $vendorData['price_from'],
+                    'serves_nationwide' => $vendorData['serves_nationwide'] ?? false,
                     'is_regional_highlight' => $vendorData['is_regional_highlight'],
                     'highlight_expires_at' => $vendorData['highlight_expires_at'],
                     'has_paid_portfolio' => $vendorData['has_paid_portfolio'],
@@ -57,6 +59,23 @@ class VendorSeeder extends Seeder
                     'instagram_last_synced_at' => $vendorData['instagram_last_synced_at'] ?? null,
                 ],
             );
+
+            $baseRegion = BrazilRegions::resolveRegion($vendorData['city'], $vendorData['state']);
+            $targetRegions = $vendorData['service_regions'] ?? ($baseRegion !== null ? [$baseRegion] : []);
+            if ($targetRegions !== []) {
+                $profile->syncServiceRegions($targetRegions);
+            }
+
+            if ($vendorData['is_regional_highlight'] && $baseRegion !== null) {
+                $profile->regionalHighlights()->firstOrCreate(
+                    ['region_slug' => $baseRegion],
+                    [
+                        'starts_at' => now(),
+                        'expires_at' => $vendorData['highlight_expires_at'] ?? now()->addMonth(),
+                        'price_paid' => (float) $settings->regional_highlight_monthly_price,
+                    ],
+                );
+            }
 
             $profilesBySlug[$vendorData['slug']] = $profile;
         }
@@ -85,6 +104,8 @@ class VendorSeeder extends Seeder
                 'description' => 'Decoração autoral e espaço integrado em tons terracota e areia para cerimônias memoráveis.',
                 'cover_image_url' => 'https://images.unsplash.com/photo-1519225421980-715cb0215aed?auto=format&fit=crop&w=900&q=80',
                 'price_from' => 9500.00,
+                'service_regions' => ['sao-paulo-e-grande-sp', 'campinas-e-regiao', 'litoral-norte-sp'],
+                'serves_nationwide' => true,
                 'is_regional_highlight' => true,
                 'highlight_expires_at' => now()->addMonth(),
                 'has_paid_portfolio' => true,
@@ -103,6 +124,7 @@ class VendorSeeder extends Seeder
                 'description' => 'Fotografia documental e editorial com luz natural para casamentos intimistas e ao ar livre.',
                 'cover_image_url' => 'https://images.unsplash.com/photo-1511285560929-80b456fea0bc?auto=format&fit=crop&w=900&q=80',
                 'price_from' => 6800.00,
+                'service_regions' => ['sao-paulo-e-grande-sp', 'vale-do-paraiba-e-mantiqueira'],
                 'is_regional_highlight' => true,
                 'highlight_expires_at' => now()->addDays(45),
                 'has_paid_portfolio' => true,
@@ -207,6 +229,7 @@ class VendorSeeder extends Seeder
                 'description' => 'Fazenda boutique no interior paulista com capela envidraçada, bosque e projetos florais próprios.',
                 'cover_image_url' => 'https://images.unsplash.com/photo-1464366400600-7168b8af9bc3?auto=format&fit=crop&w=900&q=80',
                 'price_from' => 16000.00,
+                'service_regions' => ['campinas-e-regiao', 'jundiai-e-regiao-bragantina'],
                 'is_regional_highlight' => true,
                 'highlight_expires_at' => now()->addMonth(),
                 'has_paid_portfolio' => true,
@@ -259,6 +282,7 @@ class VendorSeeder extends Seeder
                 'description' => 'Produção e cerimonial sob medida para casamentos na praia, serra e casarões cariocas.',
                 'cover_image_url' => 'https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=900&q=80',
                 'price_from' => 6400.00,
+                'service_regions' => ['rio-de-janeiro-e-niteroi', 'serra-fluminense', 'regiao-dos-lagos-rj'],
                 'is_regional_highlight' => true,
                 'highlight_expires_at' => now()->addDays(35),
                 'has_paid_portfolio' => true,
@@ -705,9 +729,10 @@ class VendorSeeder extends Seeder
 
         $cyclesCatalog = [
             [
+                'region_slug' => 'sao-paulo-e-grande-sp',
                 'state' => 'SP',
                 'city' => 'São Paulo',
-                'title' => 'Ciclo Bimestral • São Paulo/SP',
+                'title' => 'Ciclo Bimestral • São Paulo e Grande SP',
                 'submissions' => [
                     'atelie-terracota-eventos' => [
                         'headline' => 'Decoração autoral em tons terracota e areia',
@@ -754,9 +779,10 @@ class VendorSeeder extends Seeder
                 ],
             ],
             [
+                'region_slug' => 'campinas-e-regiao',
                 'state' => 'SP',
                 'city' => 'Campinas',
-                'title' => 'Ciclo Bimestral • Campinas/SP',
+                'title' => 'Ciclo Bimestral • Campinas e Região',
                 'submissions' => [
                     'villa-do-sol-eventos' => [
                         'headline' => 'Casamentos no campo com capela envidraçada em Campinas',
@@ -786,11 +812,12 @@ class VendorSeeder extends Seeder
         foreach ($cyclesCatalog as $cycleData) {
             $cycle = BannerCycle::query()->firstOrCreate(
                 [
-                    'state' => $cycleData['state'],
-                    'city' => $cycleData['city'],
+                    'region_slug' => $cycleData['region_slug'],
                     'title' => $cycleData['title'],
                 ],
                 [
+                    'state' => $cycleData['state'],
+                    'city' => $cycleData['city'],
                     'duration_months' => $durationMonths,
                     'max_slots' => $maxSlots,
                     'price' => $settings->banner_cycle_price,

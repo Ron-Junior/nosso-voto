@@ -8,7 +8,12 @@
             $selectedWhatsappUrl = $selectedVendor->whatsappUrl();
             $selectedHasPaidPortfolio = $selectedVendor->hasActivePaidPortfolio();
             $selectedPortfolioItems = $selectedHasPaidPortfolio ? $selectedVendor->visiblePortfolioItems : collect();
-            $vendorSubtitle = $selectedVendor->city.' - '.$selectedVendor->state
+            $normalizedRegionSlug = trim($activeRegionSlug);
+            $hasRegionalHighlight = $selectedVendor->hasActiveRegionalHighlight($normalizedRegionSlug !== '' ? $normalizedRegionSlug : null);
+            $activeRegionName = $normalizedRegionSlug !== '' ? \App\Support\BrazilRegions::name($normalizedRegionSlug) : null;
+            $highlightBadgeLabel = $activeRegionName !== null ? 'Destaque em '.$activeRegionName : 'Destaque Regional';
+            $serviceRegionNames = $selectedVendor->serviceRegionNames();
+            $vendorSubtitle = 'Sede: '.$selectedVendor->city.' - '.$selectedVendor->state
                 .(filled($selectedVendor->instagram) ? ' • '.$selectedVendor->instagram : '');
         @endphp
         <div x-data="{ lightboxUrl: null, lightboxCaption: '' }">
@@ -17,10 +22,10 @@
                         :max-width="$selectedHasPaidPortfolio && $selectedPortfolioItems->isNotEmpty() ? '2xl' : 'xl'"
                         close-action="close"
                         title-id="showcase-vendor-modal-title">
-                @if ($selectedVendor->hasActiveRegionalHighlight())
+                @if ($hasRegionalHighlight)
                     <div>
                         <x-ui.badge variant="terracotta" size="xs" class="rounded-full">
-                            Destaque Regional
+                            {{ $highlightBadgeLabel }}
                         </x-ui.badge>
                     </div>
                 @endif
@@ -42,6 +47,26 @@
                             </span>
                         @endforeach
                     </div>
+                </div>
+
+                <div class="space-y-2">
+                    <p class="text-xs font-semibold uppercase tracking-wider text-[#6E625F]">Regiões de Atendimento</p>
+                    <div class="flex flex-wrap gap-1.5">
+                        @if ($selectedVendor->serves_nationwide)
+                            <span class="inline-flex items-center rounded-full bg-[#EBF3F0] px-2.5 py-1 text-xs font-semibold text-[#5A8F7B]">
+                                Atende todo o Brasil (Destination Wedding)
+                            </span>
+                        @endif
+
+                        @foreach ($serviceRegionNames as $regSlug => $regName)
+                            <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium {{ $regSlug === $normalizedRegionSlug ? 'bg-[#F9EBE6] text-[#C25E38]' : 'bg-[#FBF9F7] border border-[#EAE0DA] text-[#2C2523]' }}">
+                                {{ $regName }}
+                            </span>
+                        @endforeach
+                    </div>
+                    <p class="text-xs text-[#6E625F]">
+                        Cidade-base (sede): <span class="font-medium text-[#2C2523]">{{ $selectedVendor->city }} - {{ $selectedVendor->state }}</span>
+                    </p>
                 </div>
 
                 @if ($selectedVendor->price_from !== null)

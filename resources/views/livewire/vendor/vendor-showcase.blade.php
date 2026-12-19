@@ -1,35 +1,79 @@
 <div class="space-y-6"
      x-data="{
-         syncCityOptions(selectEl, uf, preferredCity = '') {
-             const currentCity = preferredCity !== '' ? preferredCity : ($wire.cityFilter || '');
-             $wire.cityFilter = window.syncBrazilCitySelect(selectEl, uf, currentCity, 'Todas as cidades', 'Todas as cidades da UF');
+         regionQuery: @js($activeRegionName ? ($cityContext !== '' ? $cityContext . ' — ' . $activeRegionName : $activeRegionName) : ''),
+         regionOpen: false,
+         regionResults: [],
+         activeSlug: @entangle('regionFilter'),
+         activeCity: @entangle('cityContext'),
+         init() {
+             this.refreshRegionResults();
+             this.$watch('activeSlug', (slug) => this.syncInputFromState(slug, this.activeCity));
+             this.$watch('activeCity', (city) => this.syncInputFromState(this.activeSlug, city));
+         },
+         syncInputFromState(slug, city) {
+             if (!slug) {
+                 this.regionQuery = '';
+                 this.refreshRegionResults();
+                 return;
+             }
+             const list = window.BRAZIL_SERVICE_REGIONS || [];
+             const found = list.find((r) => r.slug === slug);
+             if (!found) {
+                 this.regionQuery = '';
+                 return;
+             }
+             this.regionQuery = city ? `${city} — ${found.name}` : found.name;
+         },
+         refreshRegionResults() {
+             if (typeof window.searchBrazilRegions !== 'function') {
+                 this.regionResults = [];
+                 return;
+             }
+             const raw = String(this.regionQuery || '');
+             const query = raw.includes(' — ') ? '' : raw;
+             this.regionResults = window.searchBrazilRegions(query, 14);
+         },
+         openRegionDropdown() {
+             this.regionOpen = true;
+             this.refreshRegionResults();
+         },
+         chooseRegion(item) {
+             this.regionQuery = item.city ? `${item.city} — ${item.regionName}` : item.regionName;
+             this.regionOpen = false;
+             $wire.selectRegion(item.slug, item.city || '');
+         },
+         clearRegion() {
+             this.regionQuery = '';
+             this.regionOpen = false;
+             this.refreshRegionResults();
+             $wire.clearRegionFilter();
          }
      }">
-    {{-- Header & Regional Filters --}}
+    {{-- Header & Unified Regional Filters --}}
     <section class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-sm space-y-5">
         <div class="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
             <div class="space-y-1.5">
                 <span class="inline-flex items-center rounded-full bg-[#F9EBE6] px-3 py-1 text-xs font-semibold text-[#C25E38]">
-                    Vitrine Regional
+                    Vitrine por Regiões
                 </span>
                 <h1 class="font-serif text-2xl sm:text-3xl font-semibold text-[#2C2523]">
                     Fornecedores para o seu casamento
                 </h1>
                 <p class="text-sm text-[#6E625F] max-w-2xl">
-                    Explore profissionais por cidade, estado e área de atuação. Destaques regionais são exibidos em ordem aleatória justa a cada visita.
+                    Busque por região, polo ou cidade do seu casamento. Profissionais com destaque na praça escolhida aparecem no topo em rotação justa a cada visita.
                 </p>
             </div>
 
             <div class="flex flex-wrap items-center gap-2.5 shrink-0">
-                @if ($preferredRegionState !== null && $preferredRegionCity !== null)
+                @if ($preferredRegionSlug !== null && $preferredRegionName !== null)
                     <button type="button"
                             wire:click="applyCoupleRegion"
                             class="inline-flex items-center justify-center rounded-xl border border-[#C25E38] bg-[#F9EBE6] px-4 py-2.5 min-h-[44px] text-sm font-semibold text-[#C25E38] hover:bg-[#C25E38] hover:text-white transition-colors cursor-pointer">
-                        Filtrar por {{ $preferredRegionCity }} - {{ $preferredRegionState }}
+                        Filtrar por {{ $preferredRegionName }}
                     </button>
                 @endif
 
-                @if ($stateFilter !== '' || $cityFilter !== '' || $categoryFilter !== '' || filled($search))
+                @if ($activeRegionSlug !== '' || $categoryFilter !== '' || filled($search))
                     <button type="button"
                             wire:click="clearFilters"
                             class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-2.5 min-h-[44px] text-sm font-medium text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors cursor-pointer">
@@ -39,41 +83,73 @@
             </div>
         </div>
 
-        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 pt-2 border-t border-[#EAE0DA]">
-            <div>
-                <label for="showcase_state" class="block text-xs font-semibold uppercase tracking-wider text-[#6E625F] mb-1.5">
-                    Estado (UF)
+        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-12 pt-2 border-t border-[#EAE0DA]">
+            {{-- Combobox Unificado: Onde será o seu casamento? --}}
+            <div class="relative sm:col-span-2 lg:col-span-5" @click.outside="regionOpen = false">
+                <label for="showcase_region_search" class="block text-xs font-semibold uppercase tracking-wider text-[#6E625F] mb-1.5">
+                    Onde será o seu casamento?
                 </label>
-                <select id="showcase_state"
-                        wire:model.live="stateFilter"
-                        @change="syncCityOptions($refs.showcaseCitySelect, $el.value)"
-                        class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-3.5 py-2.5 min-h-[44px] text-sm text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
-                    <option value="">Todos os estados</option>
-                    @foreach ($states as $uf => $stateName)
-                        <option value="{{ $uf }}">{{ $uf }} — {{ $stateName }}</option>
-                    @endforeach
-                </select>
+                <div class="relative">
+                    <input id="showcase_region_search"
+                           type="text"
+                           autocomplete="off"
+                           x-model="regionQuery"
+                           @focus="openRegionDropdown()"
+                           @input="regionOpen = true; refreshRegionResults()"
+                           @keydown.escape="regionOpen = false"
+                           placeholder="Ex.: Campinas, Valinhos, Trancoso, Serra Gaúcha..."
+                           class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] pl-3.5 pr-11 py-2.5 min-h-[44px] text-sm text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
+
+                    <button type="button"
+                            x-cloak
+                            x-show="regionQuery !== '' || activeSlug !== ''"
+                            @click="clearRegion()"
+                            aria-label="Limpar região"
+                            class="absolute right-1 top-1/2 -translate-y-1/2 inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg text-[#6E625F] hover:text-[#C25E38] cursor-pointer">
+                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
+
+                @if ($activeRegionName !== null)
+                    <p class="mt-1.5 text-xs text-[#6E625F]">
+                        @if ($cityContext !== '')
+                            <span class="font-medium text-[#2C2523]">{{ $cityContext }}</span> → Polo <strong class="text-[#C25E38]">{{ $activeRegionName }}</strong>
+                        @else
+                            Exibindo polo <strong class="text-[#C25E38]">{{ $activeRegionName }}</strong>
+                        @endif
+                    </p>
+                @endif
+
+                <div x-cloak
+                     x-show="regionOpen"
+                     class="absolute left-0 right-0 z-30 mt-1.5 max-h-72 overflow-y-auto rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-1.5 shadow-lg">
+                    <template x-if="regionResults.length === 0">
+                        <div class="px-3.5 py-3 text-xs text-[#6E625F]">
+                            Nenhuma região ou cidade encontrada. Tente outro termo.
+                        </div>
+                    </template>
+
+                    <template x-for="item in regionResults" :key="item.type + ':' + item.slug + ':' + (item.city || '')">
+                        <button type="button"
+                                @click="chooseRegion(item)"
+                                class="w-full flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 min-h-[44px] text-left hover:bg-[#F9EBE6]/70 transition-colors cursor-pointer">
+                            <div class="min-w-0">
+                                <p class="text-sm font-medium text-[#2C2523] truncate"
+                                   x-text="item.type === 'city' ? item.city : item.regionName"></p>
+                                <p class="text-xs text-[#6E625F] truncate"
+                                   x-text="item.type === 'city' ? ('Polo: ' + item.regionName) : item.macro_label"></p>
+                            </div>
+                            <span class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider"
+                                  :class="item.type === 'city' ? 'bg-[#EBF3F0] text-[#5A8F7B]' : 'bg-[#F9EBE6] text-[#C25E38]'"
+                                  x-text="item.type === 'city' ? 'Cidade' : 'Polo'"></span>
+                        </button>
+                    </template>
+                </div>
             </div>
 
-            <div>
-                <label for="showcase_city" class="block text-xs font-semibold uppercase tracking-wider text-[#6E625F] mb-1.5">
-                    Cidade
-                </label>
-                <select id="showcase_city"
-                        x-ref="showcaseCitySelect"
-                        wire:model.live="cityFilter"
-                        @disabled(empty($citiesForSelectedState))
-                        class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-3.5 py-2.5 min-h-[44px] text-sm text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed">
-                    <option value="">
-                        {{ empty($citiesForSelectedState) ? 'Todas as cidades' : 'Todas as cidades da UF' }}
-                    </option>
-                    @foreach ($citiesForSelectedState as $cityOption)
-                        <option value="{{ $cityOption }}">{{ $cityOption }}</option>
-                    @endforeach
-                </select>
-            </div>
-
-            <div>
+            <div class="lg:col-span-3">
                 <label for="showcase_category" class="block text-xs font-semibold uppercase tracking-wider text-[#6E625F] mb-1.5">
                     Categoria / Área
                 </label>
@@ -87,14 +163,14 @@
                 </select>
             </div>
 
-            <div>
+            <div class="lg:col-span-4">
                 <label for="showcase_search" class="block text-xs font-semibold uppercase tracking-wider text-[#6E625F] mb-1.5">
                     Buscar profissional
                 </label>
                 <input id="showcase_search"
                        type="search"
                        wire:model.live.debounce.300ms="search"
-                       placeholder="Nome, estilo ou cidade..."
+                       placeholder="Nome, estilo ou cidade-sede..."
                        class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-3.5 py-2.5 min-h-[44px] text-sm text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
             </div>
         </div>
@@ -108,6 +184,7 @@
             $islandUser = \Illuminate\Support\Facades\Auth::user();
             $islandCanLinkVendors = $islandUser !== null && ($islandUser->isCouple() || $islandUser->isAdmin());
             $islandCategoryFilter = $this->categoryFilter;
+            $islandRegionFilter = $this->regionFilter;
         @endphp
         @if ($activeBannerSubmissions->isNotEmpty())
             @php
@@ -136,7 +213,7 @@
                         </h2>
                         @if ($bannerCycle !== null)
                             <p class="text-xs text-[#6E625F]">
-                                {{ $bannerCycle->city }} - {{ $bannerCycle->state }} • Ciclo vigente ({{ $bannerCycle->periodLabel() }})
+                                {{ $bannerCycle->regionName() }} • Ciclo vigente ({{ $bannerCycle->periodLabel() }})
                             </p>
                         @endif
                     </div>
@@ -189,7 +266,7 @@
                                             Vaga #{{ $submission->slot_number ?? ($index + 1) }}
                                         </span>
                                         <span class="text-xs text-[#6E625F]">
-                                            {{ $bannerVendor->city }} - {{ $bannerVendor->state }}
+                                            Sede: {{ $bannerVendor->city }} - {{ $bannerVendor->state }}
                                         </span>
                                     </div>
 
@@ -229,7 +306,7 @@
                                     @endif
 
                                     <button type="button"
-                                            @click="$dispatch('open-vendor-details', { vendorProfileId: {{ $bannerVendor->id }}, preferredCategory: @js($islandCategoryFilter) })"
+                                            @click="$dispatch('open-vendor-details', { vendorProfileId: {{ $bannerVendor->id }}, preferredCategory: @js($islandCategoryFilter), activeRegionSlug: @js($islandRegionFilter) })"
                                             class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-3.5 py-2 min-h-[44px] text-xs font-semibold text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors cursor-pointer">
                                         Detalhes
                                     </button>
@@ -242,7 +319,7 @@
         @endif
     @endisland
 
-    {{-- Regional Showcase List (Random Highlights on Top + Organic Vendors Below) --}}
+    {{-- Regional Showcase List (3-layer ordering: Highlight in region > Organic in region > Nationwide) --}}
     <section class="space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
             <div>
@@ -254,8 +331,8 @@
                     @if ($categoryFilter !== '' && isset($categoryLabels[$categoryFilter]))
                         na área de <strong class="text-[#2C2523]">{{ $categoryLabels[$categoryFilter] }}</strong>
                     @endif
-                    @if ($stateFilter !== '')
-                        em <strong class="text-[#2C2523]">{{ $cityFilter !== '' ? "{$cityFilter} - {$stateFilter}" : $stateFilter }}</strong>
+                    @if ($activeRegionName !== null)
+                        em <strong class="text-[#2C2523]">{{ $activeRegionName }}</strong>
                     @endif
                 </p>
             </div>
@@ -267,9 +344,9 @@
                     Nenhum fornecedor encontrado para estes filtros
                 </p>
                 <p class="text-sm text-[#6E625F]">
-                    Tente ampliar a busca removendo o filtro de cidade ou categoria.
+                    Tente ampliar a busca removendo o filtro de região ou categoria.
                 </p>
-                @if ($stateFilter !== '' || $cityFilter !== '' || $categoryFilter !== '' || filled($search))
+                @if ($activeRegionSlug !== '' || $categoryFilter !== '' || filled($search))
                     <button type="button"
                             wire:click="clearFilters"
                             class="inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-5 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors cursor-pointer">
@@ -287,6 +364,8 @@
                         :can-link-vendors="$canLinkVendors"
                         :is-guest="$user === null"
                         :category-filter="$categoryFilter"
+                        :active-region-slug="$activeRegionSlug"
+                        :active-region-name="$activeRegionName"
                         :portfolio-preview-items="$portfolioPreviewsByVendorId->get($vendor->id, collect())" />
                 @endforeach
             </div>
@@ -299,6 +378,8 @@
         @endif
     </section>
 
-    <livewire:vendor.vendor-detail-modal :initial-vendor-id="$initialVendorId" :preferred-category="$categoryFilter" />
+    <livewire:vendor.vendor-detail-modal
+        :initial-vendor-id="$initialVendorId"
+        :preferred-category="$categoryFilter"
+        :active-region-slug="$activeRegionSlug" />
 </div>
-

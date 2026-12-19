@@ -43,6 +43,7 @@ class VendorShowcaseTest extends TestCase
         $this->assertSame('São Paulo', $registeredProfile->city);
         $this->assertSame('maquiagem', $registeredProfile->category);
         $this->assertSame(['maquiagem', 'penteado'], $registeredProfile->categories);
+        $this->assertSame(['sao-paulo-e-grande-sp'], $registeredProfile->serviceRegionSlugs());
 
         $buffetVendor = VendorProfile::factory()->withCategories(['buffet'])->create([
             'business_name' => 'Buffet Sabor Paulista',
@@ -57,8 +58,7 @@ class VendorShowcaseTest extends TestCase
         ]);
 
         Livewire::test(VendorShowcase::class)
-            ->set('stateFilter', 'SP')
-            ->set('cityFilter', 'São Paulo')
+            ->call('selectRegion', 'sao-paulo-e-grande-sp')
             ->set('categoryFilter', 'maquiagem')
             ->assertSee('Studio Beleza Completa')
             ->assertDontSee($buffetVendor->business_name)
@@ -71,84 +71,161 @@ class VendorShowcaseTest extends TestCase
             ->assertDontSee('Studio Beleza Completa');
     }
 
-    public function test_regional_highlights_appear_above_free_vendors_and_shuffle_randomly_between_requests(): void
+    public function test_multi_region_coverage_matches_selected_regions_and_mapped_cities(): void
     {
-        $highlights = collect();
-
-        foreach (range(1, 5) as $index) {
-            $highlights->push(
-                VendorProfile::factory()
-                    ->regionalHighlight(now()->addDays(20))
-                    ->withCategories(['decoracao'])
-                    ->create([
-                        'business_name' => "Destaque Regional {$index}",
-                        'state' => 'SP',
-                        'city' => 'São Paulo',
-                    ])
-            );
-        }
-
-        $expiredHighlight = VendorProfile::factory()
-            ->regionalHighlight(now()->subDay())
-            ->withCategories(['decoracao'])
+        $multiRegionVendor = VendorProfile::factory()
+            ->withCategories(['fotografia'])
+            ->withRegions(['sao-paulo-e-grande-sp', 'campinas-e-regiao', 'litoral-norte-sp'])
             ->create([
-                'business_name' => 'Destaque Expirado',
+                'business_name' => 'Lentes Multi-Região',
                 'state' => 'SP',
                 'city' => 'São Paulo',
             ]);
 
-        $freeVendors = collect();
+        $this->assertSame(
+            ['campinas-e-regiao', 'litoral-norte-sp', 'sao-paulo-e-grande-sp'],
+            $multiRegionVendor->serviceRegionSlugs(),
+        );
+
+        // Appears in Campinas by mapped city (Valinhos) and shows headquarters city
+        Livewire::test(VendorShowcase::class)
+            ->call('selectRegion', 'campinas-e-regiao', 'Valinhos')
+            ->assertSee('Lentes Multi-Região')
+            ->assertSee('Sede: São Paulo - SP')
+            ->assertSee('Valinhos');
+
+        // Appears in Litoral Norte SP
+        Livewire::test(VendorShowcase::class)
+            ->call('selectRegion', 'litoral-norte-sp', 'Maresias')
+            ->assertSee('Lentes Multi-Região');
+
+        // Does NOT appear in Curitiba (not served and not nationwide)
+        Livewire::test(VendorShowcase::class)
+            ->call('selectRegion', 'curitiba-e-litoral-pr')
+            ->assertDontSee('Lentes Multi-Região');
+    }
+
+    public function test_three_layer_ordering_highlight_isolation_and_random_shuffle(): void
+    {
+        // Layer 1: Paid highlights specifically in Campinas e Região (3 vendors)
+        $campinasHighlights = collect();
         foreach (range(1, 3) as $index) {
-            $freeVendors->push(
+            $campinasHighlights->push(
                 VendorProfile::factory()
                     ->withCategories(['decoracao'])
+                    ->withRegions(['campinas-e-regiao'])
+                    ->withRegionalHighlight('campinas-e-regiao', now()->addDays(20))
                     ->create([
-                        'business_name' => "Fornecedor Gratuito {$index}",
+                        'business_name' => "Destaque Campinas {$index}",
                         'state' => 'SP',
-                        'city' => 'São Paulo',
-                        'is_regional_highlight' => false,
+                        'city' => 'Campinas',
                     ])
             );
         }
 
-        $highlightIds = $highlights->pluck('id')->all();
-        $nonHighlightIds = collect([$expiredHighlight, ...$freeVendors])->pluck('id')->all();
-        $observedOrders = [];
+        // Layer 2: Vendor with PAID highlight in São Paulo, serving Campinas organically (NO badge in Campinas!)
+        $spHighlightServingCampinas = VendorProfile::factory()
+            ->withCategories(['decoracao'])
+            ->withRegions(['sao-paulo-e-grande-sp', 'campinas-e-regiao'])
+            ->withRegionalHighlight('sao-paulo-e-grande-sp', now()->addDays(20))
+            ->create([
+                'business_name' => 'Destaque SP Orgânico em Campinas',
+                'state' => 'SP',
+                'city' => 'São Paulo',
+            ]);
+
+        // Layer 2: Expired highlight in Campinas (treated as organic)
+        $expiredCampinas = VendorProfile::factory()
+            ->withCategories(['decoracao'])
+            ->withRegions(['campinas-e-regiao'])
+            ->withRegionalHighlight('campinas-e-regiao', now()->subDay())
+            ->create([
+                'business_name' => 'Destaque Campinas Expirado',
+                'state' => 'SP',
+                'city' => 'Campinas',
+            ]);
+
+        // Layer 2: Organic Campinas vendor
+        $organicCampinas = VendorProfile::factory()
+            ->withCategories(['decoracao'])
+            ->withRegions(['campinas-e-regiao'])
+            ->create([
+                'business_name' => 'Orgânico Campinas',
+                'state' => 'SP',
+                'city' => 'Vinhedo',
+            ]);
+
+        // Layer 3: Nationwide vendor without explicit Campinas region
+        $nationwideVendor = VendorProfile::factory()
+            ->withCategories(['decoracao'])
+            ->withRegions(['curitiba-e-litoral-pr'])
+            ->nationwide()
+            ->create([
+                'business_name' => 'Destination Wedding Brasil',
+                'state' => 'PR',
+                'city' => 'Curitiba',
+            ]);
+
+        $layer1Ids = $campinasHighlights->pluck('id')->all();
+        $layer2Ids = [$spHighlightServingCampinas->id, $expiredCampinas->id, $organicCampinas->id];
+        $layer3Ids = [$nationwideVendor->id];
+        $observedTopOrders = [];
 
         for ($attempt = 0; $attempt < 15; $attempt++) {
             $html = Livewire::test(VendorShowcase::class)
-                ->set('stateFilter', 'SP')
-                ->set('cityFilter', 'São Paulo')
+                ->call('selectRegion', 'campinas-e-regiao')
                 ->set('categoryFilter', 'decoracao')
                 ->html();
 
             preg_match_all('/data-vendor-id="(\d+)"/', $html, $matches);
             $renderedIds = array_map('intval', $matches[1] ?? []);
 
-            $this->assertCount(9, $renderedIds);
+            $this->assertCount(7, $renderedIds);
 
-            $topFive = array_slice($renderedIds, 0, 5);
-            $bottomFour = array_slice($renderedIds, 5);
+            $topThree = array_slice($renderedIds, 0, 3);
+            $middleThree = array_slice($renderedIds, 3, 3);
+            $bottomOne = array_slice($renderedIds, 6, 1);
 
-            $this->assertEqualsCanonicalizing($highlightIds, $topFive);
-            $this->assertEqualsCanonicalizing($nonHighlightIds, $bottomFour);
+            $this->assertEqualsCanonicalizing($layer1Ids, $topThree);
+            $this->assertEqualsCanonicalizing($layer2Ids, $middleThree);
+            $this->assertSame($layer3Ids, $bottomOne);
 
-            $observedOrders[] = implode(',', $topFive);
+            if ($attempt === 0) {
+                // Verify contextual highlight badge isolation
+                $this->assertStringContainsString('Destaque em Campinas e Região', $html);
+                $this->assertStringContainsString('Atende todo o Brasil', $html);
+                $this->assertMatchesRegularExpression(
+                    '/data-vendor-id="'.$spHighlightServingCampinas->id.'"\s+data-highlight="false"/',
+                    $html,
+                );
+            }
+
+            $observedTopOrders[] = implode(',', $topThree);
         }
 
         $this->assertGreaterThan(
             1,
-            count(array_unique($observedOrders)),
+            count(array_unique($observedTopOrders)),
             'Highlighted vendors should shuffle randomly across requests.'
+        );
+
+        // And when filtering São Paulo, the SP-highlighted vendor IS in Layer 1 with highlight badge!
+        $spHtml = Livewire::test(VendorShowcase::class)
+            ->call('selectRegion', 'sao-paulo-e-grande-sp')
+            ->set('categoryFilter', 'decoracao')
+            ->html();
+
+        $this->assertStringContainsString('Destaque em São Paulo e Grande SP', $spHtml);
+        $this->assertMatchesRegularExpression(
+            '/data-vendor-id="'.$spHighlightServingCampinas->id.'"\s+data-highlight="true"/',
+            $spHtml,
         );
     }
 
-    public function test_showcase_displays_up_to_five_active_banner_slots_and_supports_slug_route(): void
+    public function test_showcase_supports_legacy_uf_city_urls_and_displays_up_to_five_banner_slots(): void
     {
-        $cycle = BannerCycle::factory()->create([
-            'title' => 'Ciclo Bimestral • São Paulo/SP',
-            'state' => 'SP',
-            'city' => 'São Paulo',
+        $cycle = BannerCycle::factory()->forRegion('sao-paulo-e-grande-sp')->create([
+            'title' => 'Ciclo Bimestral • São Paulo e Grande SP',
             'max_slots' => 5,
             'starts_at' => now()->subDay(),
             'ends_at' => now()->addMonths(2),
@@ -180,12 +257,14 @@ class VendorShowcaseTest extends TestCase
             'headline' => 'Chamada Waitlist Não Exibida',
         ]);
 
+        // Legacy URL ?uf=SP&cidade=São Paulo resolves automatically to sao-paulo-e-grande-sp
         $this->get(route('showcase.index', ['uf' => 'SP', 'cidade' => 'São Paulo']))
             ->assertOk()
             ->assertSee('Banner Principal')
             ->assertSee('5 de 5 vagas em destaque')
             ->assertSee('Oferta Banner Slot 1')
             ->assertSee('Oferta Banner Slot 5')
+            ->assertSee('São Paulo e Grande SP')
             ->assertDontSee('Chamada Waitlist Não Exibida')
             ->assertDontSee('100% Gratuito')
             ->assertDontSee('Sem mensalidades');
@@ -195,7 +274,8 @@ class VendorShowcaseTest extends TestCase
         $this->get(route('showcase.show', $targetVendor->slug))
             ->assertOk()
             ->assertSee('Banner Fotografia 2')
-            ->assertSee('Áreas de Atuação');
+            ->assertSee('Áreas de Atuação')
+            ->assertSee('Regiões de Atendimento');
 
         $this->get('/vitrine/fornecedor-inexistente-999')
             ->assertNotFound();
@@ -241,8 +321,8 @@ class VendorShowcaseTest extends TestCase
 
         Livewire::test(VendorShowcase::class)
             ->call('applyCoupleRegion')
-            ->assertSet('stateFilter', 'SP')
-            ->assertSet('cityFilter', 'Campinas')
+            ->assertSet('regionFilter', 'campinas-e-regiao')
+            ->assertSet('cityContext', 'Campinas')
             ->set('categoryFilter', 'penteado')
             ->assertSee('Ateliê Camila Beauty')
             ->call('linkVendorToWedding', $vendorProfile->id)
@@ -301,7 +381,7 @@ class VendorShowcaseTest extends TestCase
             'is_visible' => true,
         ]);
 
-        $this->get(route('showcase.index', ['uf' => 'SP', 'cidade' => 'São Paulo']))
+        $this->get(route('showcase.index', ['regiao' => 'sao-paulo-e-grande-sp']))
             ->assertOk()
             ->assertSee('Foto Gratuita Básica')
             ->assertDontSee('Foto oculta por plano gratuito')
@@ -344,7 +424,7 @@ class VendorShowcaseTest extends TestCase
             'display_order' => 3,
         ]);
 
-        $this->get(route('showcase.index', ['uf' => 'SP', 'cidade' => 'São Paulo', 'categoria' => 'decoracao']))
+        $this->get(route('showcase.index', ['regiao' => 'sao-paulo-e-grande-sp', 'categoria' => 'decoracao']))
             ->assertOk()
             ->assertSee('Decoradora Galeria Ativa')
             ->assertSee('Portfólio • 2 fotos')
@@ -364,7 +444,7 @@ class VendorShowcaseTest extends TestCase
         // Expiring the paid portfolio hides the gallery publicly without deleting saved items
         $paidVendor->update(['portfolio_expires_at' => now()->subMinute()]);
 
-        $this->get(route('showcase.index', ['uf' => 'SP', 'cidade' => 'São Paulo', 'categoria' => 'decoracao']))
+        $this->get(route('showcase.index', ['regiao' => 'sao-paulo-e-grande-sp', 'categoria' => 'decoracao']))
             ->assertOk()
             ->assertSee('Decoradora Galeria Ativa')
             ->assertDontSee('Portfólio •')
@@ -380,7 +460,7 @@ class VendorShowcaseTest extends TestCase
         $this->assertDatabaseCount('vendor_portfolio_items', 4);
     }
 
-    public function test_showcase_paginates_deterministically_per_visit_without_duplicates_and_avoids_loading_free_portfolios(): void
+    public function test_showcase_paginates_deterministically_without_duplicates_or_n_plus_one_queries(): void
     {
         foreach (range(1, 15) as $index) {
             $free = VendorProfile::factory()->create([
@@ -402,8 +482,7 @@ class VendorShowcaseTest extends TestCase
         });
 
         $component = Livewire::test(VendorShowcase::class)
-            ->set('stateFilter', 'SP')
-            ->set('cityFilter', 'São Paulo');
+            ->call('selectRegion', 'sao-paulo-e-grande-sp');
 
         $directPortfolioQueries = array_filter(
             $queries,
@@ -411,6 +490,22 @@ class VendorShowcaseTest extends TestCase
                 && ! str_contains($sql, 'from "vendor_profiles"'),
         );
         $this->assertCount(0, $directPortfolioQueries);
+
+        $regionQueries = array_filter(
+            $queries,
+            static fn (string $sql): bool => str_starts_with(strtolower($sql), 'select')
+                && str_contains($sql, 'from "vendor_service_regions"')
+                && ! str_contains($sql, 'from "vendor_profiles"'),
+        );
+        $this->assertLessThanOrEqual(2, count($regionQueries), 'Service regions must be eager-loaded without N+1 queries.');
+
+        $perCardHighlightQueries = array_filter(
+            $queries,
+            static fn (string $sql): bool => str_starts_with(strtolower($sql), 'select')
+                && str_contains($sql, 'from "vendor_regional_highlights"')
+                && ! str_contains($sql, 'from "vendor_profiles"'),
+        );
+        $this->assertCount(0, $perCardHighlightQueries, 'Highlight badge must come from subquery flag, not per-card queries.');
 
         preg_match_all('/data-vendor-id="(\d+)"/', $component->html(), $pageOneMatches);
         $pageOneIds = array_map('intval', $pageOneMatches[1] ?? []);
@@ -433,6 +528,7 @@ class VendorShowcaseTest extends TestCase
         $paidVendor = VendorProfile::factory()
             ->paidPortfolio(now()->addDays(10))
             ->withCategories(['fotografia'])
+            ->nationwide()
             ->create(['business_name' => 'Estúdio Modal Isolado']);
 
         VendorPortfolioItem::factory()->count(2)->create([
@@ -451,6 +547,8 @@ class VendorShowcaseTest extends TestCase
             ->dispatch('open-vendor-details', vendorProfileId: $paidVendor->id, preferredCategory: 'fotografia')
             ->assertSet('vendorId', $paidVendor->id)
             ->assertSee('Estúdio Modal Isolado')
+            ->assertSee('Regiões de Atendimento')
+            ->assertSee('Atende todo o Brasil (Destination Wedding)')
             ->assertSeeHtml('data-portfolio-gallery');
 
         $openVendorProfileSelects = array_filter(

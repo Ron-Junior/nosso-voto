@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\BrazilRegions;
 use Carbon\CarbonInterface;
 use Database\Factories\VendorProfileFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -26,6 +27,7 @@ use Illuminate\Support\Str;
     'description',
     'cover_image_url',
     'price_from',
+    'serves_nationwide',
     'is_regional_highlight',
     'highlight_expires_at',
     'has_paid_portfolio',
@@ -74,11 +76,22 @@ class VendorProfile extends Model
 
             $profile->category = $explicitPrimary;
             $profile->categories = $normalizedCategories;
+            $profile->serves_nationwide ??= false;
             $profile->is_regional_highlight ??= false;
             $profile->has_paid_portfolio ??= false;
 
             if (blank($profile->slug)) {
                 $profile->slug = self::generateUniqueSlug((string) $profile->business_name);
+            }
+        });
+
+        static::created(function (VendorProfile $profile): void {
+            $baseRegion = $profile->baseRegionSlug();
+
+            if ($baseRegion !== null && ! $profile->serviceRegions()->exists()) {
+                $profile->serviceRegions()->create([
+                    'region_slug' => $baseRegion,
+                ]);
             }
         });
 
@@ -200,6 +213,23 @@ class VendorProfile extends Model
         return $this->hasMany(BannerSubmission::class);
     }
 
+    public function serviceRegions(): HasMany
+    {
+        return $this->hasMany(VendorServiceRegion::class)->orderBy('region_slug');
+    }
+
+    public function regionalHighlights(): HasMany
+    {
+        return $this->hasMany(VendorRegionalHighlight::class)->orderBy('region_slug');
+    }
+
+    public function activeRegionalHighlights(?CarbonInterface $at = null): HasMany
+    {
+        return $this->hasMany(VendorRegionalHighlight::class)
+            ->active($at)
+            ->orderBy('region_slug');
+    }
+
     public function portfolioItems(): HasMany
     {
         return $this->hasMany(VendorPortfolioItem::class)->ordered();
@@ -243,17 +273,73 @@ class VendorProfile extends Model
         });
     }
 
+    public function scopeForRegion(Builder $query, string $regionSlug, ?CarbonInterface $at = null): Builder
+    {
+        $slug = trim($regionSlug);
+        $moment = ($at ?? now())->format('Y-m-d H:i:s');
+
+        return $query->where(function (Builder $builder) use ($slug, $moment): void {
+            $builder->whereExists(function ($subQuery) use ($slug): void {
+                $subQuery->selectRaw('1')
+                    ->from('vendor_service_regions')
+                    ->whereColumn('vendor_service_regions.vendor_profile_id', 'vendor_profiles.id')
+                    ->where('vendor_service_regions.region_slug', $slug);
+            })->orWhere('vendor_profiles.serves_nationwide', true)
+                ->orWhereExists(function ($subQuery) use ($slug, $moment): void {
+                    $subQuery->selectRaw('1')
+                        ->from('vendor_regional_highlights')
+                        ->whereColumn('vendor_regional_highlights.vendor_profile_id', 'vendor_profiles.id')
+                        ->where('vendor_regional_highlights.region_slug', $slug)
+                        ->where('vendor_regional_highlights.expires_at', '>', $moment);
+                });
+        });
+    }
+
+    public function scopeWithHighlightFlagForRegion(
+        Builder $query,
+        ?string $regionSlug = null,
+        ?CarbonInterface $at = null,
+    ): Builder {
+        $slug = filled($regionSlug) ? trim((string) $regionSlug) : null;
+        $moment = ($at ?? now())->format('Y-m-d H:i:s');
+
+        if ($slug !== null) {
+            return $query->selectRaw(
+                'EXISTS (SELECT 1 FROM vendor_regional_highlights WHERE vendor_regional_highlights.vendor_profile_id = vendor_profiles.id AND vendor_regional_highlights.region_slug = ? AND vendor_regional_highlights.expires_at > ?) AS has_active_highlight_for_filter',
+                [$slug, $moment],
+            );
+        }
+
+        return $query->selectRaw(
+            'EXISTS (SELECT 1 FROM vendor_regional_highlights WHERE vendor_regional_highlights.vendor_profile_id = vendor_profiles.id AND vendor_regional_highlights.expires_at > ?) AS has_active_highlight_for_filter',
+            [$moment],
+        );
+    }
+
     public function scopeOrderedForShowcase(
         Builder $query,
         ?CarbonInterface $at = null,
         ?string $shuffleSeed = null,
+        ?string $regionSlug = null,
     ): Builder {
         $moment = ($at ?? now())->format('Y-m-d H:i:s');
+        $slug = filled($regionSlug) ? trim((string) $regionSlug) : null;
 
-        $query->orderByRaw(
-            'CASE WHEN vendor_profiles.is_regional_highlight = true AND (vendor_profiles.highlight_expires_at IS NULL OR vendor_profiles.highlight_expires_at > ?) THEN 1 ELSE 0 END DESC',
-            [$moment],
-        );
+        if ($slug !== null) {
+            $query->orderByRaw(
+                'CASE '
+                .'WHEN EXISTS (SELECT 1 FROM vendor_regional_highlights WHERE vendor_regional_highlights.vendor_profile_id = vendor_profiles.id AND vendor_regional_highlights.region_slug = ? AND vendor_regional_highlights.expires_at > ?) THEN 3 '
+                .'WHEN EXISTS (SELECT 1 FROM vendor_service_regions WHERE vendor_service_regions.vendor_profile_id = vendor_profiles.id AND vendor_service_regions.region_slug = ?) THEN 2 '
+                .'ELSE 1 '
+                .'END DESC',
+                [$slug, $moment, $slug],
+            );
+        } else {
+            $query->orderByRaw(
+                'CASE WHEN EXISTS (SELECT 1 FROM vendor_regional_highlights WHERE vendor_regional_highlights.vendor_profile_id = vendor_profiles.id AND vendor_regional_highlights.expires_at > ?) THEN 1 ELSE 0 END DESC',
+                [$moment],
+            );
+        }
 
         if (filled($shuffleSeed)) {
             return $query->orderByRaw(
@@ -319,10 +405,165 @@ class VendorProfile extends Model
         return WeddingVendor::buildWhatsappUrl($this->whatsapp);
     }
 
-    public function hasActiveRegionalHighlight(): bool
+    public function baseRegionSlug(): ?string
     {
-        return $this->is_regional_highlight
-            && ($this->highlight_expires_at === null || $this->highlight_expires_at->isFuture());
+        return BrazilRegions::resolveRegion($this->city, $this->state);
+    }
+
+    /**
+     * Return all service region slugs assigned to this vendor.
+     *
+     * @return list<string>
+     */
+    public function serviceRegionSlugs(): array
+    {
+        if ($this->relationLoaded('serviceRegions')) {
+            return $this->serviceRegions
+                ->pluck('region_slug')
+                ->filter(fn (mixed $slug): bool => is_string($slug) && BrazilRegions::isValid($slug))
+                ->unique()
+                ->values()
+                ->all();
+        }
+
+        return $this->serviceRegions()
+            ->pluck('region_slug')
+            ->filter(fn (mixed $slug): bool => is_string($slug) && BrazilRegions::isValid($slug))
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Return human-readable region names indexed by region slug.
+     *
+     * @return array<string, string>
+     */
+    public function serviceRegionNames(): array
+    {
+        $names = [];
+
+        foreach ($this->serviceRegionSlugs() as $slug) {
+            $names[$slug] = BrazilRegions::name($slug) ?? $slug;
+        }
+
+        return $names;
+    }
+
+    /**
+     * Determine whether this vendor serves the given region slug.
+     */
+    public function servesRegion(?string $regionSlug): bool
+    {
+        if (blank($regionSlug)) {
+            return false;
+        }
+
+        $normalized = Str::lower(trim((string) $regionSlug));
+
+        if (! BrazilRegions::isValid($normalized)) {
+            return false;
+        }
+
+        if ($this->serves_nationwide) {
+            return true;
+        }
+
+        return in_array($normalized, $this->serviceRegionSlugs(), true);
+    }
+
+    /**
+     * Synchronize the vendor's service regions against the valid catalog.
+     *
+     * @param  list<string>  $regionSlugs
+     */
+    public function syncServiceRegions(array $regionSlugs): void
+    {
+        $sanitized = BrazilRegions::sanitizeSlugs($regionSlugs);
+
+        if ($sanitized === []) {
+            $this->serviceRegions()->delete();
+        } else {
+            $this->serviceRegions()
+                ->whereNotIn('region_slug', $sanitized)
+                ->delete();
+
+            $existing = $this->serviceRegions()
+                ->pluck('region_slug')
+                ->all();
+
+            foreach (array_diff($sanitized, $existing) as $slug) {
+                $this->serviceRegions()->create([
+                    'region_slug' => $slug,
+                ]);
+            }
+        }
+
+        $this->unsetRelation('serviceRegions');
+    }
+
+    public function hasActiveRegionalHighlight(?string $regionSlug = null, ?CarbonInterface $at = null): bool
+    {
+        $moment = $at ?? now();
+
+        if ($regionSlug !== null) {
+            $slug = Str::lower(trim($regionSlug));
+
+            if ($slug === '') {
+                return false;
+            }
+
+            if ($this->relationLoaded('regionalHighlights')) {
+                return $this->regionalHighlights->contains(
+                    fn (VendorRegionalHighlight $highlight): bool => $highlight->region_slug === $slug && $highlight->isActive($moment)
+                );
+            }
+
+            if ($this->relationLoaded('activeRegionalHighlights')) {
+                return $this->activeRegionalHighlights->contains(
+                    fn (VendorRegionalHighlight $highlight): bool => $highlight->region_slug === $slug && $highlight->isActive($moment)
+                );
+            }
+
+            return $this->regionalHighlights()
+                ->forRegion($slug)
+                ->active($moment)
+                ->exists();
+        }
+
+        if ($this->relationLoaded('regionalHighlights')) {
+            if ($this->regionalHighlights->isNotEmpty()) {
+                return $this->regionalHighlights->contains(
+                    fn (VendorRegionalHighlight $highlight): bool => $highlight->isActive($moment)
+                );
+            }
+        } elseif ($this->relationLoaded('activeRegionalHighlights')) {
+            if ($this->activeRegionalHighlights->contains(
+                fn (VendorRegionalHighlight $highlight): bool => $highlight->isActive($moment)
+            )) {
+                return true;
+            }
+        } elseif ($this->exists) {
+            if ($this->regionalHighlights()->active($moment)->exists()) {
+                return true;
+            }
+
+            if ($this->regionalHighlights()->exists()) {
+                return false;
+            }
+        }
+
+        return (bool) $this->is_regional_highlight
+            && ($this->highlight_expires_at === null || $this->highlight_expires_at->greaterThan($moment));
+    }
+
+    public function hasActiveHighlightInFilteredRegion(?string $regionSlug = null, ?CarbonInterface $at = null): bool
+    {
+        if (array_key_exists('has_active_highlight_for_filter', $this->attributes)) {
+            return (bool) $this->attributes['has_active_highlight_for_filter'];
+        }
+
+        return $this->hasActiveRegionalHighlight($regionSlug, $at);
     }
 
     public function hasActivePaidPortfolio(?CarbonInterface $at = null): bool
@@ -354,6 +595,7 @@ class VendorProfile extends Model
         return [
             'categories' => 'array',
             'price_from' => 'decimal:2',
+            'serves_nationwide' => 'boolean',
             'is_regional_highlight' => 'boolean',
             'highlight_expires_at' => 'datetime',
             'has_paid_portfolio' => 'boolean',
