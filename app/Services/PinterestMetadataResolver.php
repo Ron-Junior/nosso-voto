@@ -471,4 +471,3 @@ class PinterestMetadataResolver
         return Str::limit($cleaned, 255, '');
     }
 }
-

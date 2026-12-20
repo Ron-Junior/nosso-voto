@@ -1,7 +1,7 @@
 # Spec 18 — Isenção de Taxas para Fornecedores pelo Administrador
 
 - **Status:** Em planejamento (`ativas`)
-- **Dependências:** [05-inspiracoes-pinterest-extensao-chrome-e-pwa](../arquivadas/05-inspiracoes-pinterest-extensao-chrome-e-pwa.md), [06-vitrine-regional-destaque-randomico-e-banner-ciclos](../arquivadas/06-vitrine-regional-destaque-randomico-e-banner-ciclos.md), [07-fornecedor-portfolio-pago-e-sync-instagram](../arquivadas/07-fornecedor-portfolio-pago-e-sync-instagram.md), [14-vitrine-por-regioes-multiplas-e-destaque-por-praca](../arquivadas/14-vitrine-por-regioes-multiplas-e-destaque-por-praca.md), [16-feature-flag-beta-banner-e-destaque-vitrine](16-feature-flag-beta-banner-e-destaque-vitrine.md), [17-fornecedor-verificado-instagram-e-checkout](17-fornecedor-verificado-instagram-e-checkout.md)
+- **Dependências:** [05-inspiracoes-pinterest-extensao-chrome-e-pwa](../arquivadas/05-inspiracoes-pinterest-extensao-chrome-e-pwa.md), [06-vitrine-regional-destaque-randomico-e-banner-ciclos](../arquivadas/06-vitrine-regional-destaque-randomico-e-banner-ciclos.md), [07-fornecedor-portfolio-pago-e-sync-instagram](../arquivadas/07-fornecedor-portfolio-pago-e-sync-instagram.md), [14-vitrine-por-regioes-multiplas-e-destaque-por-praca](../arquivadas/14-vitrine-por-regioes-multiplas-e-destaque-por-praca.md), [16-feature-flag-beta-banner-e-destaque-vitrine](../arquivadas/16-feature-flag-beta-banner-e-destaque-vitrine.md), [17-fornecedor-verificado-instagram-e-checkout](17-fornecedor-verificado-instagram-e-checkout.md)
 
 ## 1. Objetivo
 Permitir que administradores concedam **isenção de taxas** a fornecedores específicos da plataforma (ex.: parceiros fundadores, permutas, contas de teste ou campanhas comerciais), com:

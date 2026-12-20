@@ -53,4 +53,3 @@ class SyncVendorInstagramPortfoliosJob implements ShouldQueue
         }
     }
 }
-

@@ -9,7 +9,7 @@
             $selectedHasPaidPortfolio = $selectedVendor->hasActivePaidPortfolio();
             $selectedPortfolioItems = $selectedHasPaidPortfolio ? $selectedVendor->visiblePortfolioItems : collect();
             $normalizedRegionSlug = trim($activeRegionSlug);
-            $hasRegionalHighlight = $selectedVendor->hasActiveRegionalHighlight($normalizedRegionSlug !== '' ? $normalizedRegionSlug : null);
+            $hasRegionalHighlight = $showcaseHighlightsEnabled && $selectedVendor->hasActiveRegionalHighlight($normalizedRegionSlug !== '' ? $normalizedRegionSlug : null);
             $activeRegionName = $normalizedRegionSlug !== '' ? \App\Support\BrazilRegions::name($normalizedRegionSlug) : null;
             $highlightBadgeLabel = $activeRegionName !== null ? 'Destaque em '.$activeRegionName : 'Destaque Regional';
             $serviceRegionNames = $selectedVendor->serviceRegionNames();

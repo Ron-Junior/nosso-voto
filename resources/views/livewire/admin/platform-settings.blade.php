@@ -11,6 +11,42 @@
         </p>
     </header>
 
+    {{-- Feature Flag: Beta Banner Principal & Destaque Regional --}}
+    <section class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div class="space-y-1.5">
+                <div class="flex flex-wrap items-center gap-2">
+                    <h2 class="font-serif text-lg font-semibold text-[#2C2523]">
+                        Beta: Banner Principal &amp; Destaque Regional da Vitrine
+                    </h2>
+                    @if ($beta_showcase_highlights_enabled)
+                        <span class="inline-flex items-center rounded-full bg-[#EBF3F0] px-2.5 py-0.5 text-[11px] font-semibold text-[#5A8F7B]">
+                            Ativo na Vitrine
+                        </span>
+                    @else
+                        <span class="inline-flex items-center rounded-full bg-[#F9EBE6] px-2.5 py-0.5 text-[11px] font-semibold text-[#C25E38]">
+                            Beta • Oculto em Produção
+                        </span>
+                    @endif
+                </div>
+                <p class="text-sm text-[#6E625F]">
+                    Controla globalmente a exibição do Banner Principal por ciclo e do Destaque Regional por praça na Vitrine, no Modal de Detalhes, no Painel do Fornecedor e na Landing Page.
+                </p>
+            </div>
+
+            <button type="button"
+                    wire:click="toggleBetaShowcaseHighlights"
+                    wire:loading.attr="disabled"
+                    wire:target="toggleBetaShowcaseHighlights"
+                    class="inline-flex items-center justify-center rounded-xl px-5 py-2.5 min-h-[44px] text-sm font-semibold transition-colors cursor-pointer shrink-0 disabled:opacity-60 disabled:cursor-wait {{ $beta_showcase_highlights_enabled ? 'border border-[#EAE0DA] bg-[#FBF9F7] text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38]' : 'bg-[#C25E38] text-white hover:bg-[#A84D2B]' }}">
+                <span wire:loading.remove wire:target="toggleBetaShowcaseHighlights">
+                    {{ $beta_showcase_highlights_enabled ? 'Ocultar (Voltar para Beta)' : 'Liberar na Vitrine' }}
+                </span>
+                <span wire:loading wire:target="toggleBetaShowcaseHighlights">Atualizando...</span>
+            </button>
+        </div>
+    </section>
+
     {{-- Feature Flag: Paywall Pinterest --}}
     <section class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-sm">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -103,8 +139,13 @@
             </div>
 
             <div>
-                <label for="regional_highlight_monthly_price" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                    Destaque Regional Mensal (R$)
+                <label for="regional_highlight_monthly_price" class="flex flex-wrap items-center gap-2 text-sm font-medium text-[#2C2523] mb-1.5">
+                    <span>Destaque Regional Mensal (R$)</span>
+                    @if (! $beta_showcase_highlights_enabled)
+                        <span class="inline-flex items-center rounded-full bg-[#F9EBE6] px-2 py-0.5 text-[10px] font-semibold text-[#C25E38]">
+                            Beta (Oculto)
+                        </span>
+                    @endif
                 </label>
                 <input id="regional_highlight_monthly_price"
                        type="number"
@@ -133,8 +174,13 @@
             </div>
 
             <div>
-                <label for="banner_cycle_price" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                    Valor do Ciclo do Banner (R$)
+                <label for="banner_cycle_price" class="flex flex-wrap items-center gap-2 text-sm font-medium text-[#2C2523] mb-1.5">
+                    <span>Valor do Ciclo do Banner (R$)</span>
+                    @if (! $beta_showcase_highlights_enabled)
+                        <span class="inline-flex items-center rounded-full bg-[#F9EBE6] px-2 py-0.5 text-[10px] font-semibold text-[#C25E38]">
+                            Beta (Oculto)
+                        </span>
+                    @endif
                 </label>
                 <input id="banner_cycle_price"
                        type="number"
@@ -148,8 +194,13 @@
             </div>
 
             <div>
-                <label for="banner_cycle_months" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                    Duração do Ciclo do Banner (meses)
+                <label for="banner_cycle_months" class="flex flex-wrap items-center gap-2 text-sm font-medium text-[#2C2523] mb-1.5">
+                    <span>Duração do Ciclo do Banner (meses)</span>
+                    @if (! $beta_showcase_highlights_enabled)
+                        <span class="inline-flex items-center rounded-full bg-[#F9EBE6] px-2 py-0.5 text-[10px] font-semibold text-[#C25E38]">
+                            Beta (Oculto)
+                        </span>
+                    @endif
                 </label>
                 <input id="banner_cycle_months"
                        type="number"
@@ -163,8 +214,13 @@
             </div>
 
             <div>
-                <label for="banner_max_slots" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                    Máximo de Vagas no Banner (limite 5)
+                <label for="banner_max_slots" class="flex flex-wrap items-center gap-2 text-sm font-medium text-[#2C2523] mb-1.5">
+                    <span>Máximo de Vagas no Banner (limite 5)</span>
+                    @if (! $beta_showcase_highlights_enabled)
+                        <span class="inline-flex items-center rounded-full bg-[#F9EBE6] px-2 py-0.5 text-[10px] font-semibold text-[#C25E38]">
+                            Beta (Oculto)
+                        </span>
+                    @endif
                 </label>
                 <input id="banner_max_slots"
                        type="number"

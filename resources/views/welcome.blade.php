@@ -340,19 +340,29 @@
                             <p class="text-sm sm:text-base text-[#6E625F] leading-relaxed">
                                 Entre gratuitamente na vitrine da sua cidade e ative recursos estratégicos quando quiser acelerar sua agenda.
                             </p>
+                            @php
+                                $showcaseHighlightsEnabled = \App\Features\BetaShowcaseHighlights::isEnabled();
+                            @endphp
                             <ul class="space-y-3 text-sm text-[#2C2523]">
                                 <li class="flex items-start gap-2.5">
                                     <span class="mt-1.5 h-2 w-2 rounded-full bg-[#C25E38] shrink-0"></span>
                                     <span><strong>Agenda de Próximos Noivos:</strong> cadastre até casamentos de noivos que ainda não usam o sistema.</span>
                                 </li>
-                                <li class="flex items-start gap-2.5">
-                                    <span class="mt-1.5 h-2 w-2 rounded-full bg-[#C25E38] shrink-0"></span>
-                                    <span><strong>Destaque Regional Justo:</strong> exibição em ordem randômica entre assinantes da mesma cidade/categoria.</span>
-                                </li>
-                                <li class="flex items-start gap-2.5">
-                                    <span class="mt-1.5 h-2 w-2 rounded-full bg-[#C25E38] shrink-0"></span>
-                                    <span><strong>Banner Principal por Ciclo:</strong> espaço nobre limitado a no máximo 5 fornecedores simultâneos.</span>
-                                </li>
+                                @if ($showcaseHighlightsEnabled)
+                                    <li class="flex items-start gap-2.5">
+                                        <span class="mt-1.5 h-2 w-2 rounded-full bg-[#C25E38] shrink-0"></span>
+                                        <span><strong>Destaque Regional Justo:</strong> exibição em ordem randômica entre assinantes da mesma cidade/categoria.</span>
+                                    </li>
+                                    <li class="flex items-start gap-2.5">
+                                        <span class="mt-1.5 h-2 w-2 rounded-full bg-[#C25E38] shrink-0"></span>
+                                        <span><strong>Banner Principal por Ciclo:</strong> espaço nobre limitado a no máximo 5 fornecedores simultâneos.</span>
+                                    </li>
+                                @else
+                                    <li class="flex items-start gap-2.5">
+                                        <span class="mt-1.5 h-2 w-2 rounded-full bg-[#C25E38] shrink-0"></span>
+                                        <span><strong>Vitrine Regional Gratuita:</strong> apareça gratuitamente para casais que buscam profissionais na sua região e categoria.</span>
+                                    </li>
+                                @endif
                                 <li class="flex items-start gap-2.5">
                                     <span class="mt-1.5 h-2 w-2 rounded-full bg-[#C25E38] shrink-0"></span>
                                     <span><strong>Portfólio Pago com Sync Instagram:</strong> importe seus trabalhos e mantenha sua galeria sempre atualizada.</span>

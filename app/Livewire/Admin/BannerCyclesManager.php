@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin;
 
 use App\Exceptions\BannerCycleFullException;
+use App\Features\BetaShowcaseHighlights;
 use App\Models\BannerCycle;
 use App\Models\BannerSubmission;
 use App\Models\PlatformSetting;
@@ -15,6 +16,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\On;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -41,6 +43,12 @@ class BannerCyclesManager extends Component
         abort_unless(Auth::user()?->isAdmin(), 403);
 
         $this->resetCycleDefaults(PlatformSetting::current());
+    }
+
+    #[On('beta-showcase-highlights-toggled')]
+    public function handleBetaShowcaseHighlightsToggled(): void
+    {
+        // Re-render to reflect updated global beta flag state
     }
 
     public function updatedCycleRegionSlug(): void
@@ -188,6 +196,7 @@ class BannerCyclesManager extends Component
             'selectedRegionName' => BrazilRegions::name($this->cycle_region_slug) ?? '',
             'bannerCycles' => $this->bannerCycles,
             'submissionStatusLabels' => BannerSubmission::statusLabels(),
+            'showcaseHighlightsEnabled' => BetaShowcaseHighlights::isEnabled(),
         ]);
     }
 

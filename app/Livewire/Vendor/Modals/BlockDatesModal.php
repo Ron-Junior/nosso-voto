@@ -189,4 +189,3 @@ class BlockDatesModal extends Component
         return $user;
     }
 }
-

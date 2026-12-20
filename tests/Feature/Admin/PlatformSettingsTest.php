@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Features\BetaShowcaseHighlights;
+use App\Livewire\Admin\BannerCyclesManager;
 use App\Livewire\Admin\PlatformSettings;
 use App\Models\PlatformSetting;
 use App\Models\User;
@@ -9,6 +11,7 @@ use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Laravel\Pennant\Feature;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -180,5 +183,63 @@ class PlatformSettingsTest extends TestCase
         );
 
         $this->assertCount(0, $unrelatedQueries);
+    }
+
+    public function test_admin_can_toggle_beta_showcase_highlights_flag_and_state_persists(): void
+    {
+        $this->assertFalse(BetaShowcaseHighlights::isEnabled());
+
+        $vendor = User::factory()->vendor()->create();
+        $this->actingAs($vendor);
+        Livewire::test(PlatformSettings::class)->assertForbidden();
+
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin);
+
+        $this->get(route('admin.settings'))
+            ->assertOk()
+            ->assertSee('Beta: Banner Principal & Destaque Regional da Vitrine')
+            ->assertSee('Beta • Oculto em Produção')
+            ->assertSee('Liberar na Vitrine')
+            ->assertSee('Beta (Oculto)')
+            ->assertSee('Beta (Oculto na Vitrine)')
+            ->assertSeeLivewire(BannerCyclesManager::class);
+
+        $settingsComponent = Livewire::test(PlatformSettings::class)
+            ->assertSet('beta_showcase_highlights_enabled', false)
+            ->call('toggleBetaShowcaseHighlights')
+            ->assertSet('beta_showcase_highlights_enabled', true)
+            ->assertSee('Ativo na Vitrine')
+            ->assertSee('Ocultar (Voltar para Beta)')
+            ->assertDispatched('beta-showcase-highlights-toggled')
+            ->assertDispatched('toast', message: 'Banner Principal e Destaque Regional liberados na Vitrine!');
+
+        // Persisted in Pennant database table across cache flushes (global scope)
+        Feature::flushCache();
+        $this->assertTrue(BetaShowcaseHighlights::isEnabled());
+        $this->assertDatabaseHas('features', [
+            'name' => 'beta.showcase-highlights',
+            'scope' => '__laravel_null',
+        ]);
+
+        // BannerCyclesManager reacts to toggle event and removes beta-hidden badge
+        Livewire::test(BannerCyclesManager::class)
+            ->assertDontSee('Beta (Oculto na Vitrine)')
+            ->dispatch('beta-showcase-highlights-toggled')
+            ->assertDontSee('Beta (Oculto na Vitrine)');
+
+        // Toggle back OFF
+        $settingsComponent
+            ->call('toggleBetaShowcaseHighlights')
+            ->assertSet('beta_showcase_highlights_enabled', false)
+            ->assertSee('Beta • Oculto em Produção')
+            ->assertDispatched('beta-showcase-highlights-toggled')
+            ->assertDispatched('toast', message: 'Banner Principal e Destaque Regional ocultados (modo Beta).');
+
+        Feature::flushCache();
+        $this->assertFalse(BetaShowcaseHighlights::isEnabled());
+
+        Livewire::test(BannerCyclesManager::class)
+            ->assertSee('Beta (Oculto na Vitrine)');
     }
 }

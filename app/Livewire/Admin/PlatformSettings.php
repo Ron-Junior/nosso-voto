@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin;
 
+use App\Features\BetaShowcaseHighlights;
 use App\Models\BannerCycle;
 use App\Models\PlatformSetting;
 use Illuminate\Contracts\View\View;
@@ -13,6 +14,8 @@ use Livewire\Component;
 class PlatformSettings extends Component
 {
     public bool $paywall_pinterest_inspirations_enabled = false;
+
+    public bool $beta_showcase_highlights_enabled = false;
 
     public string $platform_gift_fee_percent = '4.99';
 
@@ -39,6 +42,7 @@ class PlatformSettings extends Component
         $settings = PlatformSetting::current();
 
         $this->paywall_pinterest_inspirations_enabled = (bool) $settings->paywall_pinterest_inspirations_enabled;
+        $this->beta_showcase_highlights_enabled = BetaShowcaseHighlights::isEnabled();
         $this->platform_gift_fee_percent = (string) $settings->platform_gift_fee_percent;
         $this->gift_card_max_installments = max(1, min(12, (int) $settings->gift_card_max_installments));
         $this->gift_card_min_installment_amount = (string) $settings->gift_card_min_installment_amount;
@@ -64,6 +68,24 @@ class PlatformSettings extends Component
             ? 'Paywall de inspirações do Pinterest ativado.'
             : 'Paywall de inspirações do Pinterest desativado (acesso livre no MVP).';
 
+        $this->dispatch('toast', message: $message);
+    }
+
+    public function toggleBetaShowcaseHighlights(): void
+    {
+        abort_unless(Auth::user()?->isAdmin(), 403);
+
+        if (BetaShowcaseHighlights::isEnabled()) {
+            BetaShowcaseHighlights::deactivate();
+            $this->beta_showcase_highlights_enabled = false;
+            $message = 'Banner Principal e Destaque Regional ocultados (modo Beta).';
+        } else {
+            BetaShowcaseHighlights::activate();
+            $this->beta_showcase_highlights_enabled = true;
+            $message = 'Banner Principal e Destaque Regional liberados na Vitrine!';
+        }
+
+        $this->dispatch('beta-showcase-highlights-toggled');
         $this->dispatch('toast', message: $message);
     }
 

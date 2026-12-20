@@ -45,15 +45,27 @@
              }
          }">
     <div class="space-y-1">
-        <span class="text-xs font-semibold uppercase tracking-wider text-[#C25E38]">
-            Monetização Regional
-        </span>
+        <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-semibold uppercase tracking-wider text-[#C25E38]">
+                Monetização Regional
+            </span>
+            @if (! $showcaseHighlightsEnabled)
+                <span class="inline-flex items-center rounded-full bg-[#F9EBE6] px-2.5 py-0.5 text-[11px] font-semibold text-[#C25E38]">
+                    Beta (Oculto na Vitrine)
+                </span>
+            @endif
+        </div>
         <h2 class="font-serif text-xl font-semibold text-[#2C2523]">
             Gestão de Ciclos do Banner Principal (Máx. 5 Vagas)
         </h2>
         <p class="text-sm text-[#6E625F]">
             Crie ciclos por região/polo e aprove candidaturas de fornecedores que atendam a praça respeitando a trava rígida de até 5 vagas simultâneas.
         </p>
+        @if (! $showcaseHighlightsEnabled)
+            <p class="text-xs font-medium text-[#C25E38]">
+                Os ciclos podem ser configurados previamente, mas só serão exibidos na vitrine pública após ativar a flag Beta acima.
+            </p>
+        @endif
     </div>
 
     @error('banner_slot_limit')

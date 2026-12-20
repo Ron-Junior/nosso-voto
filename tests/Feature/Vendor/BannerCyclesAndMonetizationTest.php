@@ -3,6 +3,7 @@
 namespace Tests\Feature\Vendor;
 
 use App\Exceptions\BannerCycleFullException;
+use App\Features\BetaShowcaseHighlights;
 use App\Livewire\Admin\BannerCyclesManager;
 use App\Livewire\Admin\PlatformSettings;
 use App\Livewire\Dashboard\UserPanel;
@@ -17,6 +18,7 @@ use App\Models\VendorProfile;
 use App\Services\BannerCycleService;
 use App\Services\VendorHighlightService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -27,6 +29,8 @@ class BannerCyclesAndMonetizationTest extends TestCase
 
     public function test_vendor_can_edit_multiple_categories_regions_and_activate_highlight_per_region(): void
     {
+        BetaShowcaseHighlights::activate();
+
         $vendorUser = User::factory()->vendor()->create(['name' => 'Espaço & Sabor']);
         $profile = VendorProfile::factory()->withCategories(['buffet'])->create([
             'user_id' => $vendorUser->id,
@@ -136,6 +140,8 @@ class BannerCyclesAndMonetizationTest extends TestCase
 
     public function test_vendors_serving_region_even_from_outside_city_can_submit_and_sixth_activation_is_blocked(): void
     {
+        BetaShowcaseHighlights::activate();
+
         $admin = User::factory()->admin()->create();
         $this->actingAs($admin);
 
@@ -357,5 +363,83 @@ class BannerCyclesAndMonetizationTest extends TestCase
             ->set('cycle_ends_at', now()->addMonths(2)->toDateString())
             ->call('createBannerCycle')
             ->assertHasErrors(['cycle_max_slots']);
+    }
+
+    public function test_beta_flag_disabled_hides_vendor_monetization_sections_executes_zero_queries_and_returns_403(): void
+    {
+        $this->assertFalse(BetaShowcaseHighlights::isEnabled());
+
+        $vendorUser = User::factory()->vendor()->create(['name' => 'Estúdio Beta']);
+        VendorProfile::factory()
+            ->withCategories(['fotografia'])
+            ->withRegions(['campinas-e-regiao'])
+            ->withRegionalHighlight('campinas-e-regiao', now()->addDays(20))
+            ->create([
+                'user_id' => $vendorUser->id,
+                'business_name' => 'Estúdio Beta Foto',
+                'state' => 'SP',
+                'city' => 'Campinas',
+            ]);
+
+        $this->actingAs($vendorUser);
+
+        $queries = [];
+        DB::listen(static function ($query) use (&$queries): void {
+            $queries[] = strtolower($query->sql);
+        });
+
+        Livewire::test(UserPanel::class)
+            ->assertOk()
+            ->assertSee('Agenda de Noivos')
+            ->assertSee('Portfólio na Vitrine')
+            ->assertSee('Ver Vitrine')
+            ->assertDontSee('Destaque por Praça')
+            ->assertDontSee('Gerenciar Destaques')
+            ->assertDontSee('Portfólio & Banner')
+            ->assertDontSee('Candidatar ao Banner')
+            ->assertDontSeeLivewire(VendorRegionalHighlightsSection::class)
+            ->assertDontSeeLivewire(VendorBannerCyclesSection::class);
+
+        $forbiddenQueries = array_filter(
+            $queries,
+            static fn (string $sql): bool => str_contains($sql, 'banner_cycles')
+                || str_contains($sql, 'banner_submissions')
+                || str_contains($sql, 'vendor_regional_highlights'),
+        );
+
+        $this->assertCount(
+            0,
+            $forbiddenQueries,
+            'Expected zero queries on highlight/banner tables in vendor panel when beta flag is disabled.',
+        );
+
+        // Direct Livewire mounts return 403 Forbidden
+        Livewire::test(VendorRegionalHighlightsSection::class)->assertForbidden();
+        Livewire::test(VendorBannerCyclesSection::class)->assertForbidden();
+
+        // Activating the flag restores both sections on UserPanel
+        BetaShowcaseHighlights::activate();
+
+        Livewire::test(UserPanel::class)
+            ->assertOk()
+            ->assertSee('Destaque por Praça')
+            ->assertSee('Portfólio & Banner')
+            ->assertSee('Candidatar ao Banner')
+            ->assertSeeLivewire(VendorRegionalHighlightsSection::class)
+            ->assertSeeLivewire(VendorBannerCyclesSection::class);
+
+        // Server-side actions return 403 when flag is deactivated after mount
+        $highlightsComponent = Livewire::test(VendorRegionalHighlightsSection::class)->assertOk();
+        $bannerComponent = Livewire::test(VendorBannerCyclesSection::class)->assertOk();
+
+        BetaShowcaseHighlights::deactivate();
+
+        $highlightsComponent
+            ->call('activateHighlightForRegion', 'campinas-e-regiao')
+            ->assertForbidden();
+
+        $bannerComponent
+            ->call('submitToBannerCycle')
+            ->assertForbidden();
     }
 }

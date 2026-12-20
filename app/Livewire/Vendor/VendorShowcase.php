@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Vendor;
 
+use App\Features\BetaShowcaseHighlights;
 use App\Models\BannerCycle;
 use App\Models\BannerSubmission;
 use App\Models\VendorPortfolioItem;
@@ -109,8 +110,7 @@ class VendorShowcase extends Component
             $this->regionFilter = $normalized;
         }
 
-        unset($this->activeBannerSubmissions);
-        $this->renderIsland('showcase-banners');
+        $this->refreshBannersIsland();
         $this->resetPage();
     }
 
@@ -127,8 +127,7 @@ class VendorShowcase extends Component
         $this->regionFilter = $normalized;
         $this->cityContext = trim($cityContext);
 
-        unset($this->activeBannerSubmissions);
-        $this->renderIsland('showcase-banners');
+        $this->refreshBannersIsland();
         $this->resetPage();
     }
 
@@ -137,8 +136,7 @@ class VendorShowcase extends Component
         $this->regionFilter = '';
         $this->cityContext = '';
 
-        unset($this->activeBannerSubmissions);
-        $this->renderIsland('showcase-banners');
+        $this->refreshBannersIsland();
         $this->resetPage();
     }
 
@@ -169,8 +167,7 @@ class VendorShowcase extends Component
         $this->regionFilter = $resolvedRegion;
         $this->cityContext = filled($regionCity) ? trim((string) $regionCity) : '';
 
-        unset($this->activeBannerSubmissions);
-        $this->renderIsland('showcase-banners');
+        $this->refreshBannersIsland();
         $this->resetPage();
     }
 
@@ -181,8 +178,7 @@ class VendorShowcase extends Component
         $this->categoryFilter = '';
         $this->search = '';
 
-        unset($this->activeBannerSubmissions);
-        $this->renderIsland('showcase-banners');
+        $this->refreshBannersIsland();
         $this->resetPage();
     }
 
@@ -201,7 +197,7 @@ class VendorShowcase extends Component
     public function handleVendorLinkedToWedding(): void
     {
         unset($this->coupleWedding, $this->linkedVendorProfileIds);
-        $this->renderIsland('showcase-banners');
+        $this->refreshBannersIsland(resetComputed: false);
     }
 
     public function linkVendorToWedding(int $vendorProfileId, WeddingVendorLinkService $linkService): void
@@ -214,7 +210,7 @@ class VendorShowcase extends Component
         $result = $linkService->linkVendorProfileToCouple($user, $vendorProfile, $this->categoryFilter);
 
         unset($this->coupleWedding, $this->linkedVendorProfileIds);
-        $this->renderIsland('showcase-banners');
+        $this->refreshBannersIsland(resetComputed: false);
         $this->dispatch('toast', message: $result['message']);
     }
 
@@ -236,6 +232,10 @@ class VendorShowcase extends Component
     #[Computed]
     public function activeBannerSubmissions(): Collection
     {
+        if (! BetaShowcaseHighlights::isEnabled()) {
+            return collect();
+        }
+
         $regionSlug = BrazilRegions::isValid($this->regionFilter) ? $this->regionFilter : null;
 
         return BannerSubmission::query()
@@ -258,15 +258,19 @@ class VendorShowcase extends Component
     public function vendors(): LengthAwarePaginator
     {
         $regionSlug = BrazilRegions::isValid($this->regionFilter) ? $this->regionFilter : null;
+        $highlightsEnabled = BetaShowcaseHighlights::isEnabled();
 
         $vendorQuery = VendorProfile::query()
             ->select('vendor_profiles.*')
             ->with(['serviceRegions'])
-            ->withCount('visiblePortfolioItems')
-            ->withHighlightFlagForRegion($regionSlug);
+            ->withCount('visiblePortfolioItems');
+
+        if ($highlightsEnabled) {
+            $vendorQuery->withHighlightFlagForRegion($regionSlug);
+        }
 
         if ($regionSlug !== null) {
-            $vendorQuery->forRegion($regionSlug);
+            $vendorQuery->forRegion($regionSlug, includeHighlights: $highlightsEnabled);
         }
 
         if ($this->categoryFilter !== '' && in_array($this->categoryFilter, WeddingVendor::CATEGORIES, true)) {
@@ -284,7 +288,7 @@ class VendorShowcase extends Component
         }
 
         return $vendorQuery
-            ->orderedForShowcase(null, $this->shuffleSeed, $regionSlug)
+            ->orderedForShowcase(null, $this->shuffleSeed, $regionSlug, includeHighlights: $highlightsEnabled)
             ->paginate(12);
     }
 
@@ -372,6 +376,20 @@ class VendorShowcase extends Component
             'portfolioPreviewsByVendorId' => $this->portfolioPreviewsByVendorId,
             'linkedVendorProfileIds' => $this->linkedVendorProfileIds,
             'categoryLabels' => WeddingVendor::categoryLabels(),
+            'showcaseHighlightsEnabled' => BetaShowcaseHighlights::isEnabled(),
         ]);
+    }
+
+    private function refreshBannersIsland(bool $resetComputed = true): void
+    {
+        if (! BetaShowcaseHighlights::isEnabled()) {
+            return;
+        }
+
+        if ($resetComputed) {
+            unset($this->activeBannerSubmissions);
+        }
+
+        $this->renderIsland('showcase-banners');
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Vendor;
 
+use App\Features\BetaShowcaseHighlights;
 use App\Models\BannerCycle;
 use App\Models\BannerSubmission;
 use App\Models\PlatformSetting;
@@ -28,6 +29,7 @@ class VendorBannerCyclesSection extends Component
 
     public function mount(): void
     {
+        abort_unless(BetaShowcaseHighlights::isEnabled(), 403);
         $user = Auth::user();
 
         if ($user === null || ! $this->canManageVendorArea($user)) {
@@ -66,6 +68,7 @@ class VendorBannerCyclesSection extends Component
 
     public function submitToBannerCycle(BannerCycleService $bannerCycleService): void
     {
+        abort_unless(BetaShowcaseHighlights::isEnabled(), 403);
         $this->authorizeVendorAccess();
         $profile = $this->vendorProfile;
 
@@ -174,6 +177,7 @@ class VendorBannerCyclesSection extends Component
 
     public function render(): View
     {
+        abort_unless(BetaShowcaseHighlights::isEnabled(), 403);
         $this->authorizeVendorAccess();
         $activeBannerCycles = $this->activeBannerCycles;
 

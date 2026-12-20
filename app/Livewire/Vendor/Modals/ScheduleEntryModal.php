@@ -202,4 +202,3 @@ class ScheduleEntryModal extends Component
         return $user;
     }
 }
-

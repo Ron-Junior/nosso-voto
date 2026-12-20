@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Dashboard;
 
+use App\Features\BetaShowcaseHighlights;
 use App\Models\PlatformSetting;
 use App\Models\User;
 use App\Models\VendorProfile;
@@ -97,8 +98,14 @@ class UserPanel extends Component
             return null;
         }
 
+        $relations = ['serviceRegions'];
+
+        if (BetaShowcaseHighlights::isEnabled()) {
+            $relations[] = 'activeRegionalHighlights';
+        }
+
         return $user->vendorProfile()
-            ->with(['serviceRegions', 'activeRegionalHighlights'])
+            ->with($relations)
             ->withCount('portfolioItems')
             ->first();
     }
@@ -173,6 +180,7 @@ class UserPanel extends Component
             'isVendorArea' => $isVendorArea,
             'vendorProfile' => $vendorProfile,
             'settings' => $needsSettings ? PlatformSetting::current() : null,
+            'showcaseHighlightsEnabled' => BetaShowcaseHighlights::isEnabled(),
         ]);
     }
 

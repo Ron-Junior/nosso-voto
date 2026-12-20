@@ -141,4 +141,3 @@ class CalendarEventModal extends Component
         ]);
     }
 }
-

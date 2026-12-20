@@ -40,4 +40,3 @@ class ApiTokenCard extends Component
         ]);
     }
 }
-

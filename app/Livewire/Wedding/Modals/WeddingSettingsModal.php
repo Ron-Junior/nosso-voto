@@ -143,4 +143,3 @@ class WeddingSettingsModal extends Component
         return $user;
     }
 }
-

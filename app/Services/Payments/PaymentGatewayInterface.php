@@ -29,4 +29,3 @@ interface PaymentGatewayInterface
 
     public function fetchPaymentStatus(string $transactionId): PaymentResult;
 }
-

@@ -174,4 +174,3 @@ class ChecklistItemModal extends Component
         return $user;
     }
 }
-

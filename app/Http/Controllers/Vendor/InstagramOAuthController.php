@@ -109,4 +109,3 @@ class InstagramOAuthController extends Controller
             ->with('status', $message);
     }
 }
-

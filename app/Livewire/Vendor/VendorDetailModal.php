@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Vendor;
 
+use App\Features\BetaShowcaseHighlights;
 use App\Models\VendorProfile;
 use App\Models\WeddingVendor;
 use App\Services\WeddingVendorLinkService;
@@ -71,8 +72,14 @@ class VendorDetailModal extends Component
             return null;
         }
 
+        $relations = ['serviceRegions'];
+
+        if (BetaShowcaseHighlights::isEnabled()) {
+            $relations[] = 'activeRegionalHighlights';
+        }
+
         $vendor = VendorProfile::query()
-            ->with(['serviceRegions', 'activeRegionalHighlights'])
+            ->with($relations)
             ->find($this->vendorId);
 
         if ($vendor !== null && $vendor->hasActivePaidPortfolio()) {
@@ -111,6 +118,8 @@ class VendorDetailModal extends Component
 
     public function render(): View
     {
-        return view('livewire.vendor.vendor-detail-modal');
+        return view('livewire.vendor.vendor-detail-modal', [
+            'showcaseHighlightsEnabled' => BetaShowcaseHighlights::isEnabled(),
+        ]);
     }
 }

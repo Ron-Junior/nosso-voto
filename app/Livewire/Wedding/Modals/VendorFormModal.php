@@ -165,4 +165,3 @@ class VendorFormModal extends Component
         ]);
     }
 }
-

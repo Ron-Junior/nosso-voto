@@ -34,4 +34,3 @@ class CpfValidator
         return true;
     }
 }
-

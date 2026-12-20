@@ -175,4 +175,3 @@ class GiftItemModal extends Component
         return $user;
     }
 }
-

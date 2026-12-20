@@ -273,25 +273,32 @@ class VendorProfile extends Model
         });
     }
 
-    public function scopeForRegion(Builder $query, string $regionSlug, ?CarbonInterface $at = null): Builder
-    {
+    public function scopeForRegion(
+        Builder $query,
+        string $regionSlug,
+        ?CarbonInterface $at = null,
+        bool $includeHighlights = true,
+    ): Builder {
         $slug = trim($regionSlug);
         $moment = ($at ?? now())->format('Y-m-d H:i:s');
 
-        return $query->where(function (Builder $builder) use ($slug, $moment): void {
+        return $query->where(function (Builder $builder) use ($slug, $moment, $includeHighlights): void {
             $builder->whereExists(function ($subQuery) use ($slug): void {
                 $subQuery->selectRaw('1')
                     ->from('vendor_service_regions')
                     ->whereColumn('vendor_service_regions.vendor_profile_id', 'vendor_profiles.id')
                     ->where('vendor_service_regions.region_slug', $slug);
-            })->orWhere('vendor_profiles.serves_nationwide', true)
-                ->orWhereExists(function ($subQuery) use ($slug, $moment): void {
+            })->orWhere('vendor_profiles.serves_nationwide', true);
+
+            if ($includeHighlights) {
+                $builder->orWhereExists(function ($subQuery) use ($slug, $moment): void {
                     $subQuery->selectRaw('1')
                         ->from('vendor_regional_highlights')
                         ->whereColumn('vendor_regional_highlights.vendor_profile_id', 'vendor_profiles.id')
                         ->where('vendor_regional_highlights.region_slug', $slug)
                         ->where('vendor_regional_highlights.expires_at', '>', $moment);
                 });
+            }
         });
     }
 
@@ -321,20 +328,31 @@ class VendorProfile extends Model
         ?CarbonInterface $at = null,
         ?string $shuffleSeed = null,
         ?string $regionSlug = null,
+        bool $includeHighlights = true,
     ): Builder {
         $moment = ($at ?? now())->format('Y-m-d H:i:s');
         $slug = filled($regionSlug) ? trim((string) $regionSlug) : null;
 
         if ($slug !== null) {
-            $query->orderByRaw(
-                'CASE '
-                .'WHEN EXISTS (SELECT 1 FROM vendor_regional_highlights WHERE vendor_regional_highlights.vendor_profile_id = vendor_profiles.id AND vendor_regional_highlights.region_slug = ? AND vendor_regional_highlights.expires_at > ?) THEN 3 '
-                .'WHEN EXISTS (SELECT 1 FROM vendor_service_regions WHERE vendor_service_regions.vendor_profile_id = vendor_profiles.id AND vendor_service_regions.region_slug = ?) THEN 2 '
-                .'ELSE 1 '
-                .'END DESC',
-                [$slug, $moment, $slug],
-            );
-        } else {
+            if ($includeHighlights) {
+                $query->orderByRaw(
+                    'CASE '
+                    .'WHEN EXISTS (SELECT 1 FROM vendor_regional_highlights WHERE vendor_regional_highlights.vendor_profile_id = vendor_profiles.id AND vendor_regional_highlights.region_slug = ? AND vendor_regional_highlights.expires_at > ?) THEN 3 '
+                    .'WHEN EXISTS (SELECT 1 FROM vendor_service_regions WHERE vendor_service_regions.vendor_profile_id = vendor_profiles.id AND vendor_service_regions.region_slug = ?) THEN 2 '
+                    .'ELSE 1 '
+                    .'END DESC',
+                    [$slug, $moment, $slug],
+                );
+            } else {
+                $query->orderByRaw(
+                    'CASE '
+                    .'WHEN EXISTS (SELECT 1 FROM vendor_service_regions WHERE vendor_service_regions.vendor_profile_id = vendor_profiles.id AND vendor_service_regions.region_slug = ?) THEN 2 '
+                    .'ELSE 1 '
+                    .'END DESC',
+                    [$slug],
+                );
+            }
+        } elseif ($includeHighlights) {
             $query->orderByRaw(
                 'CASE WHEN EXISTS (SELECT 1 FROM vendor_regional_highlights WHERE vendor_regional_highlights.vendor_profile_id = vendor_profiles.id AND vendor_regional_highlights.expires_at > ?) THEN 1 ELSE 0 END DESC',
                 [$moment],

@@ -222,7 +222,7 @@
 
     {{-- Role Contextual Overview --}}
     @if ($isVendorArea)
-        <section class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <section class="grid gap-4 sm:grid-cols-2 {{ $showcaseHighlightsEnabled ? 'lg:grid-cols-3' : '' }}">
             <article class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 space-y-3 flex flex-col justify-between">
                 @php
                     $scheduleSummary = $this->scheduleSummary;
@@ -245,56 +245,60 @@
             </article>
 
             {{-- Destaque por Praça --}}
-            @php
-                $activeHighlightsCount = $vendorProfile !== null ? $vendorProfile->activeRegionalHighlights->count() : 0;
-            @endphp
-            <article class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 space-y-3 flex flex-col justify-between">
-                <div class="space-y-1.5">
-                    <div class="flex items-center justify-between gap-2">
-                        <span class="text-xs font-semibold uppercase tracking-wider text-[#6E625F]">Destaque por Praça</span>
-                        @if ($activeHighlightsCount > 0)
-                            <span class="inline-flex items-center rounded-full bg-[#EBF3F0] px-2.5 py-0.5 text-[11px] font-semibold text-[#5A8F7B] tabular-nums">
-                                {{ $activeHighlightsCount }} {{ $activeHighlightsCount === 1 ? 'praça ativa' : 'praças ativas' }}
-                            </span>
-                        @else
-                            <span class="inline-flex items-center rounded-full bg-[#FBF9F7] border border-[#EAE0DA] px-2.5 py-0.5 text-[11px] font-medium text-[#6E625F]">
-                                Orgânico
-                            </span>
-                        @endif
+            @if ($showcaseHighlightsEnabled)
+                @php
+                    $activeHighlightsCount = $vendorProfile !== null ? $vendorProfile->activeRegionalHighlights->count() : 0;
+                @endphp
+                <article class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 space-y-3 flex flex-col justify-between">
+                    <div class="space-y-1.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-semibold uppercase tracking-wider text-[#6E625F]">Destaque por Praça</span>
+                            @if ($activeHighlightsCount > 0)
+                                <span class="inline-flex items-center rounded-full bg-[#EBF3F0] px-2.5 py-0.5 text-[11px] font-semibold text-[#5A8F7B] tabular-nums">
+                                    {{ $activeHighlightsCount }} {{ $activeHighlightsCount === 1 ? 'praça ativa' : 'praças ativas' }}
+                                </span>
+                            @else
+                                <span class="inline-flex items-center rounded-full bg-[#FBF9F7] border border-[#EAE0DA] px-2.5 py-0.5 text-[11px] font-medium text-[#6E625F]">
+                                    Orgânico
+                                </span>
+                            @endif
+                        </div>
+
+                        <h2 class="font-serif text-lg font-semibold text-[#2C2523] tabular-nums">
+                            R$ {{ number_format((float) $settings->regional_highlight_monthly_price, 2, ',', '.') }}/mês
+                        </h2>
+
+                        <p class="text-sm text-[#6E625F]">
+                            Ative destaque individual por região e apareça em rotação justa no topo apenas na praça escolhida.
+                        </p>
                     </div>
 
-                    <h2 class="font-serif text-lg font-semibold text-[#2C2523] tabular-nums">
-                        R$ {{ number_format((float) $settings->regional_highlight_monthly_price, 2, ',', '.') }}/mês
-                    </h2>
+                    <div class="flex flex-wrap gap-2">
+                        <a href="#destaque-regional-pracas"
+                           class="flex-1 inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-4 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors">
+                            Gerenciar Destaques
+                        </a>
 
-                    <p class="text-sm text-[#6E625F]">
-                        Ative destaque individual por região e apareça em rotação justa no topo apenas na praça escolhida.
-                    </p>
-                </div>
-
-                <div class="flex flex-wrap gap-2">
-                    <a href="#destaque-regional-pracas"
-                       class="flex-1 inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-4 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors">
-                        Gerenciar Destaques
-                    </a>
-
-                    <a href="{{ route('showcase.index') }}"
-                       wire:navigate
-                       class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-3.5 py-2.5 min-h-[44px] text-xs font-semibold text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors">
-                        Ver Vitrine
-                    </a>
-                </div>
-            </article>
+                        <a href="{{ route('showcase.index') }}"
+                           wire:navigate
+                           class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-3.5 py-2.5 min-h-[44px] text-xs font-semibold text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors">
+                            Ver Vitrine
+                        </a>
+                    </div>
+                </article>
+            @endif
 
             {{-- Portfólio & Banner Info --}}
             @php
                 $overviewPortfolioActive = $vendorProfile !== null && $vendorProfile->hasActivePaidPortfolio();
                 $overviewPortfolioExpired = $vendorProfile !== null && $vendorProfile->hasExpiredPaidPortfolio();
             @endphp
-            <article class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 space-y-3 sm:col-span-2 lg:col-span-1 flex flex-col justify-between">
+            <article class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 space-y-3 {{ $showcaseHighlightsEnabled ? 'sm:col-span-2 lg:col-span-1' : '' }} flex flex-col justify-between">
                 <div class="space-y-1.5">
                     <div class="flex items-center justify-between gap-2">
-                        <span class="text-xs font-semibold uppercase tracking-wider text-[#6E625F]">Portfólio &amp; Banner</span>
+                        <span class="text-xs font-semibold uppercase tracking-wider text-[#6E625F]">
+                            {{ $showcaseHighlightsEnabled ? 'Portfólio & Banner' : 'Portfólio na Vitrine' }}
+                        </span>
                         @if ($overviewPortfolioActive)
                             <span class="inline-flex items-center rounded-full bg-[#EBF3F0] px-2.5 py-0.5 text-[11px] font-semibold text-[#5A8F7B]">
                                 Portfólio Ativo
@@ -313,7 +317,11 @@
                         Portfólio R$ {{ number_format((float) $settings->portfolio_monthly_price, 2, ',', '.') }}/mês
                     </h2>
                     <p class="text-sm text-[#6E625F] tabular-nums">
-                        Banner em ciclos de {{ $settings->banner_cycle_months }} meses (máx. {{ min((int) $settings->banner_max_slots, \App\Models\BannerCycle::HARD_MAX_SLOTS) }} vagas) por R$ {{ number_format((float) $settings->banner_cycle_price, 2, ',', '.') }}.
+                        @if ($showcaseHighlightsEnabled)
+                            Banner em ciclos de {{ $settings->banner_cycle_months }} meses (máx. {{ min((int) $settings->banner_max_slots, \App\Models\BannerCycle::HARD_MAX_SLOTS) }} vagas) por R$ {{ number_format((float) $settings->banner_cycle_price, 2, ',', '.') }}.
+                        @else
+                            Exiba sua galeria de trabalhos na Vitrine Regional com sincronização automática do Instagram.
+                        @endif
                     </p>
                 </div>
 
@@ -324,19 +332,29 @@
                         Gerenciar Portfólio
                     </button>
 
-                    <a href="#banner-ciclo-regional"
-                       class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-3.5 py-2.5 min-h-[44px] text-xs font-medium text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors">
-                        Candidatar ao Banner
-                    </a>
+                    @if ($showcaseHighlightsEnabled)
+                        <a href="#banner-ciclo-regional"
+                           class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-3.5 py-2.5 min-h-[44px] text-xs font-medium text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors">
+                            Candidatar ao Banner
+                        </a>
+                    @else
+                        <a href="{{ route('showcase.index') }}"
+                           wire:navigate
+                           class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-3.5 py-2.5 min-h-[44px] text-xs font-semibold text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors">
+                            Ver Vitrine
+                        </a>
+                    @endif
                 </div>
             </article>
         </section>
 
-        {{-- Destaque Pago por Praça --}}
-        <livewire:vendor.vendor-regional-highlights-section key="vendor-regional-highlights-section" />
+        @if ($showcaseHighlightsEnabled)
+            {{-- Destaque Pago por Praça --}}
+            <livewire:vendor.vendor-regional-highlights-section key="vendor-regional-highlights-section" />
 
-        {{-- Banner Principal por Ciclo (Máx. 5 Vagas) --}}
-        <livewire:vendor.vendor-banner-cycles-section key="vendor-banner-cycles-section" />
+            {{-- Banner Principal por Ciclo (Máx. 5 Vagas) --}}
+            <livewire:vendor.vendor-banner-cycles-section key="vendor-banner-cycles-section" />
+        @endif
     @else
         <section class="grid gap-4 sm:grid-cols-2">
             <article class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 space-y-2">

@@ -6,12 +6,13 @@
     'categoryFilter' => '',
     'activeRegionSlug' => '',
     'activeRegionName' => null,
+    'showHighlightBadge' => true,
     'portfolioPreviewItems' => null,
 ])
 
 @php
     $normalizedRegionSlug = trim((string) $activeRegionSlug);
-    $isHighlighted = $vendor->hasActiveHighlightInFilteredRegion($normalizedRegionSlug !== '' ? $normalizedRegionSlug : null);
+    $isHighlighted = $showHighlightBadge && $vendor->hasActiveHighlightInFilteredRegion($normalizedRegionSlug !== '' ? $normalizedRegionSlug : null);
     $highlightLabel = $normalizedRegionSlug !== '' && filled($activeRegionName)
         ? 'Destaque em '.$activeRegionName
         : 'Destaque Regional';

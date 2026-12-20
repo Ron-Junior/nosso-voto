@@ -98,4 +98,3 @@ class ModalHost extends Component
         return view('livewire.ui.modal-host');
     }
 }
-

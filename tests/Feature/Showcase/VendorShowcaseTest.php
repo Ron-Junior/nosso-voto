@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Showcase;
 
+use App\Features\BetaShowcaseHighlights;
 use App\Livewire\Auth\Register;
 use App\Livewire\Vendor\VendorDetailModal;
 use App\Livewire\Vendor\VendorShowcase;
@@ -107,6 +108,8 @@ class VendorShowcaseTest extends TestCase
 
     public function test_three_layer_ordering_highlight_isolation_and_random_shuffle(): void
     {
+        BetaShowcaseHighlights::activate();
+
         // Layer 1: Paid highlights specifically in Campinas e Região (3 vendors)
         $campinasHighlights = collect();
         foreach (range(1, 3) as $index) {
@@ -224,6 +227,8 @@ class VendorShowcaseTest extends TestCase
 
     public function test_showcase_supports_legacy_uf_city_urls_and_displays_up_to_five_banner_slots(): void
     {
+        BetaShowcaseHighlights::activate();
+
         $cycle = BannerCycle::factory()->forRegion('sao-paulo-e-grande-sp')->create([
             'title' => 'Ciclo Bimestral • São Paulo e Grande SP',
             'max_slots' => 5,
@@ -574,5 +579,152 @@ class VendorShowcaseTest extends TestCase
         );
 
         $this->assertCount(0, $showcaseQueries);
+    }
+
+    public function test_beta_flag_disabled_hides_banners_and_highlights_with_zero_queries_on_showcase_modal_and_landing(): void
+    {
+        $this->assertFalse(BetaShowcaseHighlights::isEnabled());
+
+        $cycle = BannerCycle::factory()->forRegion('campinas-e-regiao')->create([
+            'title' => 'Ciclo Oculto Campinas',
+            'max_slots' => 5,
+            'starts_at' => now()->subDay(),
+            'ends_at' => now()->addMonths(2),
+            'is_active' => true,
+        ]);
+
+        $highlightedVendor = VendorProfile::factory()
+            ->withCategories(['decoracao'])
+            ->withRegions(['campinas-e-regiao'])
+            ->withRegionalHighlight('campinas-e-regiao', now()->addDays(20))
+            ->paidPortfolio(now()->addDays(15))
+            ->create([
+                'business_name' => 'Decoradora Beta Oculta',
+                'state' => 'SP',
+                'city' => 'Campinas',
+            ]);
+
+        VendorPortfolioItem::factory()->create([
+            'vendor_profile_id' => $highlightedVendor->id,
+            'caption' => 'Trabalho Portfólio Ativo',
+            'is_visible' => true,
+        ]);
+
+        BannerSubmission::factory()->active(1)->create([
+            'banner_cycle_id' => $cycle->id,
+            'vendor_profile_id' => $highlightedVendor->id,
+            'headline' => 'Banner Não Deve Aparecer',
+        ]);
+
+        $highlightOnlyVendor = VendorProfile::factory()
+            ->withCategories(['decoracao'])
+            ->withRegions(['sao-paulo-e-grande-sp'])
+            ->withRegionalHighlight('campinas-e-regiao', now()->addDays(20))
+            ->create([
+                'business_name' => 'Fornecedor Apenas Destaque Campinas',
+                'state' => 'SP',
+                'city' => 'São Paulo',
+            ]);
+
+        $organicVendor = VendorProfile::factory()
+            ->withCategories(['decoracao'])
+            ->withRegions(['campinas-e-regiao'])
+            ->create([
+                'business_name' => 'Decoradora Orgânica Campinas',
+                'state' => 'SP',
+                'city' => 'Valinhos',
+            ]);
+
+        $nationwideVendor = VendorProfile::factory()
+            ->withCategories(['decoracao'])
+            ->withRegions(['curitiba-e-litoral-pr'])
+            ->nationwide()
+            ->create([
+                'business_name' => 'Decoradora Nacional',
+                'state' => 'PR',
+                'city' => 'Curitiba',
+            ]);
+
+        $couple = User::factory()->couple()->create();
+        Wedding::factory()->create(['user_id' => $couple->id, 'state' => 'SP', 'city' => 'Campinas']);
+
+        $queries = [];
+        DB::listen(static function ($query) use (&$queries): void {
+            $queries[] = strtolower($query->sql);
+        });
+
+        // Landing page hides highlight/banner copy and shows free showcase bullet
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertSee('Vitrine Regional Gratuita')
+            ->assertDontSee('Destaque Regional Justo')
+            ->assertDontSee('Banner Principal por Ciclo');
+
+        // Public showcase route renders without banner or highlight badges/copy
+        $this->get(route('showcase.index', ['regiao' => 'campinas-e-regiao']))
+            ->assertOk()
+            ->assertSee('Decoradora Beta Oculta')
+            ->assertSee('Portfólio • 1 foto')
+            ->assertSee('Decoradora Orgânica Campinas')
+            ->assertSee('Decoradora Nacional')
+            ->assertDontSee($highlightOnlyVendor->business_name)
+            ->assertDontSee('Banner Principal')
+            ->assertDontSee('Banner Não Deve Aparecer')
+            ->assertDontSee('Ciclo Oculto Campinas')
+            ->assertDontSee('Destaque em Campinas e Região')
+            ->assertDontSee('Destaque Regional')
+            ->assertDontSee('destaque na praça escolhida');
+
+        // Two-layer organic ordering (regional vendors before nationwide), data-highlight="false", filters & 1-click link work
+        $this->actingAs($couple);
+        $showcase = Livewire::test(VendorShowcase::class)
+            ->call('selectRegion', 'campinas-e-regiao')
+            ->set('categoryFilter', 'decoracao')
+            ->set('search', 'Decoradora')
+            ->assertSee('Decoradora Beta Oculta')
+            ->assertSee('Decoradora Orgânica Campinas')
+            ->assertSee('Decoradora Nacional');
+
+        $html = $showcase->html();
+        preg_match_all('/data-vendor-id="(\d+)"/', $html, $matches);
+        $renderedIds = array_map('intval', $matches[1] ?? []);
+
+        $this->assertCount(3, $renderedIds);
+        $this->assertEqualsCanonicalizing(
+            [$highlightedVendor->id, $organicVendor->id],
+            array_slice($renderedIds, 0, 2),
+        );
+        $this->assertSame([$nationwideVendor->id], array_slice($renderedIds, 2, 1));
+        $this->assertMatchesRegularExpression(
+            '/data-vendor-id="'.$highlightedVendor->id.'"\s+data-highlight="false"/',
+            $html,
+        );
+
+        // 1-click link still works without touching banner tables
+        $showcase
+            ->call('linkVendorToWedding', $highlightedVendor->id)
+            ->assertDispatched('toast', message: 'Decoradora Beta Oculta vinculado ao orçamento do seu casamento!');
+
+        // Detail modal keeps portfolio gallery and hides highlight badge
+        Livewire::test(VendorDetailModal::class)
+            ->dispatch('open-vendor-details', vendorProfileId: $highlightedVendor->id, activeRegionSlug: 'campinas-e-regiao')
+            ->assertSee('Decoradora Beta Oculta')
+            ->assertSeeHtml('data-portfolio-gallery')
+            ->assertSee('Trabalho Portfólio Ativo')
+            ->assertDontSee('Destaque em Campinas e Região')
+            ->assertDontSee('Destaque Regional');
+
+        $forbiddenQueries = array_filter(
+            $queries,
+            static fn (string $sql): bool => str_contains($sql, 'banner_cycles')
+                || str_contains($sql, 'banner_submissions')
+                || str_contains($sql, 'vendor_regional_highlights'),
+        );
+
+        $this->assertCount(
+            0,
+            $forbiddenQueries,
+            'Expected zero queries on banner_cycles, banner_submissions, and vendor_regional_highlights when beta flag is disabled.',
+        );
     }
 }

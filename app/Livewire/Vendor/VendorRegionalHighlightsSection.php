@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Vendor;
 
+use App\Features\BetaShowcaseHighlights;
 use App\Models\PlatformSetting;
 use App\Models\User;
 use App\Models\VendorProfile;
@@ -30,6 +31,7 @@ class VendorRegionalHighlightsSection extends Component
         string $regionSlug,
         VendorHighlightService $highlightService,
     ): void {
+        abort_unless(BetaShowcaseHighlights::isEnabled(), 403);
         $this->authorizeVendorAccess();
         $profile = $this->vendorProfile;
 
@@ -57,6 +59,7 @@ class VendorRegionalHighlightsSection extends Component
 
     public function activateNationwideHighlight(VendorHighlightService $highlightService): void
     {
+        abort_unless(BetaShowcaseHighlights::isEnabled(), 403);
         $slug = trim($this->nationwideRegionSlug);
 
         if ($slug === '' || ! BrazilRegions::isValid($slug)) {
@@ -106,6 +109,7 @@ class VendorRegionalHighlightsSection extends Component
 
     public function render(): View
     {
+        abort_unless(BetaShowcaseHighlights::isEnabled(), 403);
         $this->authorizeVendorAccess();
         $profile = $this->vendorProfile;
         $highlightsBySlug = $this->regionalHighlightsBySlug;

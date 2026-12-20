@@ -60,7 +60,11 @@
                     Fornecedores para o seu casamento
                 </h1>
                 <p class="text-sm text-[#6E625F] max-w-2xl">
-                    Busque por região, polo ou cidade do seu casamento. Profissionais com destaque na praça escolhida aparecem no topo em rotação justa a cada visita.
+                    @if ($showcaseHighlightsEnabled)
+                        Busque por região, polo ou cidade do seu casamento. Profissionais com destaque na praça escolhida aparecem no topo em rotação justa a cada visita.
+                    @else
+                        Busque por região, polo ou cidade do seu casamento e encontre profissionais disponíveis em rotação justa a cada visita.
+                    @endif
                 </p>
             </div>
 
@@ -177,7 +181,8 @@
     </section>
 
     {{-- Banner Principal por Ciclo (Até 5 Vagas) --}}
-    @island(name: 'showcase-banners')
+    @if ($showcaseHighlightsEnabled)
+        @island(name: 'showcase-banners')
         @php
             $activeBannerSubmissions = $this->activeBannerSubmissions;
             $islandLinkedVendorProfileIds = $this->linkedVendorProfileIds;
@@ -317,9 +322,10 @@
                 </div>
             </section>
         @endif
-    @endisland
+        @endisland
+    @endif
 
-    {{-- Regional Showcase List (3-layer ordering: Highlight in region > Organic in region > Nationwide) --}}
+    {{-- Regional Showcase List --}}
     <section class="space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
             <div>
@@ -366,6 +372,7 @@
                         :category-filter="$categoryFilter"
                         :active-region-slug="$activeRegionSlug"
                         :active-region-name="$activeRegionName"
+                        :show-highlight-badge="$showcaseHighlightsEnabled"
                         :portfolio-preview-items="$portfolioPreviewsByVendorId->get($vendor->id, collect())" />
                 @endforeach
             </div>

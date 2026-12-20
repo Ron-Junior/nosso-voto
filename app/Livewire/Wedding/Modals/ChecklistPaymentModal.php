@@ -86,4 +86,3 @@ class ChecklistPaymentModal extends Component
         return $user;
     }
 }
-

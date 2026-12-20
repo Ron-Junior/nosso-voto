@@ -133,4 +133,3 @@ class SimulatedPaymentGateway implements PaymentGatewayInterface
         );
     }
 }
-
