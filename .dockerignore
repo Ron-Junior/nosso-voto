@@ -1,0 +1,14 @@
+.git
+node_modules
+vendor
+storage/logs/*
+storage/framework/cache/*
+storage/framework/sessions/*
+storage/framework/views/*
+storage/framework/testing/*
+public/build
+public/hot
+.env
+.phpunit.result.cache
+chrome-extension
+docs

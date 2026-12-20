@@ -1,14 +1,14 @@
 # Spec 20 — Jobs Assíncronos, Filas (Redis DB 3) e Rotinas Agendadas
 
 - **Status:** Em planejamento (`ativas`)
-- **Dependências:** [05-inspiracoes-pinterest-extensao-chrome-e-pwa](../arquivadas/05-inspiracoes-pinterest-extensao-chrome-e-pwa.md), [06-vitrine-regional-destaque-randomico-e-banner-ciclos](../arquivadas/06-vitrine-regional-destaque-randomico-e-banner-ciclos.md), [07-fornecedor-portfolio-pago-e-sync-instagram](../arquivadas/07-fornecedor-portfolio-pago-e-sync-instagram.md), [08-lista-de-presentes-taxas-e-carteira-pix](../arquivadas/08-lista-de-presentes-taxas-e-carteira-pix.md), [12-checkout-cartao-parcelamento-e-gateway-real](../arquivadas/12-checkout-cartao-parcelamento-e-gateway-real.md), [17-fornecedor-verificado-instagram-e-checkout](../arquivadas/17-fornecedor-verificado-instagram-e-checkout.md), [19-migracao-laravel-octane-frankenphp-redis](19-migracao-laravel-octane-frankenphp-redis.md)
+- **Dependências:** [05-inspiracoes-pinterest-extensao-chrome-e-pwa](../arquivadas/05-inspiracoes-pinterest-extensao-chrome-e-pwa.md), [06-vitrine-regional-destaque-randomico-e-banner-ciclos](../arquivadas/06-vitrine-regional-destaque-randomico-e-banner-ciclos.md), [07-fornecedor-portfolio-pago-e-sync-instagram](../arquivadas/07-fornecedor-portfolio-pago-e-sync-instagram.md), [08-lista-de-presentes-taxas-e-carteira-pix](../arquivadas/08-lista-de-presentes-taxas-e-carteira-pix.md), [12-checkout-cartao-parcelamento-e-gateway-real](../arquivadas/12-checkout-cartao-parcelamento-e-gateway-real.md), [17-fornecedor-verificado-instagram-e-checkout](../arquivadas/17-fornecedor-verificado-instagram-e-checkout.md), [19-migracao-laravel-octane-frankenphp-redis](../arquivadas/19-migracao-laravel-octane-frankenphp-redis.md)
 
 ## 1. Objetivo, Metodologia de Auditoria & Critérios de Decisão
 
 Esta especificação consolida a **auditoria completa dos fluxos síncronos** do **Nosso Voto** e define a arquitetura, o padrão de engenharia e o plano faseado para migrar operações lentas ou orientadas a I/O externo para **Jobs assíncronos em fila (`Redis DB 3`)** e **rotinas agendadas (`routes/console.php`)**.
 
 ### Motivação (Complemento à Spec 19 — Laravel Octane + FrankenPHP)
-Com os workers persistentes do **Laravel Octane (FrankenPHP)** introduzidos na [Spec 19](19-migracao-laravel-octane-frankenphp-redis.md), cada requisição HTTP ou ação Livewire que aguarda uma chamada externa (Pinterest, Instagram/Meta ou Mercado Pago) **ocupa um worker inteiro em memória** até o timeout. Retirar esse I/O do caminho crítico HTTP:
+Com os workers persistentes do **Laravel Octane (FrankenPHP)** introduzidos na [Spec 19](../arquivadas/19-migracao-laravel-octane-frankenphp-redis.md), cada requisição HTTP ou ação Livewire que aguarda uma chamada externa (Pinterest, Instagram/Meta ou Mercado Pago) **ocupa um worker inteiro em memória** até o timeout. Retirar esse I/O do caminho crítico HTTP:
 - reduz latência percebida no painel, PWA, Extensão Chrome MV3 e APIs;
 - evita timeouts e reenvios em cascata de webhooks do Mercado Pago;
 - isola falhas transitórias de terceiros com retentativa exponencial controlada;
@@ -74,7 +74,7 @@ flowchart TD
 
 ### 3.1. Alinhamento com os Bancos Lógicos Redis da Spec 19
 
-A Spec 20 tem a [Spec 19](19-migracao-laravel-octane-frankenphp-redis.md) como **dependência obrigatória** e estende a segregação lógica do Redis com um banco exclusivo para filas:
+A Spec 20 tem a [Spec 19](../arquivadas/19-migracao-laravel-octane-frankenphp-redis.md) como **dependência obrigatória** e estende a segregação lógica do Redis com um banco exclusivo para filas:
 
 | Conexão Redis (`config/database.php`) | Variável de DB | Default | Uso |
 | :--- | :--- | :---: | :--- |
@@ -432,7 +432,7 @@ docker compose exec -T redis redis-cli -n 3 DBSIZE
 
 ## 7. Critérios de Aceite
 
-- [ ] [Spec 19](19-migracao-laravel-octane-frankenphp-redis.md) concluída e Redis 7 operacional com DBs segregados (`0` default/locks, `1` cache, `2` session, `3` queue).
+- [ ] [Spec 19](../arquivadas/19-migracao-laravel-octane-frankenphp-redis.md) concluída e Redis 7 operacional com DBs segregados (`0` default/locks, `1` cache, `2` session, `3` queue).
 - [ ] `config/database.php` define conexão `redis.queue` (`REDIS_QUEUE_DB=3`) e `config/queue.php` define `default => env('QUEUE_CONNECTION', 'redis')`, `REDIS_QUEUE_CONNECTION=queue`, `after_commit => true` (`redis` e `database`) e `retry_after (120) > timeout (90)`.
 - [ ] `docker-compose.yml` (dev) e `docker-compose.prod.yml` (prod) executam `queue:work redis --queue=payments,integrations,default --sleep=1 --tries=3 --timeout=90 --max-time=3600` e `.env.example` documenta as novas variáveis.
 - [ ] Todos os Jobs implementam o contrato Octane-safe da Seção 4 (payload mínimo, `$tries`, `backoff()`, `$timeout`, `failed()` sem segredos/PII, idempotência, `ShouldBeUnique` onde aplicável e zero propriedades estáticas mutáveis).

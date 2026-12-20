@@ -15,10 +15,21 @@ class AddServerTimingHeader
     public function handle(Request $request, Closure $next): Response
     {
         $timing = app(RequestTiming::class);
-        $timing->reset();
+        $timing->resetQueries();
 
         $middlewareStart = microtime(true);
-        $requestStart = defined('LARAVEL_START') ? (float) LARAVEL_START : $middlewareStart;
+        $startedAt = $timing->startedAt();
+        $isOctane = isset($_SERVER['LARAVEL_OCTANE']) || $startedAt !== null;
+
+        if ($startedAt !== null) {
+            $requestStart = $startedAt;
+        } elseif ($isOctane && is_numeric($request->server('REQUEST_TIME_FLOAT'))) {
+            $requestStart = (float) $request->server('REQUEST_TIME_FLOAT');
+        } elseif (! $isOctane && defined('LARAVEL_START')) {
+            $requestStart = (float) LARAVEL_START;
+        } else {
+            $requestStart = $middlewareStart;
+        }
 
         $response = $next($request);
 
@@ -31,18 +42,20 @@ class AddServerTimingHeader
         $cfg = app()->configurationIsCached() ? 1 : 0;
         $opcacheStatus = function_exists('opcache_get_status') ? @opcache_get_status(false) : false;
         $opc = is_array($opcacheStatus) && ($opcacheStatus['opcache_enabled'] ?? false) ? 1 : 0;
+        $oct = $isOctane ? 1 : 0;
         $ses = preg_replace('/[^a-z0-9_-]/i', '', (string) config('session.driver', 'unknown')) ?: 'unknown';
 
         $response->headers->set(
             'Server-Timing',
             sprintf(
-                'boot;dur=%.1f, db;dur=%.1f;desc="%dq", app;dur=%.1f, runtime;desc="cfg:%d opc:%d ses:%s"',
+                'boot;dur=%.1f, db;dur=%.1f;desc="%dq", app;dur=%.1f, runtime;desc="cfg:%d opc:%d oct:%d ses:%s"',
                 $bootMs,
                 $dbMs,
                 $queries,
                 $totalMs,
                 $cfg,
                 $opc,
+                $oct,
                 $ses,
             ),
         );

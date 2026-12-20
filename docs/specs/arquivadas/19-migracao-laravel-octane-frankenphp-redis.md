@@ -1,6 +1,6 @@
 # Spec 19 — Migração para Laravel Octane (FrankenPHP) + Redis & Padronização Docker
 
-- **Status:** Em planejamento (`ativas`)
+- **Status:** Concluída (`arquivadas`)
 - **Dependências:** [00-setup-inicial-docker-stack](../arquivadas/00-setup-inicial-docker-stack.md)
 
 ## 1. Objetivo & Decisões Arquiteturais
@@ -757,14 +757,14 @@ docker build --target prod -f docker/php/Dockerfile -t nossovoto:prod-test .
 
 ## 8. Critérios de Aceite
 
-- [ ] `docker/php/Dockerfile` multi-stage (`dunglas/frankenphp:1-php8.5-alpine`) constrói os targets `dev` (com Node/npm para `--watch`) e `prod` (sem Node, com `public/build`, `composer --no-dev --classmap-authoritative`, `entrypoint.sh` e `HEALTHCHECK` em `/up`).
-- [ ] `docker-compose.yml` executa `app` via `php artisan octane:frankenphp --watch --poll` na porta `8000` e inclui o serviço `redis` (`redis:7-alpine`, AOF e healthcheck).
-- [ ] `docker-compose.prod.yml` e `.dockerignore` estão criados, sem migrations automáticas no entrypoint HTTP e com `exec` preservando `SIGTERM`/PID 1.
-- [ ] Legado removido: `Anybuild`, `php.ini` (raiz), `app/Support/RuntimeConfigCache.php` e chamadas em `public/index.php` excluídos; `predis/predis` removido em favor da extensão nativa `phpredis`.
-- [ ] `laravel/octane` instalado e configurado em `config/octane.php` com `frankenphp`, `chokidar` em `devDependencies` e `/frankenphp` no `.gitignore`.
-- [ ] Redis configurado com separação explícita entre `default` (DB `0`), `cache` (DB `1`) e `session` (DB `2`); executar `php artisan cache:clear` preserva sessões ativas.
-- [ ] `StartRequestTiming`, `RequestTiming` e `AddServerTimingHeader` medem o tempo por requisição corretamente sob Octane (`oct:1`, `ses:redis`, sem drift de `LARAVEL_START`) mantendo compatibilidade com `BudgetTest`.
-- [ ] `config/database.php` define `PDO::ATTR_PERSISTENT` com default `false` para `pgsql`.
-- [ ] `config/app.php` e `bootstrap/app.php` configuram `trustProxies` via `TRUSTED_PROXIES` (sem chamada `env()` fora de `config/`).
-- [ ] `.env.example`, `README.md` e `CLAUDE.md` atualizados para refletir FrankenPHP, Octane e Redis.
-- [ ] Smoke tests reais (HTTP `200`, `Server-Timing`, isolamento Redis e `docker build --target prod`) e suíte completa (`OctaneIsolationTest`, `PerformanceSupportTest`, `php artisan test`, `pint --test`, `npm run build`) passam sem erros no Docker.
+- [x] `docker/php/Dockerfile` multi-stage (`dunglas/frankenphp:1-php8.5-alpine`) constrói os targets `dev` (com Node/npm para `--watch`) e `prod` (sem Node, com `public/build`, `composer --no-dev --classmap-authoritative`, `entrypoint.sh` e `HEALTHCHECK` em `/up`).
+- [x] `docker-compose.yml` executa `app` via `php artisan octane:frankenphp --watch --poll` na porta `8000` e inclui o serviço `redis` (`redis:7-alpine`, AOF e healthcheck).
+- [x] `docker-compose.prod.yml` e `.dockerignore` estão criados, sem migrations automáticas no entrypoint HTTP e com `exec` preservando `SIGTERM`/PID 1.
+- [x] Legado removido: `Anybuild`, `php.ini` (raiz), `app/Support/RuntimeConfigCache.php` e chamadas em `public/index.php` excluídos; `predis/predis` removido em favor da extensão nativa `phpredis`.
+- [x] `laravel/octane` instalado e configurado em `config/octane.php` com `frankenphp`, `chokidar` em `devDependencies` e `/frankenphp` no `.gitignore`.
+- [x] Redis configurado com separação explícita entre `default` (DB `0`), `cache` (DB `1`) e `session` (DB `2`); executar `php artisan cache:clear` preserva sessões ativas.
+- [x] `StartRequestTiming`, `RequestTiming` e `AddServerTimingHeader` medem o tempo por requisição corretamente sob Octane (`oct:1`, `ses:redis`, sem drift de `LARAVEL_START`) mantendo compatibilidade com `BudgetTest`.
+- [x] `config/database.php` define `PDO::ATTR_PERSISTENT` com default `false` para `pgsql`.
+- [x] `config/app.php` e `bootstrap/app.php` configuram `trustProxies` via `TRUSTED_PROXIES` (sem chamada `env()` fora de `config/`).
+- [x] `.env.example`, `README.md` e `CLAUDE.md` atualizados para refletir FrankenPHP, Octane e Redis.
+- [x] Smoke tests reais (HTTP `200`, `Server-Timing`, isolamento Redis e `docker build --target prod`) e suíte completa (`OctaneIsolationTest`, `PerformanceSupportTest`, `php artisan test`, `pint --test`, `npm run build`) passam sem erros no Docker.

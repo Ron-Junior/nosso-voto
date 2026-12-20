@@ -13,6 +13,7 @@
 /.vscode
 /.zed
 /auth.json
+/frankenphp
 /node_modules
 /public/build
 /public/fonts-manifest.dev.json
@@ -25,3 +26,6 @@ _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+**/caddy
+frankenphp-worker.php

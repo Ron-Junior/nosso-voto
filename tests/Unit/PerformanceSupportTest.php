@@ -2,10 +2,10 @@
 
 namespace Tests\Unit;
 
+use App\Services\InviteTokenAccessResolver;
 use App\Services\WeddingChecklistService;
 use App\Support\BrazilLocations;
 use App\Support\RequestTiming;
-use App\Support\RuntimeConfigCache;
 use Collator;
 use Tests\TestCase;
 
@@ -31,77 +31,54 @@ class PerformanceSupportTest extends TestCase
         }
     }
 
-    public function test_runtime_config_cache_prepares_persists_and_reuses_config_file(): void
-    {
-        $tempDir = sys_get_temp_dir().'/nv-cfg-test-'.bin2hex(random_bytes(4));
-        mkdir($tempDir, 0775, true);
-
-        $hadServer = array_key_exists('APP_CONFIG_CACHE', $_SERVER);
-        $hadEnv = array_key_exists('APP_CONFIG_CACHE', $_ENV);
-        $prevServer = $_SERVER['APP_CONFIG_CACHE'] ?? null;
-        $prevEnv = $_ENV['APP_CONFIG_CACHE'] ?? null;
-        $prevGetEnv = getenv('APP_CONFIG_CACHE');
-
-        try {
-            $cachePath = RuntimeConfigCache::prepare(base_path(), $tempDir, force: true);
-
-            $this->assertNotNull($cachePath);
-            $this->assertFileDoesNotExist($cachePath);
-
-            RuntimeConfigCache::persist($this->app, $cachePath);
-
-            $this->assertFileExists($cachePath);
-            $loaded = require $cachePath;
-            $this->assertIsArray($loaded);
-            $this->assertSame(config('app.name'), $loaded['app']['name']);
-
-            $reusedPath = RuntimeConfigCache::prepare(base_path(), $tempDir, force: true);
-
-            $this->assertSame($cachePath, $reusedPath);
-            $this->assertSame($cachePath, getenv('APP_CONFIG_CACHE'));
-            $this->assertSame($cachePath, $_SERVER['APP_CONFIG_CACHE'] ?? null);
-            $this->assertSame($cachePath, $_ENV['APP_CONFIG_CACHE'] ?? null);
-        } finally {
-            if ($hadServer) {
-                $_SERVER['APP_CONFIG_CACHE'] = $prevServer;
-            } else {
-                unset($_SERVER['APP_CONFIG_CACHE']);
-            }
-
-            if ($hadEnv) {
-                $_ENV['APP_CONFIG_CACHE'] = $prevEnv;
-            } else {
-                unset($_ENV['APP_CONFIG_CACHE']);
-            }
-
-            if ($prevGetEnv !== false) {
-                putenv("APP_CONFIG_CACHE={$prevGetEnv}");
-            } else {
-                putenv('APP_CONFIG_CACHE');
-            }
-
-            foreach (glob($tempDir.'/*') ?: [] as $file) {
-                @unlink($file);
-            }
-            @rmdir($tempDir);
-        }
-    }
-
     public function test_request_timing_is_scoped_and_resets_when_scoped_instances_are_forgotten(): void
     {
         $first = app(RequestTiming::class);
+        $first->markStarted(1234.56);
         $first->recordQuery(12.5);
 
+        $this->assertSame(1234.56, app(RequestTiming::class)->startedAt());
         $this->assertSame(1, app(RequestTiming::class)->queryCount());
         $this->assertSame(12.5, app(RequestTiming::class)->queryTimeMs());
+
+        $first->resetQueries();
+
+        $this->assertSame(1234.56, $first->startedAt());
+        $this->assertSame(0, $first->queryCount());
+        $this->assertSame(0.0, $first->queryTimeMs());
+
+        $first->recordQuery(4.2);
+        $first->reset();
+
+        $this->assertNull($first->startedAt());
+        $this->assertSame(0, $first->queryCount());
+        $this->assertSame(0.0, $first->queryTimeMs());
+
+        $first->markStarted(2000.0);
+        $first->recordQuery(3.0);
 
         $this->app->forgetScopedInstances();
 
         $next = app(RequestTiming::class);
 
         $this->assertNotSame($first, $next);
+        $this->assertNull($next->startedAt());
         $this->assertSame(0, $next->queryCount());
         $this->assertSame(0.0, $next->queryTimeMs());
+    }
+
+    public function test_invite_token_access_resolver_is_scoped_across_requests(): void
+    {
+        $first = app(InviteTokenAccessResolver::class);
+        $sameRequest = app(InviteTokenAccessResolver::class);
+
+        $this->assertSame($first, $sameRequest);
+
+        $this->app->forgetScopedInstances();
+
+        $nextRequest = app(InviteTokenAccessResolver::class);
+
+        $this->assertNotSame($first, $nextRequest);
     }
 
     public function test_wedding_checklist_service_is_scoped_and_stateless_across_requests(): void

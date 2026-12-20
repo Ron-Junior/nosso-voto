@@ -1,6 +1,6 @@
 # Diretrizes do Projeto — **Nosso Voto**
 
-Este repositório contém a plataforma **Nosso Voto** (`PHP 8.5` + `Laravel 13` + `Livewire 4` + `Tailwind CSS` + `PostgreSQL 18`).
+Este repositório contém a plataforma **Nosso Voto** (`PHP 8.5` + `Laravel 13` + `Laravel Octane` + `FrankenPHP` + `Livewire 4` + `Tailwind CSS` + `PostgreSQL 18` + `Redis 7`).
 
 ## Ambiente 100% Docker
 
