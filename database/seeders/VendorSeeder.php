@@ -56,7 +56,14 @@ class VendorSeeder extends Seeder
                     'highlight_expires_at' => $vendorData['highlight_expires_at'],
                     'has_paid_portfolio' => $vendorData['has_paid_portfolio'],
                     'portfolio_expires_at' => $vendorData['portfolio_expires_at'],
+                    'instagram_user_id' => $vendorData['has_paid_portfolio'] ? 'seed_ig_user_'.$vendorData['slug'] : null,
+                    'instagram_access_token' => $vendorData['has_paid_portfolio'] ? 'seed_ig_token_'.$vendorData['slug'] : null,
+                    'instagram_token_expires_at' => $vendorData['has_paid_portfolio'] ? now()->addDays(45) : null,
                     'instagram_last_synced_at' => $vendorData['instagram_last_synced_at'] ?? null,
+                    'instagram_verified_at' => $vendorData['has_paid_portfolio'] ? now()->subDays(5) : null,
+                    'instagram_verified_username' => $vendorData['has_paid_portfolio'] && filled($vendorData['instagram'] ?? null)
+                        ? '@'.ltrim(trim((string) $vendorData['instagram']), '@')
+                        : null,
                 ],
             );
 

@@ -82,7 +82,7 @@ class VendorDetailModal extends Component
             ->with($relations)
             ->find($this->vendorId);
 
-        if ($vendor !== null && $vendor->hasActivePaidPortfolio()) {
+        if ($vendor !== null && $vendor->canDisplayPublicPortfolio()) {
             $vendor->loadMissing('visiblePortfolioItems');
         }
 

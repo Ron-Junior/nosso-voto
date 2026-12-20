@@ -25,10 +25,10 @@ class InstagramOAuthController extends Controller
                 ->with('status', 'Configure seu perfil profissional antes de conectar o Instagram.');
         }
 
-        if (! $profile->hasActivePaidPortfolio()) {
+        if (! $profile->hasActivePaidSubscription()) {
             return redirect()
                 ->route('vendor.dashboard', ['aba' => 'portfolio'])
-                ->with('status', 'Ative o módulo de Portfólio Pago para conectar sua conta do Instagram.');
+                ->with('status', 'Assine o Perfil Verificado para conectar sua conta do Instagram.');
         }
 
         $state = Str::random(40);
@@ -79,10 +79,10 @@ class InstagramOAuthController extends Controller
 
         $profile = $user->vendorProfile()->first();
 
-        if ($profile === null || ! $profile->hasActivePaidPortfolio()) {
+        if ($profile === null || ! $profile->hasActivePaidSubscription()) {
             return redirect()
                 ->route('vendor.dashboard', ['aba' => 'portfolio'])
-                ->with('status', 'Ative o Portfólio Pago antes de concluir a integração com o Instagram.');
+                ->with('status', 'Assine o Perfil Verificado antes de concluir a integração com o Instagram.');
         }
 
         try {

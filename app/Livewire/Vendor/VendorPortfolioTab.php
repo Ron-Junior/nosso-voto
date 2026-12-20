@@ -10,6 +10,7 @@ use App\Services\InstagramSyncService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Contracts\View\View;
 use Illuminate\Pagination\LengthAwarePaginator as ConcreteLengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Computed;
@@ -23,41 +24,10 @@ class VendorPortfolioTab extends Component
     use WithPagination;
 
     #[On('vendor-profile-updated')]
+    #[On('vendor-verification-updated')]
     public function refreshVendorProfile(): void
     {
-        unset($this->vendorProfile, $this->visiblePortfolioItemsCount);
-    }
-
-    public function activatePaidPortfolio(): void
-    {
-        $user = $this->authorizeVendorAccess();
-        $profile = $this->vendorProfile;
-
-        if ($profile === null) {
-            $this->addError('portfolio_subscription', 'Configure seu perfil profissional antes de ativar o Portfólio Pago.');
-
-            return;
-        }
-
-        $wasActive = $profile->hasActivePaidPortfolio();
-        $baseDate = $wasActive && $profile->portfolio_expires_at !== null
-            ? $profile->portfolio_expires_at->copy()
-            : now();
-
-        $profile->update([
-            'has_paid_portfolio' => true,
-            'portfolio_expires_at' => $baseDate->addMonth(),
-        ]);
-
-        $user->setRelation('vendorProfile', $profile->fresh());
-        unset($this->vendorProfile);
-        $this->resetErrorBag('portfolio_subscription');
-
-        $message = $wasActive
-            ? 'Portfólio Pago renovado por mais 30 dias! Sua galeria continua ativa na Vitrine.'
-            : 'Portfólio Pago ativado por 30 dias! Conecte sua conta do Instagram abaixo para sincronizar seu feed.';
-
-        $this->dispatch('toast', message: $message);
+        unset($this->vendorProfile, $this->visiblePortfolioItemsCount, $this->recentOrders);
     }
 
     public function syncInstagramFeed(InstagramSyncService $instagramSyncService): void
@@ -71,14 +41,19 @@ class VendorPortfolioTab extends Component
             return;
         }
 
-        if (! $profile->hasActivePaidPortfolio()) {
-            $this->addError('instagram_sync', 'Ative ou renove o Portfólio Pago para sincronizar seu feed do Instagram.');
+        if (! $profile->hasActivePaidSubscription()) {
+            $this->addError('instagram_sync', 'Ative ou renove a assinatura do Perfil Verificado para sincronizar seu feed do Instagram.');
 
             return;
         }
 
         if (! $profile->hasConnectedInstagram()) {
-            $this->addError('instagram_sync', 'Conecte sua conta do Instagram antes de sincronizar o feed.');
+            $this->addError(
+                'instagram_sync',
+                $profile->hasVerifiedInstagram()
+                    ? 'O token do Instagram expirou. Reconecte sua conta para sincronizar novas mídias (seu selo Verificado permanece ativo).'
+                    : 'Conecte sua conta do Instagram antes de sincronizar o feed.',
+            );
 
             return;
         }
@@ -115,8 +90,9 @@ class VendorPortfolioTab extends Component
         $instagramSyncService->disconnectProfile($profile);
         $user->setRelation('vendorProfile', $profile->fresh());
         unset($this->vendorProfile);
+        $this->dispatch('vendor-verification-updated');
 
-        $this->dispatch('toast', message: 'Conta do Instagram desconectada. Os itens já importados foram preservados no seu portfólio.');
+        $this->dispatch('toast', message: 'Conta do Instagram desconectada. Seu selo Verificado e portfólio foram ocultados da Vitrine até reconectar; as fotos já importadas e sua assinatura foram preservadas.');
     }
 
     public function togglePortfolioItemVisibility(int $itemId): void
@@ -187,6 +163,18 @@ class VendorPortfolioTab extends Component
     }
 
     #[Computed]
+    public function recentOrders(): Collection
+    {
+        $profile = $this->vendorProfile;
+
+        if ($profile === null) {
+            return collect();
+        }
+
+        return $profile->verificationOrders()->limit(10)->get();
+    }
+
+    #[Computed]
     public function settings(): PlatformSetting
     {
         return PlatformSetting::current();
@@ -203,6 +191,7 @@ class VendorPortfolioTab extends Component
         return view('livewire.vendor.vendor-portfolio-tab', [
             'vendorProfile' => $this->vendorProfile,
             'portfolioItems' => $this->portfolioItems,
+            'recentOrders' => $this->recentOrders,
             'settings' => $this->settings,
             'instagramDriverIsSimulated' => $this->instagramDriverIsSimulated,
         ]);

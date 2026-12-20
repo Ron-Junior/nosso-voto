@@ -1,6 +1,6 @@
 # Spec 17 — Fornecedor Verificado: Instagram OAuth, Portfólio Exclusivo e Checkout Mensal
 
-- **Status:** Em planejamento (`ativas`)
+- **Status:** Concluída (`arquivadas`)
 - **Dependências:** [07-fornecedor-portfolio-pago-e-sync-instagram](../arquivadas/07-fornecedor-portfolio-pago-e-sync-instagram.md), [12-checkout-cartao-parcelamento-e-gateway-real](../arquivadas/12-checkout-cartao-parcelamento-e-gateway-real.md)
 
 ## 1. Objetivo
@@ -261,12 +261,12 @@ docker compose exec -T vite npm run build
 ---
 
 ## 7. Critérios de Aceite
-- [ ] Migrations adicionam `instagram_verified_at`, `instagram_verified_username`, índice único parcial em `vendor_profiles.instagram_user_id` (com backfill seguro) e criam `vendor_verification_orders`.
-- [ ] Apenas fornecedores com `hasActivePaidSubscription() === true` **E** `hasVerifiedInstagram() === true` exibem selo **Verificado**, `@` oficial e galeria de portfólio em `/vitrine` e `/vitrine/{slug}` (0 queries em `vendor_portfolio_items` para não verificados).
-- [ ] Expiração do token do Instagram durante período pago mantém selo e portfólio visíveis até `portfolio_expires_at`, exigindo reconexão apenas para ressincronizar novas mídias.
-- [ ] Não é possível verificar o mesmo `instagram_user_id` em dois perfis diferentes, nem falsificar o `@` oficial via edição manual do perfil.
-- [ ] Desconexão manual do Instagram oculta selo e portfólio até nova conexão, preservando fotos sincronizadas e período pago; expiração da assinatura oculta ambos sem apagar dados nem vínculo OAuth.
-- [ ] Checkout mensal via `<livewire:ui.modal-host />` (`vendor.verification-checkout`) suporta Pix e Cartão 1x PCI-safe (Mercado Pago + driver simulado), sem payloads grandes em propriedades `public`.
-- [ ] Webhook unificado (`/api/v1/webhooks/payments/mercadopago`) valida assinatura HMAC, roteia `vendor_verification:*` com idempotência e preserva integralmente o fluxo de presentes (Spec 12).
-- [ ] Rótulo no Admin (`/admin/configuracoes`) e texto em `#fornecedores` (`welcome.blade.php`) atualizados para refletir **Perfil Verificado & Portfólio**, mantendo compatibilidade com a Spec 16.
-- [ ] Suíte de testes (`VendorPortfolioTest`, `VendorVerificationCheckoutTest`, `VendorShowcaseTest`), Pint e build Vite passam sem erros no ambiente Docker.
+- [x] Migrations adicionam `instagram_verified_at`, `instagram_verified_username`, índice único parcial em `vendor_profiles.instagram_user_id` (com backfill seguro) e criam `vendor_verification_orders`.
+- [x] Apenas fornecedores com `hasActivePaidSubscription() === true` **E** `hasVerifiedInstagram() === true` exibem selo **Verificado**, `@` oficial e galeria de portfólio em `/vitrine` e `/vitrine/{slug}` (0 queries em `vendor_portfolio_items` para não verificados).
+- [x] Expiração do token do Instagram durante período pago mantém selo e portfólio visíveis até `portfolio_expires_at`, exigindo reconexão apenas para ressincronizar novas mídias.
+- [x] Não é possível verificar o mesmo `instagram_user_id` em dois perfis diferentes, nem falsificar o `@` oficial via edição manual do perfil.
+- [x] Desconexão manual do Instagram oculta selo e portfólio até nova conexão, preservando fotos sincronizadas e período pago; expiração da assinatura oculta ambos sem apagar dados nem vínculo OAuth.
+- [x] Checkout mensal via `<livewire:ui.modal-host />` (`vendor.verification-checkout`) suporta Pix e Cartão 1x PCI-safe (Mercado Pago + driver simulado), sem payloads grandes em propriedades `public`.
+- [x] Webhook unificado (`/api/v1/webhooks/payments/mercadopago`) valida assinatura HMAC, roteia `vendor_verification:*` com idempotência e preserva integralmente o fluxo de presentes (Spec 12).
+- [x] Rótulo no Admin (`/admin/configuracoes`) e texto em `#fornecedores` (`welcome.blade.php`) atualizados para refletir **Perfil Verificado & Portfólio**, mantendo compatibilidade com a Spec 16.
+- [x] Suíte de testes (`VendorPortfolioTest`, `VendorVerificationCheckoutTest`, `VendorShowcaseTest`), Pint e build Vite passam sem erros no ambiente Docker.

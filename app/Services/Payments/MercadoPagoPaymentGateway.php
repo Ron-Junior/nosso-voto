@@ -5,6 +5,7 @@ namespace App\Services\Payments;
 use App\Exceptions\PaymentGatewayException;
 use App\Models\GiftPurchase;
 use App\Models\PlatformSetting;
+use App\Models\VendorVerificationOrder;
 use App\Services\Payments\Data\InstallmentOption;
 use App\Services\Payments\Data\PaymentResult;
 use App\Support\CpfValidator;
@@ -14,7 +15,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 
-class MercadoPagoPaymentGateway implements PaymentGatewayInterface
+class MercadoPagoPaymentGateway implements PaymentGatewayInterface, VendorBillingGatewayInterface
 {
     public function driver(): string
     {
@@ -233,6 +234,124 @@ class MercadoPagoPaymentGateway implements PaymentGatewayInterface
             ->post($this->baseUrl().'/v1/payments', $body);
 
         return $this->parsePaymentResponse($response, (float) $purchase->gross_amount);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    public function createVendorVerificationPixPayment(VendorVerificationOrder $order, array $payload = []): PaymentResult
+    {
+        $accessToken = $this->requireAccessToken();
+        $payerEmail = trim((string) ($payload['payer_email'] ?? $order->payer_email ?? ''));
+
+        if ($payerEmail === '' || filter_var($payerEmail, FILTER_VALIDATE_EMAIL) === false) {
+            $payerEmail = "fornecedor-{$order->vendor_profile_id}@nossovoto.com.br";
+        }
+
+        $payer = [
+            'email' => $payerEmail,
+        ];
+
+        $cpfDigits = CpfValidator::digits((string) ($payload['payer_cpf'] ?? ''));
+
+        if ($cpfDigits !== '' && CpfValidator::isValid($cpfDigits)) {
+            $payer['identification'] = [
+                'type' => 'CPF',
+                'number' => $cpfDigits,
+            ];
+        }
+
+        $amount = round((float) $order->amount, 2);
+        $body = [
+            'transaction_amount' => $amount,
+            'description' => Str::limit("Perfil Verificado Nosso Voto ({$order->plan_days} dias)", 240, ''),
+            'payment_method_id' => 'pix',
+            'external_reference' => $order->externalReference(),
+            'payer' => $payer,
+        ];
+
+        $notificationUrl = $this->resolveNotificationUrl();
+
+        if ($notificationUrl !== null) {
+            $body['notification_url'] = $notificationUrl;
+        }
+
+        $response = Http::withToken($accessToken)
+            ->withHeaders([
+                'X-Idempotency-Key' => "nossovoto-vendor-verif-pix-{$order->id}",
+            ])
+            ->acceptJson()
+            ->timeout($this->timeout())
+            ->post($this->baseUrl().'/v1/payments', $body);
+
+        return $this->parsePaymentResponse($response, $amount);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    public function createVendorVerificationCardPayment(VendorVerificationOrder $order, array $payload): PaymentResult
+    {
+        $accessToken = $this->requireAccessToken();
+        $cardToken = trim((string) ($payload['card_token'] ?? ''));
+
+        if ($cardToken === '' || preg_match('/^\d{13,19}$/', $cardToken) === 1) {
+            throw new InvalidArgumentException('Token de cartão inválido.');
+        }
+
+        $cpfDigits = CpfValidator::digits((string) ($payload['payer_cpf'] ?? ''));
+
+        if (! CpfValidator::isValid($cpfDigits)) {
+            throw new InvalidArgumentException('Informe um CPF válido para o pagamento no cartão.');
+        }
+
+        $payerEmail = trim((string) ($payload['payer_email'] ?? $order->payer_email ?? ''));
+
+        if ($payerEmail === '' || filter_var($payerEmail, FILTER_VALIDATE_EMAIL) === false) {
+            throw new InvalidArgumentException('Informe um e-mail válido para o pagamento no cartão.');
+        }
+
+        $amount = round((float) $order->amount, 2);
+        $body = [
+            'transaction_amount' => $amount,
+            'token' => $cardToken,
+            'description' => Str::limit("Perfil Verificado Nosso Voto ({$order->plan_days} dias)", 240, ''),
+            'installments' => 1,
+            'external_reference' => $order->externalReference(),
+            'payer' => [
+                'email' => $payerEmail,
+                'identification' => [
+                    'type' => 'CPF',
+                    'number' => $cpfDigits,
+                ],
+            ],
+        ];
+
+        if (filled($payload['payment_method_id'] ?? null)) {
+            $body['payment_method_id'] = trim((string) $payload['payment_method_id']);
+        }
+
+        if (filled($payload['issuer_id'] ?? null)) {
+            $body['issuer_id'] = is_numeric($payload['issuer_id'])
+                ? (int) $payload['issuer_id']
+                : trim((string) $payload['issuer_id']);
+        }
+
+        $notificationUrl = $this->resolveNotificationUrl();
+
+        if ($notificationUrl !== null) {
+            $body['notification_url'] = $notificationUrl;
+        }
+
+        $response = Http::withToken($accessToken)
+            ->withHeaders([
+                'X-Idempotency-Key' => "nossovoto-vendor-verif-card-{$order->id}",
+            ])
+            ->acceptJson()
+            ->timeout($this->timeout())
+            ->post($this->baseUrl().'/v1/payments', $body);
+
+        return $this->parsePaymentResponse($response, $amount, [...$payload, 'installments' => 1]);
     }
 
     public function fetchPaymentStatus(string $transactionId): PaymentResult

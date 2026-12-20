@@ -6,6 +6,8 @@ use App\Models\VendorPortfolioItem;
 use App\Models\VendorProfile;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
+use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -75,16 +77,22 @@ class InstagramSyncService
     public function connectAccountFromCode(VendorProfile $profile, string $code, ?string $redirectUri = null): VendorProfile
     {
         if ($this->isSimulated()) {
-            $username = filled($profile->instagram)
-                ? '@'.ltrim(trim((string) $profile->instagram), '@')
-                : '@'.Str::slug($profile->business_name, '_');
+            $instagramUserId = "ig_sim_{$profile->id}";
+            $this->assertUniqueInstagramAccount($profile, $instagramUserId);
 
-            $profile->forceFill([
-                'instagram_user_id' => "ig_sim_{$profile->id}",
+            $rawHandle = filled($profile->instagram)
+                ? trim((string) $profile->instagram)
+                : Str::slug($profile->business_name, '_');
+            $officialUsername = Str::limit('@'.ltrim($rawHandle, '@'), 100, '');
+
+            $this->persistVerifiedInstagram($profile, [
+                'instagram_user_id' => $instagramUserId,
                 'instagram_access_token' => "ig_sim_token_{$profile->id}_".Str::random(24),
                 'instagram_token_expires_at' => now()->addDays(60),
-                'instagram' => filled($profile->instagram) ? $profile->instagram : $username,
-            ])->save();
+                'instagram_verified_at' => now(),
+                'instagram_verified_username' => $officialUsername,
+                'instagram' => filled($profile->instagram) ? $profile->instagram : $officialUsername,
+            ]);
 
             return $profile->fresh();
         }
@@ -168,12 +176,18 @@ class InstagramSyncService
             throw new RuntimeException('Não foi possível identificar o usuário do Instagram conectado.');
         }
 
-        $profile->forceFill([
+        $this->assertUniqueInstagramAccount($profile, $instagramUserId);
+
+        $verifiedUsername = $username !== null ? Str::limit($username, 100, '') : null;
+
+        $this->persistVerifiedInstagram($profile, [
             'instagram_user_id' => $instagramUserId,
             'instagram_access_token' => $accessToken,
             'instagram_token_expires_at' => $expiresIn > 0 ? now()->addSeconds($expiresIn) : now()->addDays(60),
-            'instagram' => filled($profile->instagram) ? $profile->instagram : ($username ?? $profile->instagram),
-        ])->save();
+            'instagram_verified_at' => now(),
+            'instagram_verified_username' => $verifiedUsername,
+            'instagram' => filled($profile->instagram) ? $profile->instagram : ($verifiedUsername ?? $profile->instagram),
+        ]);
 
         return $profile->fresh();
     }
@@ -278,11 +292,15 @@ class InstagramSyncService
      */
     public function syncProfile(VendorProfile $profile, ?int $limit = null): array
     {
-        if (! $profile->hasActivePaidPortfolio()) {
-            throw new RuntimeException('Ative ou renove o Portfólio Pago para sincronizar mídias do Instagram.');
+        if (! $profile->hasActivePaidSubscription()) {
+            throw new RuntimeException('Ative ou renove a assinatura do Perfil Verificado para sincronizar mídias do Instagram.');
         }
 
         if (! $profile->hasConnectedInstagram()) {
+            if ($profile->hasVerifiedInstagram()) {
+                throw new RuntimeException('O token do Instagram expirou. Reconecte sua conta para sincronizar novas mídias (seu selo Verificado permanece ativo).');
+            }
+
             throw new RuntimeException('Conecte sua conta do Instagram antes de sincronizar o feed.');
         }
 
@@ -340,9 +358,41 @@ class InstagramSyncService
             'instagram_user_id' => null,
             'instagram_access_token' => null,
             'instagram_token_expires_at' => null,
+            'instagram_verified_at' => null,
+            'instagram_verified_username' => null,
         ])->save();
 
         return $profile->fresh();
+    }
+
+    private function assertUniqueInstagramAccount(VendorProfile $profile, string $instagramUserId): void
+    {
+        $alreadyLinked = VendorProfile::query()
+            ->where('instagram_user_id', $instagramUserId)
+            ->whereKeyNot($profile->id)
+            ->exists();
+
+        if ($alreadyLinked) {
+            throw new RuntimeException('Esta conta do Instagram já está verificada em outro perfil profissional.');
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function persistVerifiedInstagram(VendorProfile $profile, array $attributes): void
+    {
+        try {
+            $profile->forceFill($attributes)->save();
+        } catch (UniqueConstraintViolationException) {
+            throw new RuntimeException('Esta conta do Instagram já está verificada em outro perfil profissional.');
+        } catch (QueryException $exception) {
+            if ((string) $exception->getCode() === '23505') {
+                throw new RuntimeException('Esta conta do Instagram já está verificada em outro perfil profissional.');
+            }
+
+            throw $exception;
+        }
     }
 
     private function resolveRedirectUri(?string $redirectUri): string

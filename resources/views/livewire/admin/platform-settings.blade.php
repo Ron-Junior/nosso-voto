@@ -160,7 +160,7 @@
 
             <div>
                 <label for="portfolio_monthly_price" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                    Portfólio Pago Mensal (R$)
+                    Perfil Verificado &amp; Portfólio Mensal (R$)
                 </label>
                 <input id="portfolio_monthly_price"
                        type="number"
@@ -168,6 +168,9 @@
                        min="0"
                        wire:model="portfolio_monthly_price"
                        class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-3 min-h-[48px] text-sm tabular-nums text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
+                <p class="mt-1 text-xs text-[#6E625F]">
+                    Valor cobrado a cada 30 dias para selo Verificado, @ oficial do Instagram e galeria de portfólio exclusiva.
+                </p>
                 @error('portfolio_monthly_price')
                     <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
                 @enderror

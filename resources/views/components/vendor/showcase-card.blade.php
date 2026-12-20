@@ -8,6 +8,7 @@
     'activeRegionName' => null,
     'showHighlightBadge' => true,
     'portfolioPreviewItems' => null,
+    'portfolioCount' => null,
 ])
 
 @php
@@ -28,9 +29,12 @@
     $extraRegionsCount = max(0, count($regionNames) - count($displayedRegions));
 
     $whatsappUrl = $vendor->whatsappUrl();
-    $hasPaidPortfolio = $vendor->hasActivePaidPortfolio();
-    $portfolioCount = $hasPaidPortfolio ? (int) $vendor->visible_portfolio_items_count : 0;
-    $previewItems = $hasPaidPortfolio ? ($portfolioPreviewItems ?? collect()) : collect();
+    $isVerified = $vendor->isVerified();
+    $officialHandle = $isVerified ? $vendor->officialInstagramHandle() : null;
+    $previewItems = $isVerified ? ($portfolioPreviewItems ?? collect()) : collect();
+    $resolvedPortfolioCount = $isVerified
+        ? (int) ($portfolioCount ?? ($previewItems->first()?->total_visible_count ?? $vendor->visible_portfolio_items_count ?? $previewItems->count()))
+        : 0;
 @endphp
 
 <article {{ $attributes->merge([
@@ -61,10 +65,15 @@
                 @endif
             </div>
 
-            <div class="space-y-1">
-                <h3 class="font-serif text-lg font-semibold text-[#2C2523]">
-                    {{ $vendor->business_name }}
-                </h3>
+            <div class="space-y-1.5">
+                <div class="flex flex-wrap items-center gap-2">
+                    <h3 class="font-serif text-lg font-semibold text-[#2C2523]">
+                        {{ $vendor->business_name }}
+                    </h3>
+                    @if ($isVerified)
+                        <x-vendor.verified-badge :handle="$officialHandle" size="xs" />
+                    @endif
+                </div>
 
                 @if ($vendor->price_from !== null)
                     <p class="text-xs font-medium text-[#6E625F] tabular-nums">
@@ -111,10 +120,10 @@
                 </p>
             @endif
 
-            @if ($hasPaidPortfolio && $portfolioCount > 0)
+            @if ($isVerified && $resolvedPortfolioCount > 0)
                 <div class="pt-1 space-y-2">
                     <span class="inline-flex items-center rounded-full bg-[#EBF3F0] px-2.5 py-0.5 text-[11px] font-semibold text-[#5A8F7B] tabular-nums">
-                        Portfólio • {{ $portfolioCount }} {{ $portfolioCount === 1 ? 'foto' : 'fotos' }}
+                        Portfólio • {{ $resolvedPortfolioCount }} {{ $resolvedPortfolioCount === 1 ? 'foto' : 'fotos' }}
                     </span>
 
                     <div class="grid grid-cols-3 gap-1.5">
@@ -166,7 +175,7 @@
             <button type="button"
                     @click="$dispatch('open-vendor-details', { vendorProfileId: {{ $vendor->id }}, preferredCategory: @js($categoryFilter), activeRegionSlug: @js($normalizedRegionSlug) })"
                     class="flex-1 inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-3.5 py-2 min-h-[44px] text-xs font-semibold text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors cursor-pointer">
-                {{ $hasPaidPortfolio && $portfolioCount > 0 ? 'Ver Perfil e Portfólio' : 'Ver Perfil' }}
+                {{ $isVerified && $resolvedPortfolioCount > 0 ? 'Ver Perfil e Portfólio' : 'Ver Perfil' }}
             </button>
 
             @if ($whatsappUrl !== null)

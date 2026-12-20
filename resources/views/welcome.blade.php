@@ -365,7 +365,7 @@
                                 @endif
                                 <li class="flex items-start gap-2.5">
                                     <span class="mt-1.5 h-2 w-2 rounded-full bg-[#C25E38] shrink-0"></span>
-                                    <span><strong>Portfólio Pago com Sync Instagram:</strong> importe seus trabalhos e mantenha sua galeria sempre atualizada.</span>
+                                    <span><strong>Perfil Verificado com Instagram &amp; Portfólio:</strong> conquiste o selo oficial, exiba seu @ autenticado e mantenha sua galeria exclusiva sempre atualizada.</span>
                                 </li>
                             </ul>
                         </div>

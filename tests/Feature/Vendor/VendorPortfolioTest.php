@@ -5,17 +5,21 @@ namespace Tests\Feature\Vendor;
 use App\Jobs\SyncVendorInstagramPortfoliosJob;
 use App\Livewire\Dashboard\UserPanel;
 use App\Livewire\Vendor\VendorPortfolioTab;
+use App\Livewire\Vendor\VendorProfileModal;
 use App\Models\PlatformSetting;
 use App\Models\User;
 use App\Models\VendorPortfolioItem;
 use App\Models\VendorProfile;
 use App\Services\InstagramSyncService;
+use App\Services\VendorVerificationService;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
+use RuntimeException;
 use Tests\TestCase;
 
 class VendorPortfolioTest extends TestCase
@@ -46,34 +50,46 @@ class VendorPortfolioTest extends TestCase
 
         $this->get(route('vendor.dashboard', ['aba' => 'portfolio']))
             ->assertOk()
-            ->assertSee('Portfólio na Vitrine')
-            ->assertSee('R$ 49,90/mês')
-            ->assertSee('Não Ativado')
+            ->assertSee('Verificado & Portfólio')
+            ->assertSee('Perfil Verificado')
+            ->assertSee('R$ 49,90 / 30 dias')
+            ->assertSee('Não assinada')
             ->assertDontSee('Adicionar Foto Manual')
             ->assertDontSee('Upload de Foto')
             ->assertDontSee('100% Gratuito')
             ->assertDontSee('Sem mensalidades');
 
-        // Activate paid portfolio
-        Livewire::test(VendorPortfolioTab::class)
-            ->call('activatePaidPortfolio')
-            ->assertHasNoErrors()
-            ->assertDispatched('toast', message: 'Portfólio Pago ativado por 30 dias! Conecte sua conta do Instagram abaixo para sincronizar seu feed.')
-            ->assertSee('Portfólio Ativo');
+        // Activate subscription via checkout service (simulated Pix + confirm)
+        $verificationService = app(VendorVerificationService::class);
+        $firstOrder = $verificationService->createPixOrder($profile, $vendorUser, [
+            'payer_email' => $vendorUser->email,
+        ]);
+        $verificationService->confirmOrder($firstOrder);
 
         $profile->refresh();
         $this->assertTrue($profile->has_paid_portfolio);
-        $this->assertTrue($profile->hasActivePaidPortfolio());
+        $this->assertTrue($profile->hasActivePaidSubscription());
+        $this->assertFalse($profile->isVerified());
         $this->assertNotNull($profile->portfolio_expires_at);
         $firstExpiry = $profile->portfolio_expires_at->copy();
 
-        // Renew paid portfolio (+1 month on top of existing expiration)
         Livewire::test(VendorPortfolioTab::class)
-            ->call('activatePaidPortfolio')
-            ->assertDispatched('toast', message: 'Portfólio Pago renovado por mais 30 dias! Sua galeria continua ativa na Vitrine.');
+            ->assertSee('Falta 1 passo para ativar o selo')
+            ->assertSee('Renovar Perfil Verificado')
+            ->assertSee('Conectar Instagram');
+
+        // Renew cumulatively (+30 days on top of existing expiration)
+        $renewalOrder = $verificationService->createPixOrder($profile, $vendorUser, [
+            'payer_email' => $vendorUser->email,
+        ]);
+        $verificationService->confirmOrder($renewalOrder);
 
         $profile->refresh();
         $this->assertTrue($profile->portfolio_expires_at->greaterThan($firstExpiry));
+        $this->assertSame(
+            $firstExpiry->copy()->addDays(30)->toDateTimeString(),
+            $profile->portfolio_expires_at->toDateTimeString(),
+        );
 
         // Manage Instagram portfolio items (visibility, reordering, deletion)
         $firstItem = VendorPortfolioItem::factory()->fromInstagram('ig_manage_1')->create([
@@ -195,16 +211,170 @@ class VendorPortfolioTest extends TestCase
         $this->assertFalse($firstItem->fresh()->is_visible);
         $this->assertSame(3, $fourthItem->fresh()->display_order);
 
-        // Disconnecting clears credentials while preserving imported items
+        // Disconnecting clears credentials + verification metadata while preserving imported items and paid subscription
+        $expiryBeforeDisconnect = $profile->portfolio_expires_at?->copy();
         Livewire::test(VendorPortfolioTab::class)
             ->call('disconnectInstagram')
-            ->assertDispatched('toast', message: 'Conta do Instagram desconectada. Os itens já importados foram preservados no seu portfólio.');
+            ->assertDispatched('vendor-verification-updated')
+            ->assertDispatched('toast', message: 'Conta do Instagram desconectada. Seu selo Verificado e portfólio foram ocultados da Vitrine até reconectar; as fotos já importadas e sua assinatura foram preservadas.');
 
         $profile->refresh();
         $this->assertFalse($profile->hasConnectedInstagram());
+        $this->assertFalse($profile->hasVerifiedInstagram());
+        $this->assertFalse($profile->isVerified());
+        $this->assertTrue($profile->hasActivePaidSubscription());
+        $this->assertSame($expiryBeforeDisconnect?->toDateTimeString(), $profile->portfolio_expires_at?->toDateTimeString());
         $this->assertNull($profile->instagram_user_id);
         $this->assertNull($profile->instagram_access_token);
+        $this->assertNull($profile->instagram_verified_at);
+        $this->assertNull($profile->instagram_verified_username);
         $this->assertDatabaseCount('vendor_portfolio_items', 4);
+    }
+
+    public function test_expired_instagram_token_keeps_verified_status_until_subscription_ends_but_blocks_sync(): void
+    {
+        $vendorUser = User::factory()->vendor()->create();
+        $profile = VendorProfile::factory()
+            ->verified(now()->addDays(20), '17841499990001', '@atelieoficial')
+            ->create([
+                'user_id' => $vendorUser->id,
+                'instagram_token_expires_at' => now()->subDay(),
+            ]);
+
+        $this->assertTrue($profile->hasActivePaidSubscription());
+        $this->assertTrue($profile->hasVerifiedInstagram());
+        $this->assertFalse($profile->hasConnectedInstagram());
+        $this->assertTrue($profile->hasExpiredInstagramToken());
+        $this->assertTrue($profile->isVerified());
+        $this->assertSame('@atelieoficial', $profile->officialInstagramHandle());
+
+        $this->actingAs($vendorUser);
+
+        Livewire::test(VendorPortfolioTab::class)
+            ->assertSee('Token expirado')
+            ->assertSee('Reconectar Instagram')
+            ->assertSee('Verificado')
+            ->call('syncInstagramFeed')
+            ->assertHasErrors('instagram_sync');
+
+        $this->expectException(RuntimeException::class);
+        app(InstagramSyncService::class)->syncProfile($profile);
+    }
+
+    public function test_duplicate_instagram_user_id_is_blocked_and_manual_instagram_edit_does_not_spoof_verified_handle(): void
+    {
+        $firstVendor = VendorProfile::factory()
+            ->verified(now()->addDays(20), '9988776655', '@conta_real')
+            ->create(['instagram' => '@conta_real']);
+
+        $secondUser = User::factory()->vendor()->create();
+        $secondVendor = VendorProfile::factory()
+            ->paidPortfolio(now()->addDays(20))
+            ->create([
+                'user_id' => $secondUser->id,
+                'instagram' => '@outro',
+            ]);
+
+        // Manual edit via VendorProfileModal must NEVER alter instagram_verified_username or instagram_verified_at
+        $originalVerifiedAt = $firstVendor->instagram_verified_at?->copy();
+        $this->actingAs($firstVendor->user);
+
+        Livewire::test(VendorProfileModal::class)
+            ->call('openProfileModal')
+            ->set('instagram', '@perfil_falso_editado')
+            ->call('saveVendorProfile')
+            ->assertHasNoErrors();
+
+        $firstVendor->refresh();
+        $this->assertSame('@perfil_falso_editado', $firstVendor->instagram);
+        $this->assertSame('@conta_real', $firstVendor->instagram_verified_username);
+        $this->assertSame('@conta_real', $firstVendor->officialInstagramHandle());
+        $this->assertSame($originalVerifiedAt?->toDateTimeString(), $firstVendor->instagram_verified_at?->toDateTimeString());
+
+        // Second vendor editing manual instagram cannot self-verify
+        $this->actingAs($secondUser);
+        Livewire::test(VendorProfileModal::class)
+            ->call('openProfileModal')
+            ->set('instagram', '@conta_real')
+            ->call('saveVendorProfile')
+            ->assertHasNoErrors();
+
+        $secondVendor->refresh();
+        $this->assertFalse($secondVendor->hasVerifiedInstagram());
+        $this->assertNull($secondVendor->instagram_verified_username);
+        $this->assertNull($secondVendor->instagram_verified_at);
+
+        // Database partial unique index enforces uniqueness at DB layer (run in savepoint to keep PG transaction healthy)
+        try {
+            DB::transaction(function () use ($secondVendor): void {
+                DB::table('vendor_profiles')
+                    ->where('id', $secondVendor->id)
+                    ->update(['instagram_user_id' => '9988776655']);
+            });
+            $this->fail('Expected unique index violation for duplicate instagram_user_id.');
+        } catch (UniqueConstraintViolationException) {
+            $this->assertTrue(true);
+        }
+
+        // OAuth Meta driver blocks duplicate instagram_user_id cleanly in domain service
+        config([
+            'services.instagram.driver' => 'meta',
+            'services.instagram.client_id' => 'meta-client-123',
+            'services.instagram.client_secret' => 'meta-secret-456',
+            'services.instagram.api_base_url' => 'https://api.instagram.com',
+            'services.instagram.graph_base_url' => 'https://graph.instagram.com',
+            'services.instagram.graph_version' => 'v21.0',
+        ]);
+
+        Http::fake([
+            'https://api.instagram.com/oauth/access_token' => Http::response([
+                'access_token' => 'short-token',
+                'user_id' => '9988776655',
+            ], 200),
+            'https://graph.instagram.com/access_token*' => Http::response([
+                'access_token' => 'long-token',
+                'expires_in' => 5184000,
+            ], 200),
+            'https://graph.instagram.com/v21.0/me*' => Http::response([
+                'id' => '9988776655',
+                'username' => 'conta_real',
+            ], 200),
+        ]);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Esta conta do Instagram já está verificada em outro perfil profissional.');
+        app(InstagramSyncService::class)->connectAccountFromCode($secondVendor->fresh(), 'oauth-dup-code');
+    }
+
+    public function test_expiring_subscription_hides_verification_without_deleting_oauth_and_renewal_restores_immediately(): void
+    {
+        $vendorUser = User::factory()->vendor()->create();
+        $profile = VendorProfile::factory()
+            ->verified(now()->addDays(10), '17841400001234', '@restaurar_verificado')
+            ->create(['user_id' => $vendorUser->id]);
+
+        VendorPortfolioItem::factory()->create([
+            'vendor_profile_id' => $profile->id,
+            'is_visible' => true,
+        ]);
+
+        $profile->update(['portfolio_expires_at' => now()->subMinute()]);
+        $profile->refresh();
+
+        $this->assertFalse($profile->isVerified());
+        $this->assertTrue($profile->hasVerifiedInstagram());
+        $this->assertSame('17841400001234', $profile->instagram_user_id);
+        $this->assertSame('@restaurar_verificado', $profile->instagram_verified_username);
+        $this->assertSame(1, $profile->portfolioItems()->count());
+
+        $service = app(VendorVerificationService::class);
+        $order = $service->createPixOrder($profile, $vendorUser, ['payer_email' => $vendorUser->email]);
+        $service->confirmOrder($order);
+
+        $profile->refresh();
+        $this->assertTrue($profile->isVerified());
+        $this->assertTrue($profile->hasVerifiedInstagram());
+        $this->assertSame(1, $profile->portfolioItems()->count());
     }
 
     public function test_instagram_sync_service_supports_meta_graph_api_driver_with_http_fake(): void

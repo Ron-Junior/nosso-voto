@@ -5,6 +5,7 @@ namespace App\Livewire\Ui;
 use App\Livewire\Gifts\Modals\GiftItemModal;
 use App\Livewire\Vendor\Modals\BlockDatesModal;
 use App\Livewire\Vendor\Modals\ScheduleEntryModal;
+use App\Livewire\Vendor\Modals\VendorVerificationCheckoutModal;
 use App\Livewire\Wedding\Modals\CalendarEventModal;
 use App\Livewire\Wedding\Modals\ChecklistItemModal;
 use App\Livewire\Wedding\Modals\ChecklistPaymentModal;
@@ -27,6 +28,7 @@ class ModalHost extends Component
         'gifts.item-form' => GiftItemModal::class,
         'vendor.block-dates' => BlockDatesModal::class,
         'vendor.schedule-entry' => ScheduleEntryModal::class,
+        'vendor.verification-checkout' => VendorVerificationCheckoutModal::class,
         'wedding.calendar-event' => CalendarEventModal::class,
         'wedding.checklist-item' => ChecklistItemModal::class,
         'wedding.checklist-payment' => ChecklistPaymentModal::class,

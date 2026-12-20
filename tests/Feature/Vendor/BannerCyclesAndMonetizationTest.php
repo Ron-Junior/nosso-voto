@@ -391,11 +391,11 @@ class BannerCyclesAndMonetizationTest extends TestCase
         Livewire::test(UserPanel::class)
             ->assertOk()
             ->assertSee('Agenda de Noivos')
-            ->assertSee('Portfólio na Vitrine')
+            ->assertSee('Perfil Verificado & Portfólio')
             ->assertSee('Ver Vitrine')
             ->assertDontSee('Destaque por Praça')
             ->assertDontSee('Gerenciar Destaques')
-            ->assertDontSee('Portfólio & Banner')
+            ->assertDontSee('Perfil Verificado & Banner')
             ->assertDontSee('Candidatar ao Banner')
             ->assertDontSeeLivewire(VendorRegionalHighlightsSection::class)
             ->assertDontSeeLivewire(VendorBannerCyclesSection::class);
@@ -423,7 +423,7 @@ class BannerCyclesAndMonetizationTest extends TestCase
         Livewire::test(UserPanel::class)
             ->assertOk()
             ->assertSee('Destaque por Praça')
-            ->assertSee('Portfólio & Banner')
+            ->assertSee('Perfil Verificado & Banner')
             ->assertSee('Candidatar ao Banner')
             ->assertSeeLivewire(VendorRegionalHighlightsSection::class)
             ->assertSeeLivewire(VendorBannerCyclesSection::class);

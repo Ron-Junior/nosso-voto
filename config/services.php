@@ -56,6 +56,7 @@ return [
 
     'payments' => [
         'driver' => env('GIFTS_GATEWAY_DRIVER', 'simulated'),
+        'vendor_billing_driver' => env('VENDOR_BILLING_GATEWAY_DRIVER', env('GIFTS_GATEWAY_DRIVER', 'simulated')),
         'default_provider' => env('GIFTS_DEFAULT_GATEWAY', 'asaas'),
         'asaas' => [
             'webhook_token' => env('ASAAS_WEBHOOK_TOKEN'),

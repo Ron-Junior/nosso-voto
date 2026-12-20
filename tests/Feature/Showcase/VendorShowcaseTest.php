@@ -369,14 +369,16 @@ class VendorShowcaseTest extends TestCase
         ]);
     }
 
-    public function test_showcase_gates_portfolio_gallery_by_active_paid_subscription_and_preserves_expired_data(): void
+    public function test_showcase_gates_portfolio_gallery_and_verified_badge_strictly_by_subscription_and_oauth(): void
     {
+        // 1. Free vendor (no subscription, no OAuth)
         $freeVendor = VendorProfile::factory()->withCategories(['fotografia'])->create([
             'business_name' => 'Foto Gratuita Básica',
             'state' => 'SP',
             'city' => 'São Paulo',
             'has_paid_portfolio' => false,
             'portfolio_expires_at' => null,
+            'instagram' => '@foto_manual_falsa',
         ]);
 
         VendorPortfolioItem::factory()->create([
@@ -386,29 +388,71 @@ class VendorShowcaseTest extends TestCase
             'is_visible' => true,
         ]);
 
-        $this->get(route('showcase.index', ['regiao' => 'sao-paulo-e-grande-sp']))
+        // 2. Paid vendor WITHOUT OAuth (no badge, no portfolio)
+        $paidWithoutOAuth = VendorProfile::factory()
+            ->paidPortfolio(now()->addDays(20))
+            ->withCategories(['fotografia'])
+            ->create([
+                'business_name' => 'Pago Sem OAuth',
+                'state' => 'SP',
+                'city' => 'São Paulo',
+                'instagram' => '@nao_verificado',
+            ]);
+
+        VendorPortfolioItem::factory()->create([
+            'vendor_profile_id' => $paidWithoutOAuth->id,
+            'caption' => 'Foto oculta sem OAuth',
+            'is_visible' => true,
+        ]);
+
+        // 3. Connected OAuth vendor WITHOUT active payment (no badge, no portfolio)
+        $oauthWithoutPayment = VendorProfile::factory()
+            ->expiredPortfolio(now()->subDay())
+            ->withInstagramConnected('17841488880001', 'token_exp_sub', now()->addDays(30), null, now()->subDays(10), '@sem_assinatura')
+            ->withCategories(['fotografia'])
+            ->create([
+                'business_name' => 'OAuth Sem Pagamento',
+                'state' => 'SP',
+                'city' => 'São Paulo',
+            ]);
+
+        VendorPortfolioItem::factory()->create([
+            'vendor_profile_id' => $oauthWithoutPayment->id,
+            'caption' => 'Foto oculta sem pagamento',
+            'is_visible' => true,
+        ]);
+
+        $this->get(route('showcase.index', ['regiao' => 'sao-paulo-e-grande-sp', 'categoria' => 'fotografia']))
             ->assertOk()
             ->assertSee('Foto Gratuita Básica')
+            ->assertSee('Pago Sem OAuth')
+            ->assertSee('OAuth Sem Pagamento')
+            ->assertDontSeeHtml('data-verified-badge="true"')
             ->assertDontSee('Foto oculta por plano gratuito')
+            ->assertDontSee('Foto oculta sem OAuth')
+            ->assertDontSee('Foto oculta sem pagamento')
             ->assertDontSee('Portfólio •');
 
         $this->get(route('showcase.show', $freeVendor->slug))
             ->assertOk()
             ->assertSee('Foto Gratuita Básica')
+            ->assertDontSeeHtml('data-verified-badge="true"')
             ->assertDontSeeHtml('data-portfolio-gallery')
             ->assertDontSee('Foto oculta por plano gratuito');
 
-        $paidVendor = VendorProfile::factory()
-            ->paidPortfolio(now()->addDays(15))
+        // 4. Fully verified vendor (active paid subscription + Instagram OAuth)
+        $verifiedVendor = VendorProfile::factory()
+            ->verified(now()->addDays(15), '17841488880002', '@decoradora_oficial')
             ->withCategories(['decoracao'])
             ->create([
                 'business_name' => 'Decoradora Galeria Ativa',
                 'state' => 'SP',
                 'city' => 'São Paulo',
+                'instagram' => '@apelido_manual',
             ]);
 
         $secondOrdered = VendorPortfolioItem::factory()->fromInstagram('ig_pub_2')->create([
-            'vendor_profile_id' => $paidVendor->id,
+            'vendor_profile_id' => $verifiedVendor->id,
             'caption' => 'Segundo trabalho em ordem',
             'permalink' => 'https://www.instagram.com/p/segundo/',
             'display_order' => 2,
@@ -416,7 +460,7 @@ class VendorShowcaseTest extends TestCase
         ]);
 
         $firstOrdered = VendorPortfolioItem::factory()->fromInstagram('ig_pub_1')->create([
-            'vendor_profile_id' => $paidVendor->id,
+            'vendor_profile_id' => $verifiedVendor->id,
             'caption' => 'Primeiro trabalho em ordem',
             'permalink' => 'https://www.instagram.com/p/primeiro/',
             'display_order' => 1,
@@ -424,7 +468,7 @@ class VendorShowcaseTest extends TestCase
         ]);
 
         VendorPortfolioItem::factory()->hidden()->create([
-            'vendor_profile_id' => $paidVendor->id,
+            'vendor_profile_id' => $verifiedVendor->id,
             'caption' => 'Item ocultado pelo fornecedor',
             'display_order' => 3,
         ]);
@@ -432,11 +476,16 @@ class VendorShowcaseTest extends TestCase
         $this->get(route('showcase.index', ['regiao' => 'sao-paulo-e-grande-sp', 'categoria' => 'decoracao']))
             ->assertOk()
             ->assertSee('Decoradora Galeria Ativa')
+            ->assertSeeHtml('data-verified-badge="true"')
+            ->assertSee('@decoradora_oficial')
             ->assertSee('Portfólio • 2 fotos')
             ->assertSee('Ver Perfil e Portfólio');
 
-        $this->get(route('showcase.show', $paidVendor->slug))
+        $this->get(route('showcase.show', $verifiedVendor->slug))
             ->assertOk()
+            ->assertSeeHtml('data-verified-badge="true"')
+            ->assertSee('@decoradora_oficial')
+            ->assertSee('https://www.instagram.com/decoradora_oficial/')
             ->assertSeeHtml('data-portfolio-gallery')
             ->assertSeeInOrder([
                 $firstOrdered->caption,
@@ -446,23 +495,82 @@ class VendorShowcaseTest extends TestCase
             ->assertSee('https://www.instagram.com/p/segundo/')
             ->assertDontSee('Item ocultado pelo fornecedor');
 
-        // Expiring the paid portfolio hides the gallery publicly without deleting saved items
-        $paidVendor->update(['portfolio_expires_at' => now()->subMinute()]);
+        // Expired IG token during active paid period KEEPS badge, official handle, and portfolio visible
+        $verifiedVendor->update(['instagram_token_expires_at' => now()->subDays(2)]);
+
+        $this->get(route('showcase.show', $verifiedVendor->slug))
+            ->assertOk()
+            ->assertSeeHtml('data-verified-badge="true"')
+            ->assertSee('@decoradora_oficial')
+            ->assertSeeHtml('data-portfolio-gallery')
+            ->assertSee($firstOrdered->caption);
+
+        // Expiring the paid subscription hides badge and gallery publicly without deleting saved items
+        $verifiedVendor->update(['portfolio_expires_at' => now()->subMinute()]);
 
         $this->get(route('showcase.index', ['regiao' => 'sao-paulo-e-grande-sp', 'categoria' => 'decoracao']))
             ->assertOk()
             ->assertSee('Decoradora Galeria Ativa')
+            ->assertDontSeeHtml('data-verified-badge="true"')
             ->assertDontSee('Portfólio •')
             ->assertDontSee('Ver Perfil e Portfólio');
 
-        $this->get(route('showcase.show', $paidVendor->slug))
+        $this->get(route('showcase.show', $verifiedVendor->slug))
             ->assertOk()
             ->assertSee('Decoradora Galeria Ativa')
+            ->assertDontSeeHtml('data-verified-badge="true"')
             ->assertDontSeeHtml('data-portfolio-gallery')
             ->assertDontSee('Primeiro trabalho em ordem')
             ->assertDontSee('Segundo trabalho em ordem');
 
-        $this->assertDatabaseCount('vendor_portfolio_items', 4);
+        $this->assertDatabaseCount('vendor_portfolio_items', 6);
+    }
+
+    public function test_showcase_and_modal_execute_zero_portfolio_queries_for_unverified_vendors(): void
+    {
+        $freeVendor = VendorProfile::factory()->create([
+            'state' => 'SP',
+            'city' => 'São Paulo',
+            'has_paid_portfolio' => false,
+        ]);
+        $paidWithoutOAuth = VendorProfile::factory()->paidPortfolio(now()->addDays(20))->create([
+            'state' => 'SP',
+            'city' => 'São Paulo',
+        ]);
+        $expiredWithOAuth = VendorProfile::factory()
+            ->expiredPortfolio(now()->subDay())
+            ->withInstagramConnected()
+            ->create([
+                'state' => 'SP',
+                'city' => 'São Paulo',
+            ]);
+
+        foreach ([$freeVendor, $paidWithoutOAuth, $expiredWithOAuth] as $vendor) {
+            VendorPortfolioItem::factory()->create([
+                'vendor_profile_id' => $vendor->id,
+                'is_visible' => true,
+            ]);
+        }
+
+        $queries = [];
+        DB::listen(static function ($query) use (&$queries): void {
+            $queries[] = strtolower($query->sql);
+        });
+
+        Livewire::test(VendorShowcase::class)
+            ->call('selectRegion', 'sao-paulo-e-grande-sp')
+            ->assertDontSeeHtml('data-verified-badge="true"');
+
+        Livewire::test(VendorDetailModal::class)
+            ->dispatch('open-vendor-details', vendorProfileId: $paidWithoutOAuth->id)
+            ->assertDontSeeHtml('data-portfolio-gallery');
+
+        $portfolioQueries = array_filter(
+            $queries,
+            static fn (string $sql): bool => str_contains($sql, 'vendor_portfolio_items'),
+        );
+
+        $this->assertCount(0, $portfolioQueries, 'Expected zero queries on vendor_portfolio_items for unverified vendors.');
     }
 
     public function test_showcase_paginates_deterministically_without_duplicates_or_n_plus_one_queries(): void
@@ -531,7 +639,7 @@ class VendorShowcaseTest extends TestCase
         Wedding::factory()->create(['user_id' => $couple->id]);
 
         $paidVendor = VendorProfile::factory()
-            ->paidPortfolio(now()->addDays(10))
+            ->verified(now()->addDays(10))
             ->withCategories(['fotografia'])
             ->nationwide()
             ->create(['business_name' => 'Estúdio Modal Isolado']);
@@ -597,7 +705,7 @@ class VendorShowcaseTest extends TestCase
             ->withCategories(['decoracao'])
             ->withRegions(['campinas-e-regiao'])
             ->withRegionalHighlight('campinas-e-regiao', now()->addDays(20))
-            ->paidPortfolio(now()->addDays(15))
+            ->verified(now()->addDays(15))
             ->create([
                 'business_name' => 'Decoradora Beta Oculta',
                 'state' => 'SP',

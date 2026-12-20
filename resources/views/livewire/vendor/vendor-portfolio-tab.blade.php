@@ -6,7 +6,7 @@
                     Configure seu perfil profissional primeiro
                 </h2>
                 <p class="text-sm text-[#6E625F]">
-                    Antes de ativar o Portfólio Pago e conectar sua conta do Instagram, cadastre seu nome comercial, cidade/UF e áreas de atuação.
+                    Antes de assinar o Perfil Verificado e conectar sua conta do Instagram, cadastre seu nome comercial, cidade/UF e áreas de atuação.
                 </p>
             </div>
 
@@ -18,94 +18,127 @@
         </section>
     @else
         @php
-            $portfolioActive = $vendorProfile->hasActivePaidPortfolio();
-            $portfolioExpired = $vendorProfile->hasExpiredPaidPortfolio();
-            $instagramConnected = $vendorProfile->hasConnectedInstagram();
+            $subscriptionActive = $vendorProfile->hasActivePaidSubscription();
+            $subscriptionExpired = $vendorProfile->hasExpiredPaidPortfolio();
+            $instagramVerified = $vendorProfile->hasVerifiedInstagram();
+            $instagramTokenValid = $vendorProfile->hasConnectedInstagram();
+            $instagramTokenExpired = $vendorProfile->hasExpiredInstagramToken();
+            $isFullyVerified = $vendorProfile->isVerified();
+            $officialHandle = $vendorProfile->officialInstagramHandle();
             $visibleItemsCount = $this->visiblePortfolioItemsCount;
         @endphp
 
+        {{-- Overall Verified Status Banner --}}
+        <section class="rounded-2xl border {{ $isFullyVerified ? 'border-[#5A8F7B]/35 bg-[#EBF3F0]/60' : ($subscriptionActive ? 'border-[#C25E38]/35 bg-[#F9EBE6]/60' : 'border-[#EAE0DA] bg-[#FFFFFF]') }} p-5 shadow-sm">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div class="space-y-1.5">
+                    <div class="flex flex-wrap items-center gap-2">
+                        @if ($isFullyVerified)
+                            <x-vendor.verified-badge :handle="$officialHandle" :url="$vendorProfile->instagramProfileUrl()" size="sm" />
+                        @elseif ($subscriptionActive && ! $instagramVerified)
+                            <span class="inline-flex items-center rounded-full bg-[#C25E38] px-3 py-1 text-xs font-semibold text-white">
+                                Falta 1 passo para ativar o selo
+                            </span>
+                        @elseif ($subscriptionExpired && $instagramVerified)
+                            <span class="inline-flex items-center rounded-full bg-[#F9EBE6] border border-[#C25E38]/30 px-3 py-1 text-xs font-semibold text-[#C25E38]">
+                                Selo pausado • Assinatura expirada
+                            </span>
+                        @else
+                            <span class="inline-flex items-center rounded-full bg-[#FBF9F7] border border-[#EAE0DA] px-3 py-1 text-xs font-medium text-[#6E625F]">
+                                Perfil não verificado
+                            </span>
+                        @endif
+                    </div>
+
+                    <p class="text-sm text-[#2C2523]">
+                        @if ($isFullyVerified)
+                            Seu selo <strong>Verificado</strong>, o <strong>{{ $officialHandle ?? '@oficial' }}</strong> e sua galeria de portfólio estão visíveis na Vitrine até <strong class="tabular-nums">{{ $vendorProfile->portfolio_expires_at->format('d/m/Y') }}</strong>.
+                        @elseif ($subscriptionActive && ! $instagramVerified)
+                            Sua assinatura está ativa até <strong class="tabular-nums">{{ $vendorProfile->portfolio_expires_at->format('d/m/Y') }}</strong>. Conecte sua conta do Instagram via OAuth abaixo para exibir o selo Verificado e liberar seu portfólio na Vitrine.
+                        @elseif ($subscriptionExpired && $instagramVerified)
+                            Seu vínculo oficial ({{ $officialHandle ?? 'Instagram' }}) e as fotos sincronizadas estão preservados. Renove a assinatura para reativar imediatamente o selo e o portfólio.
+                        @else
+                            Conclua os 2 passos abaixo (assinatura mensal + Instagram OAuth) para exibir o selo <strong>Verificado</strong>, o <strong>@ oficial</strong> e a <strong>galeria exclusiva</strong> na Vitrine.
+                        @endif
+                    </p>
+                </div>
+
+                <a href="{{ route('showcase.show', $vendorProfile->slug) }}"
+                   wire:navigate
+                   class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-4 py-2.5 min-h-[44px] text-sm font-medium text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors shrink-0">
+                    Ver Perfil na Vitrine
+                </a>
+            </div>
+        </section>
+
+        {{-- 2-Step Checklist --}}
         <div class="grid gap-6 lg:grid-cols-12">
-            {{-- Card Assinatura do Portfólio Pago --}}
+            {{-- Passo 1: Assinatura Verificada --}}
             <section class="lg:col-span-6 rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-sm flex flex-col justify-between space-y-4">
                 <div class="space-y-3">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <span class="text-xs font-semibold uppercase tracking-wider text-[#6E625F]">
-                            Módulo de Portfólio
+                            Passo 1 • Assinatura Verificada
                         </span>
 
-                        @if ($portfolioActive)
+                        @if ($subscriptionActive)
                             <span class="inline-flex items-center rounded-full bg-[#EBF3F0] px-3 py-1 text-xs font-semibold text-[#5A8F7B]">
-                                Portfólio Ativo
+                                Ativa até {{ $vendorProfile->portfolio_expires_at->format('d/m/Y') }}
                             </span>
-                        @elseif ($portfolioExpired)
+                        @elseif ($subscriptionExpired)
                             <span class="inline-flex items-center rounded-full bg-[#F9EBE6] px-3 py-1 text-xs font-semibold text-[#C25E38]">
-                                Assinatura Expirada
+                                Expirada
                             </span>
                         @else
                             <span class="inline-flex items-center rounded-full bg-[#FBF9F7] border border-[#EAE0DA] px-3 py-1 text-xs font-medium text-[#6E625F]">
-                                Não Ativado
+                                Não assinada
                             </span>
                         @endif
                     </div>
 
                     <div class="space-y-1">
                         <h2 class="font-serif text-xl font-semibold text-[#2C2523]">
-                            Portfólio na Vitrine • <span class="tabular-nums">R$ {{ number_format((float) $settings->portfolio_monthly_price, 2, ',', '.') }}/mês</span>
+                            Perfil Verificado • <span class="tabular-nums">R$ {{ number_format((float) $settings->portfolio_monthly_price, 2, ',', '.') }} / 30 dias</span>
                         </h2>
 
-                        @if ($portfolioActive)
+                        @if ($subscriptionActive)
                             <p class="text-sm text-[#5A8F7B] font-medium">
-                                Válido até {{ $vendorProfile->portfolio_expires_at->format('d/m/Y') }}. Sua galeria visual está visível para os noivos na Vitrine Regional.
+                                Assinatura paga ativa até <span class="tabular-nums">{{ $vendorProfile->portfolio_expires_at->format('d/m/Y') }}</span>. Ao renovar, mais 30 dias são somados ao período atual.
                             </p>
-                        @elseif ($portfolioExpired)
+                        @elseif ($subscriptionExpired)
                             <p class="text-sm text-[#C25E38]">
-                                Sua assinatura expirou em {{ $vendorProfile->portfolio_expires_at->format('d/m/Y') }}. A galeria foi ocultada da Vitrine pública, mas todas as fotos sincronizadas permanecem salvas.
+                                Sua assinatura expirou em <span class="tabular-nums">{{ $vendorProfile->portfolio_expires_at->format('d/m/Y') }}</span>. Selo e galeria foram ocultados da Vitrine, mas suas fotos e vínculo OAuth permanecem salvos.
                             </p>
                         @else
                             <p class="text-sm text-[#6E625F]">
-                                Ative o Portfólio Pago para exibir sua galeria completa de trabalhos no perfil da Vitrine Regional e importar automaticamente seu feed do Instagram.
+                                Pague via Pix QR Code ou Cartão de Crédito (1x à vista) para liberar o selo Verificado e o portfólio exclusivo por 30 dias.
                             </p>
                         @endif
                     </div>
-
-                    @error('portfolio_subscription')
-                        <p class="text-xs font-medium text-red-600">{{ $message }}</p>
-                    @enderror
                 </div>
 
                 <div class="flex flex-col sm:flex-row flex-wrap gap-2.5 pt-2">
                     <button type="button"
-                            wire:click="activatePaidPortfolio"
-                            wire:loading.attr="disabled"
-                            wire:target="activatePaidPortfolio"
-                            class="flex-1 inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-5 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors cursor-pointer disabled:opacity-60">
-                        <span wire:loading.remove wire:target="activatePaidPortfolio">
-                            @if ($portfolioActive)
-                                Renovar Portfólio (+30 dias)
-                            @elseif ($portfolioExpired)
-                                Reativar Portfólio Pago
-                            @else
-                                Ativar Portfólio Pago
-                            @endif
-                        </span>
-                        <span wire:loading wire:target="activatePaidPortfolio">Processando...</span>
+                            @click="$dispatch('open-modal', { modal: 'vendor.verification-checkout', title: 'Assinar Perfil Verificado', maxWidth: 'lg' })"
+                            class="flex-1 inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-5 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors cursor-pointer">
+                        @if ($subscriptionActive)
+                            Renovar Perfil Verificado
+                        @elseif ($subscriptionExpired)
+                            Reativar Perfil Verificado
+                        @else
+                            Assinar Perfil Verificado
+                        @endif
                     </button>
-
-                    <a href="{{ route('showcase.show', $vendorProfile->slug) }}"
-                       wire:navigate
-                       class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-2.5 min-h-[44px] text-sm font-medium text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors">
-                        Ver Perfil na Vitrine
-                    </a>
                 </div>
             </section>
 
-            {{-- Card Conexão & Sincronização com Instagram --}}
+            {{-- Passo 2: Verificação Instagram (OAuth) --}}
             <section class="lg:col-span-6 rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-sm flex flex-col justify-between space-y-4">
                 <div class="space-y-3">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div class="flex flex-wrap items-center gap-2">
                             <span class="text-xs font-semibold uppercase tracking-wider text-[#6E625F]">
-                                Integração Instagram
+                                Passo 2 • Instagram (OAuth)
                             </span>
                             @if ($instagramDriverIsSimulated)
                                 <span class="inline-flex items-center rounded-full bg-[#FBF9F7] border border-[#EAE0DA] px-2.5 py-0.5 text-[11px] font-medium text-[#6E625F]">
@@ -114,39 +147,45 @@
                             @endif
                         </div>
 
-                        @if ($instagramConnected)
+                        @if ($instagramVerified && $instagramTokenExpired)
+                            <span class="inline-flex items-center rounded-full bg-[#F9EBE6] px-3 py-1 text-xs font-semibold text-[#C25E38]">
+                                Token expirado
+                            </span>
+                        @elseif ($instagramVerified)
                             <span class="inline-flex items-center rounded-full bg-[#EBF3F0] px-3 py-1 text-xs font-semibold text-[#5A8F7B]">
-                                Instagram Conectado
+                                Verificado {{ $officialHandle ? '• '.$officialHandle : '' }}
                             </span>
                         @else
                             <span class="inline-flex items-center rounded-full bg-[#FBF9F7] border border-[#EAE0DA] px-3 py-1 text-xs font-medium text-[#6E625F]">
-                                Não conectado
+                                Aguardando conexão
                             </span>
                         @endif
                     </div>
 
                     <div class="space-y-1">
                         <h2 class="font-serif text-xl font-semibold text-[#2C2523]">
-                            Sincronização Automática do Feed
+                            Identidade Oficial &amp; Sync do Feed
                         </h2>
 
-                        @if ($instagramConnected)
+                        @if ($instagramVerified)
                             <p class="text-sm text-[#6E625F]">
-                                Conta vinculada:
-                                <strong class="text-[#2C2523]">{{ $vendorProfile->instagram ?: $vendorProfile->instagram_user_id }}</strong>
-                                @if (filled($vendorProfile->instagram_user_id))
-                                    <span class="text-xs text-[#6E625F]">(ID: {{ $vendorProfile->instagram_user_id }})</span>
-                                @endif
+                                Conta oficial autenticada:
+                                <strong class="text-[#2C2523]">{{ $officialHandle ?: $vendorProfile->instagram_user_id }}</strong>
                             </p>
+                            @if ($instagramTokenExpired)
+                                <p class="text-xs font-medium text-[#C25E38]">
+                                    Token expirado — seu selo Verificado e portfólio continuam ativos na Vitrine até o fim da assinatura. Reconecte para disparar novas sincronizações.
+                                </p>
+                            @endif
                             <p class="text-xs text-[#6E625F]">
                                 Última sincronização:
-                                <strong class="text-[#2C2523]">
+                                <strong class="text-[#2C2523] tabular-nums">
                                     {{ $vendorProfile->instagram_last_synced_at ? $vendorProfile->instagram_last_synced_at->format('d/m/Y H:i') : 'Ainda não sincronizado' }}
                                 </strong>
                             </p>
                         @else
                             <p class="text-sm text-[#6E625F]">
-                                Conecte via OAuth oficial (Meta Graph / Instagram) para importar suas fotos, carrosséis e reels recentes sem duplicatas.
+                                Conecte via OAuth oficial (Meta Graph / Instagram) para comprovar a titularidade do seu <strong class="text-[#2C2523]">@</strong> e importar suas publicações automaticamente.
                             </p>
                         @endif
                     </div>
@@ -159,44 +198,102 @@
                 </div>
 
                 <div class="flex flex-col sm:flex-row flex-wrap gap-2.5 pt-2">
-                    @if ($instagramConnected)
-                        <button type="button"
-                                wire:click="syncInstagramFeed"
-                                wire:loading.attr="disabled"
-                                wire:target="syncInstagramFeed"
-                                @disabled(! $portfolioActive)
-                                class="flex-1 inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-5 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed">
-                            <span wire:loading.remove wire:target="syncInstagramFeed">Sincronizar Feed Agora</span>
-                            <span wire:loading wire:target="syncInstagramFeed">Sincronizando...</span>
-                        </button>
+                    @if ($instagramVerified)
+                        @if ($instagramTokenValid)
+                            <button type="button"
+                                    wire:click="syncInstagramFeed"
+                                    wire:loading.attr="disabled"
+                                    wire:target="syncInstagramFeed"
+                                    @disabled(! $subscriptionActive)
+                                    class="flex-1 inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-5 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed">
+                                <span wire:loading.remove wire:target="syncInstagramFeed">Sincronizar Feed Agora</span>
+                                <span wire:loading wire:target="syncInstagramFeed">Sincronizando...</span>
+                            </button>
+                        @endif
 
-                        @if ($portfolioActive)
+                        @if ($subscriptionActive)
                             <a href="{{ route('vendor.instagram.connect') }}"
-                               class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-2.5 min-h-[44px] text-sm font-medium text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors">
-                                Reconectar
+                               class="{{ $instagramTokenExpired ? 'flex-1 bg-[#C25E38] text-white hover:bg-[#A84D2B]' : 'border border-[#EAE0DA] bg-[#FBF9F7] text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38]' }} inline-flex items-center justify-center rounded-xl px-4 py-2.5 min-h-[44px] text-sm font-semibold transition-colors">
+                                {{ $instagramTokenExpired ? 'Reconectar Instagram' : 'Reconectar' }}
                             </a>
                         @endif
 
                         <button type="button"
                                 wire:click="disconnectInstagram"
+                                wire:confirm="Desconectar o Instagram ocultará seu selo Verificado e o portfólio da Vitrine até reconectar. Suas fotos sincronizadas e o período pago serão preservados. Deseja continuar?"
                                 wire:loading.attr="disabled"
                                 wire:target="disconnectInstagram"
                                 class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-4 py-2.5 min-h-[44px] text-sm font-medium text-[#6E625F] hover:border-red-300 hover:text-red-700 transition-colors cursor-pointer">
                             Desconectar Instagram
                         </button>
-                    @elseif ($portfolioActive)
+                    @elseif ($subscriptionActive)
                         <a href="{{ route('vendor.instagram.connect') }}"
                            class="w-full sm:w-auto inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-5 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors">
-                            Conectar Conta do Instagram
+                            Conectar Instagram
                         </a>
                     @else
                         <div class="w-full rounded-xl border border-dashed border-[#EAE0DA] bg-[#FBF9F7] px-4 py-3 text-xs text-[#6E625F]">
-                            Ative o Portfólio Pago ao lado para liberar o botão de conexão com o Instagram.
+                            Conclua o Passo 1 (assinatura do Perfil Verificado) para liberar a conexão OAuth com o Instagram.
                         </div>
                     @endif
                 </div>
             </section>
         </div>
+
+        {{-- Histórico de Pagamentos --}}
+        <section class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-sm space-y-4">
+            <div class="space-y-1">
+                <h2 class="font-serif text-lg font-semibold text-[#2C2523]">
+                    Histórico de Pagamentos
+                </h2>
+                <p class="text-xs text-[#6E625F]">
+                    Últimos 10 pedidos de contratação ou renovação do Perfil Verificado.
+                </p>
+            </div>
+
+            @if ($recentOrders->isEmpty())
+                <div class="rounded-xl border border-dashed border-[#EAE0DA] bg-[#FBF9F7] p-4 text-xs text-[#6E625F]">
+                    Nenhum pagamento registrado ainda.
+                </div>
+            @else
+                <div class="space-y-2.5">
+                    @foreach ($recentOrders as $order)
+                        @php
+                            $orderStatusClass = match ($order->status) {
+                                \App\Models\VendorVerificationOrder::STATUS_PAID => 'bg-[#EBF3F0] text-[#5A8F7B]',
+                                \App\Models\VendorVerificationOrder::STATUS_FAILED, \App\Models\VendorVerificationOrder::STATUS_CANCELLED, \App\Models\VendorVerificationOrder::STATUS_EXPIRED => 'bg-[#F9EBE6] text-[#C25E38]',
+                                default => 'bg-[#FFFFFF] border border-[#EAE0DA] text-[#6E625F]',
+                            };
+                        @endphp
+                        <article wire:key="verif-order-{{ $order->id }}"
+                                 class="rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                            <div class="space-y-0.5 min-w-0">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="text-sm font-semibold text-[#2C2523] tabular-nums">
+                                        R$ {{ number_format((float) $order->amount, 2, ',', '.') }}
+                                    </span>
+                                    <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold {{ $orderStatusClass }}">
+                                        {{ $order->statusLabel() }}
+                                    </span>
+                                    <span class="text-xs text-[#6E625F]">
+                                        {{ $order->paymentMethodLabel() }}
+                                        @if (filled($order->card_last_four))
+                                            • •••• {{ $order->card_last_four }}
+                                        @endif
+                                    </span>
+                                </div>
+                                <p class="text-xs text-[#6E625F] tabular-nums">
+                                    Pedido #{{ $order->id }} • {{ $order->created_at?->format('d/m/Y H:i') }}
+                                    @if ($order->period_starts_at && $order->period_ends_at)
+                                        • Vigência: {{ $order->period_starts_at->format('d/m/Y') }} até {{ $order->period_ends_at->format('d/m/Y') }}
+                                    @endif
+                                </p>
+                            </div>
+                        </article>
+                    @endforeach
+                </div>
+            @endif
+        </section>
 
         {{-- Grade Gerenciável do Portfólio --}}
         <section class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-sm space-y-4">
@@ -267,4 +364,3 @@
         </section>
     @endif
 </div>
-

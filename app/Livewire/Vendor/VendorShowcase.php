@@ -262,8 +262,7 @@ class VendorShowcase extends Component
 
         $vendorQuery = VendorProfile::query()
             ->select('vendor_profiles.*')
-            ->with(['serviceRegions'])
-            ->withCount('visiblePortfolioItems');
+            ->with(['serviceRegions']);
 
         if ($highlightsEnabled) {
             $vendorQuery->withHighlightFlagForRegion($regionSlug);
@@ -293,20 +292,22 @@ class VendorShowcase extends Component
     }
 
     /**
-     * Load up to 3 preview portfolio items exclusively for paginated vendors with an active paid portfolio.
+     * Load up to 3 preview portfolio items (and total visible count) exclusively for verified vendors.
+     *
+     * Executes zero queries on vendor_portfolio_items when no paginated vendor is verified.
      *
      * @return Collection<int, Collection<int, VendorPortfolioItem>>
      */
     #[Computed]
     public function portfolioPreviewsByVendorId(): Collection
     {
-        $paidVendorIds = $this->vendors->getCollection()
-            ->filter(fn (VendorProfile $vendor): bool => $vendor->hasActivePaidPortfolio() && (int) $vendor->visible_portfolio_items_count > 0)
+        $verifiedVendorIds = $this->vendors->getCollection()
+            ->filter(fn (VendorProfile $vendor): bool => $vendor->canDisplayPublicPortfolio())
             ->pluck('id')
             ->values()
             ->all();
 
-        if ($paidVendorIds === []) {
+        if ($verifiedVendorIds === []) {
             return collect();
         }
 
@@ -314,8 +315,8 @@ class VendorShowcase extends Component
             ->fromSub(
                 VendorPortfolioItem::query()
                     ->visible()
-                    ->whereIn('vendor_profile_id', $paidVendorIds)
-                    ->selectRaw('vendor_portfolio_items.*, ROW_NUMBER() OVER (PARTITION BY vendor_profile_id ORDER BY display_order ASC, id ASC) AS preview_rank'),
+                    ->whereIn('vendor_profile_id', $verifiedVendorIds)
+                    ->selectRaw('vendor_portfolio_items.*, ROW_NUMBER() OVER (PARTITION BY vendor_profile_id ORDER BY display_order ASC, id ASC) AS preview_rank, COUNT(*) OVER (PARTITION BY vendor_profile_id) AS total_visible_count'),
                 'ranked_portfolio_items',
             )
             ->where('preview_rank', '<=', 3)

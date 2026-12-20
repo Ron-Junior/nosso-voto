@@ -41,6 +41,7 @@ class UserPanel extends Component
     }
 
     #[On('vendor-profile-updated')]
+    #[On('vendor-verification-updated')]
     public function handleVendorProfileUpdated(): void
     {
         unset($this->vendorProfile);

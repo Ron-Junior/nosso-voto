@@ -363,6 +363,10 @@
         @else
             <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 @foreach ($vendors as $vendor)
+                    @php
+                        $vendorPreviews = $portfolioPreviewsByVendorId->get($vendor->id, collect());
+                        $vendorPortfolioCount = (int) ($vendorPreviews->first()?->total_visible_count ?? 0);
+                    @endphp
                     <x-vendor.showcase-card
                         wire:key="showcase-vendor-{{ $vendor->id }}"
                         :vendor="$vendor"
@@ -373,7 +377,8 @@
                         :active-region-slug="$activeRegionSlug"
                         :active-region-name="$activeRegionName"
                         :show-highlight-badge="$showcaseHighlightsEnabled"
-                        :portfolio-preview-items="$portfolioPreviewsByVendorId->get($vendor->id, collect())" />
+                        :portfolio-preview-items="$vendorPreviews"
+                        :portfolio-count="$vendorPortfolioCount" />
                 @endforeach
             </div>
 

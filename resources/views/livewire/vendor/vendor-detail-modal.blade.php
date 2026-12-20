@@ -6,27 +6,32 @@
         @php
             $isSelectedLinked = $this->isLinkedToCoupleWedding;
             $selectedWhatsappUrl = $selectedVendor->whatsappUrl();
-            $selectedHasPaidPortfolio = $selectedVendor->hasActivePaidPortfolio();
-            $selectedPortfolioItems = $selectedHasPaidPortfolio ? $selectedVendor->visiblePortfolioItems : collect();
+            $selectedIsVerified = $selectedVendor->isVerified();
+            $selectedHasPortfolio = $selectedVendor->canDisplayPublicPortfolio();
+            $selectedPortfolioItems = $selectedHasPortfolio ? $selectedVendor->visiblePortfolioItems : collect();
             $normalizedRegionSlug = trim($activeRegionSlug);
             $hasRegionalHighlight = $showcaseHighlightsEnabled && $selectedVendor->hasActiveRegionalHighlight($normalizedRegionSlug !== '' ? $normalizedRegionSlug : null);
             $activeRegionName = $normalizedRegionSlug !== '' ? \App\Support\BrazilRegions::name($normalizedRegionSlug) : null;
             $highlightBadgeLabel = $activeRegionName !== null ? 'Destaque em '.$activeRegionName : 'Destaque Regional';
             $serviceRegionNames = $selectedVendor->serviceRegionNames();
-            $vendorSubtitle = 'Sede: '.$selectedVendor->city.' - '.$selectedVendor->state
-                .(filled($selectedVendor->instagram) ? ' • '.$selectedVendor->instagram : '');
+            $vendorSubtitle = 'Sede: '.$selectedVendor->city.' - '.$selectedVendor->state;
         @endphp
         <div x-data="{ lightboxUrl: null, lightboxCaption: '' }">
             <x-ui.modal :title="$selectedVendor->business_name"
                         :subtitle="$vendorSubtitle"
-                        :max-width="$selectedHasPaidPortfolio && $selectedPortfolioItems->isNotEmpty() ? '2xl' : 'xl'"
+                        :max-width="$selectedHasPortfolio && $selectedPortfolioItems->isNotEmpty() ? '2xl' : 'xl'"
                         close-action="close"
                         title-id="showcase-vendor-modal-title">
-                @if ($hasRegionalHighlight)
-                    <div>
-                        <x-ui.badge variant="terracotta" size="xs" class="rounded-full">
-                            {{ $highlightBadgeLabel }}
-                        </x-ui.badge>
+                @if ($selectedIsVerified || $hasRegionalHighlight)
+                    <div class="flex flex-wrap items-center gap-2">
+                        @if ($selectedIsVerified)
+                            <x-vendor.verified-badge :handle="$selectedVendor->officialInstagramHandle()" :url="$selectedVendor->instagramProfileUrl()" size="sm" />
+                        @endif
+                        @if ($hasRegionalHighlight)
+                            <x-ui.badge variant="terracotta" size="xs" class="rounded-full">
+                                {{ $highlightBadgeLabel }}
+                            </x-ui.badge>
+                        @endif
                     </div>
                 @endif
 
@@ -87,7 +92,7 @@
                     </div>
                 @endif
 
-                @if ($selectedHasPaidPortfolio)
+                @if ($selectedHasPortfolio)
                     <div data-portfolio-gallery class="space-y-3 pt-2 border-t border-[#EAE0DA]">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <p class="text-xs font-semibold uppercase tracking-wider text-[#6E625F]">

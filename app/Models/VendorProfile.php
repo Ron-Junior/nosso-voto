@@ -36,6 +36,8 @@ use Illuminate\Support\Str;
     'instagram_access_token',
     'instagram_token_expires_at',
     'instagram_last_synced_at',
+    'instagram_verified_at',
+    'instagram_verified_username',
 ])]
 #[Hidden(['instagram_access_token'])]
 class VendorProfile extends Model
@@ -240,6 +242,11 @@ class VendorProfile extends Model
         return $this->hasMany(VendorPortfolioItem::class)->visible()->ordered();
     }
 
+    public function verificationOrders(): HasMany
+    {
+        return $this->hasMany(VendorVerificationOrder::class)->latest('id');
+    }
+
     public function scopeWithActivePaidPortfolio(Builder $query, ?CarbonInterface $at = null): Builder
     {
         $moment = ($at ?? now())->format('Y-m-d H:i:s');
@@ -248,6 +255,15 @@ class VendorProfile extends Model
             ->where('vendor_profiles.has_paid_portfolio', true)
             ->whereNotNull('vendor_profiles.portfolio_expires_at')
             ->where('vendor_profiles.portfolio_expires_at', '>', $moment);
+    }
+
+    public function scopeVerified(Builder $query, ?CarbonInterface $at = null): Builder
+    {
+        return $query
+            ->withActivePaidPortfolio($at)
+            ->whereNotNull('vendor_profiles.instagram_user_id')
+            ->where('vendor_profiles.instagram_user_id', '<>', '')
+            ->whereNotNull('vendor_profiles.instagram_verified_at');
     }
 
     public function scopeEligibleForInstagramAutoSync(Builder $query, ?CarbonInterface $at = null): Builder
@@ -591,9 +607,54 @@ class VendorProfile extends Model
             && $this->portfolio_expires_at->greaterThan($at ?? now());
     }
 
+    public function hasActivePaidSubscription(?CarbonInterface $at = null): bool
+    {
+        return $this->hasActivePaidPortfolio($at);
+    }
+
     public function hasExpiredPaidPortfolio(?CarbonInterface $at = null): bool
     {
         return $this->portfolio_expires_at !== null && ! $this->hasActivePaidPortfolio($at);
+    }
+
+    public function hasVerifiedInstagram(): bool
+    {
+        return filled($this->instagram_user_id) && $this->instagram_verified_at !== null;
+    }
+
+    public function isVerified(?CarbonInterface $at = null): bool
+    {
+        return $this->hasActivePaidSubscription($at) && $this->hasVerifiedInstagram();
+    }
+
+    public function canDisplayPublicPortfolio(?CarbonInterface $at = null): bool
+    {
+        return $this->isVerified($at);
+    }
+
+    public function hasExpiredInstagramToken(?CarbonInterface $at = null): bool
+    {
+        return $this->hasVerifiedInstagram() && ! $this->hasConnectedInstagram($at);
+    }
+
+    public function officialInstagramHandle(): ?string
+    {
+        if (! $this->hasVerifiedInstagram() || blank($this->instagram_verified_username)) {
+            return null;
+        }
+
+        return '@'.ltrim(trim((string) $this->instagram_verified_username), '@');
+    }
+
+    public function instagramProfileUrl(): ?string
+    {
+        $handle = $this->officialInstagramHandle();
+
+        if ($handle === null) {
+            return null;
+        }
+
+        return 'https://www.instagram.com/'.ltrim($handle, '@').'/';
     }
 
     public function hasConnectedInstagram(?CarbonInterface $at = null): bool
@@ -621,6 +682,8 @@ class VendorProfile extends Model
             'instagram_access_token' => 'encrypted',
             'instagram_token_expires_at' => 'datetime',
             'instagram_last_synced_at' => 'datetime',
+            'instagram_verified_at' => 'datetime',
+            'instagram_verified_username' => 'string',
         ];
     }
 }

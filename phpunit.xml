@@ -38,6 +38,7 @@
         <env name="PINTEREST_FETCH_METADATA" value="false"/>
         <env name="INSTAGRAM_DRIVER" value="simulated"/>
         <env name="GIFTS_GATEWAY_DRIVER" value="simulated"/>
+        <env name="VENDOR_BILLING_GATEWAY_DRIVER" value="simulated"/>
         <env name="PENNANT_STORE" value="database"/>
         <env name="FEATURE_BETA_SHOWCASE_HIGHLIGHTS" value="false"/>
     </php>

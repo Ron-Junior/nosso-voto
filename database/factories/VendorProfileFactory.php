@@ -49,6 +49,8 @@ class VendorProfileFactory extends Factory
             'instagram_access_token' => null,
             'instagram_token_expires_at' => null,
             'instagram_last_synced_at' => null,
+            'instagram_verified_at' => null,
+            'instagram_verified_username' => null,
         ];
     }
 
@@ -126,17 +128,37 @@ class VendorProfileFactory extends Factory
     }
 
     public function withInstagramConnected(
-        string $instagramUserId = '17841400000000001',
+        ?string $instagramUserId = null,
         string $accessToken = 'ig_test_token_12345',
         ?CarbonInterface $tokenExpiresAt = null,
         ?CarbonInterface $lastSyncedAt = null,
+        ?CarbonInterface $verifiedAt = null,
+        ?string $verifiedUsername = null,
     ): static {
-        return $this->state(fn (): array => [
-            'instagram_user_id' => $instagramUserId,
+        return $this->state(fn (array $attributes): array => [
+            'instagram_user_id' => $instagramUserId ?? '178414'.fake()->unique()->numerify('###########'),
             'instagram_access_token' => $accessToken,
             'instagram_token_expires_at' => $tokenExpiresAt ?? now()->addDays(60),
             'instagram_last_synced_at' => $lastSyncedAt,
+            'instagram_verified_at' => $verifiedAt ?? now(),
+            'instagram_verified_username' => $verifiedUsername ?? (
+                filled($attributes['instagram'] ?? null)
+                    ? '@'.ltrim(trim((string) $attributes['instagram']), '@')
+                    : '@perfil_verificado'
+            ),
         ]);
+    }
+
+    public function verified(
+        ?CarbonInterface $expiresAt = null,
+        ?string $instagramUserId = null,
+        ?string $verifiedUsername = null,
+    ): static {
+        return $this->paidPortfolio($expiresAt)
+            ->withInstagramConnected(
+                instagramUserId: $instagramUserId,
+                verifiedUsername: $verifiedUsername,
+            );
     }
 
     /**

@@ -25,9 +25,14 @@
                     @endif
                 </div>
 
-                <h1 class="font-serif text-2xl sm:text-3xl font-semibold text-[#2C2523]">
-                    Olá, {{ $user->name }}
-                </h1>
+                <div class="flex flex-wrap items-center gap-2">
+                    <h1 class="font-serif text-2xl sm:text-3xl font-semibold text-[#2C2523]">
+                        Olá, {{ $user->name }}
+                    </h1>
+                    @if ($isVendorArea && $vendorProfile !== null && $vendorProfile->isVerified())
+                        <x-vendor.verified-badge :handle="$vendorProfile->officialInstagramHandle()" :url="$vendorProfile->instagramProfileUrl()" size="xs" />
+                    @endif
+                </div>
 
                 @if ($isVendorArea && $vendorProfile !== null)
                     @php
@@ -116,7 +121,7 @@
             <button type="button"
                     wire:click="setActiveTab('portfolio')"
                     class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 min-h-[44px] text-sm font-semibold transition-colors cursor-pointer {{ $activeTab === 'portfolio' ? 'bg-[#C25E38] text-white' : 'bg-[#FBF9F7] text-[#6E625F] hover:text-[#2C2523]' }}">
-                <span>Portfólio &amp; Instagram</span>
+                <span>Verificado &amp; Portfólio</span>
                 @if ($this->portfolioItemsCount > 0)
                     <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums {{ $activeTab === 'portfolio' ? 'bg-white/20 text-white' : 'bg-[#F9EBE6] text-[#C25E38]' }}">
                         {{ $this->portfolioItemsCount }}
@@ -288,39 +293,44 @@
                 </article>
             @endif
 
-            {{-- Portfólio & Banner Info --}}
+            {{-- Perfil Verificado & Banner Info --}}
             @php
-                $overviewPortfolioActive = $vendorProfile !== null && $vendorProfile->hasActivePaidPortfolio();
+                $overviewVerified = $vendorProfile !== null && $vendorProfile->isVerified();
+                $overviewSubscriptionActive = $vendorProfile !== null && $vendorProfile->hasActivePaidSubscription();
                 $overviewPortfolioExpired = $vendorProfile !== null && $vendorProfile->hasExpiredPaidPortfolio();
             @endphp
             <article class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 space-y-3 {{ $showcaseHighlightsEnabled ? 'sm:col-span-2 lg:col-span-1' : '' }} flex flex-col justify-between">
                 <div class="space-y-1.5">
                     <div class="flex items-center justify-between gap-2">
                         <span class="text-xs font-semibold uppercase tracking-wider text-[#6E625F]">
-                            {{ $showcaseHighlightsEnabled ? 'Portfólio & Banner' : 'Portfólio na Vitrine' }}
+                            {{ $showcaseHighlightsEnabled ? 'Perfil Verificado & Banner' : 'Perfil Verificado & Portfólio' }}
                         </span>
-                        @if ($overviewPortfolioActive)
+                        @if ($overviewVerified)
                             <span class="inline-flex items-center rounded-full bg-[#EBF3F0] px-2.5 py-0.5 text-[11px] font-semibold text-[#5A8F7B]">
-                                Portfólio Ativo
+                                Verificado
+                            </span>
+                        @elseif ($overviewSubscriptionActive)
+                            <span class="inline-flex items-center rounded-full bg-[#F9EBE6] px-2.5 py-0.5 text-[11px] font-semibold text-[#C25E38]">
+                                Falta conectar IG
                             </span>
                         @elseif ($overviewPortfolioExpired)
                             <span class="inline-flex items-center rounded-full bg-[#F9EBE6] px-2.5 py-0.5 text-[11px] font-semibold text-[#C25E38]">
-                                Portfólio Expirado
+                                Assinatura Expirada
                             </span>
                         @else
                             <span class="inline-flex items-center rounded-full bg-[#FBF9F7] border border-[#EAE0DA] px-2.5 py-0.5 text-[11px] font-medium text-[#6E625F]">
-                                Portfólio Inativo
+                                Não verificado
                             </span>
                         @endif
                     </div>
                     <h2 class="font-serif text-lg font-semibold text-[#2C2523] tabular-nums">
-                        Portfólio R$ {{ number_format((float) $settings->portfolio_monthly_price, 2, ',', '.') }}/mês
+                        Verificado R$ {{ number_format((float) $settings->portfolio_monthly_price, 2, ',', '.') }}/mês
                     </h2>
                     <p class="text-sm text-[#6E625F] tabular-nums">
                         @if ($showcaseHighlightsEnabled)
                             Banner em ciclos de {{ $settings->banner_cycle_months }} meses (máx. {{ min((int) $settings->banner_max_slots, \App\Models\BannerCycle::HARD_MAX_SLOTS) }} vagas) por R$ {{ number_format((float) $settings->banner_cycle_price, 2, ',', '.') }}.
                         @else
-                            Exiba sua galeria de trabalhos na Vitrine Regional com sincronização automática do Instagram.
+                            Selo Verificado, @ oficial do Instagram e galeria de portfólio exclusiva na Vitrine.
                         @endif
                     </p>
                 </div>
@@ -329,7 +339,7 @@
                     <button type="button"
                             wire:click="setActiveTab('portfolio')"
                             class="flex-1 inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-4 py-2.5 min-h-[44px] text-xs font-semibold text-white hover:bg-[#A84D2B] transition-colors cursor-pointer">
-                        Gerenciar Portfólio
+                        Gerenciar Verificação
                     </button>
 
                     @if ($showcaseHighlightsEnabled)
