@@ -9,6 +9,14 @@ storage/framework/testing/*
 public/build
 public/hot
 .env
+.env.*
 .phpunit.result.cache
 chrome-extension
 docs
+fly.toml
+tests
+docker-compose*.yml
+.agents
+README.md
+AGENTS.md
+CLAUDE.md

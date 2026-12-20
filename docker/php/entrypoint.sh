@@ -5,6 +5,7 @@ mkdir -p \
     storage/framework/sessions \
     storage/framework/views \
     storage/framework/cache \
+    storage/framework/cache/data \
     storage/framework/testing \
     storage/logs \
     bootstrap/cache

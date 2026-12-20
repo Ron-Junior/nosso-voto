@@ -1,0 +1,90 @@
+# Se "nosso-voto" já estiver em uso ao rodar `fly apps create`, troque o nome aqui e em `APP_URL`.
+app = "nosso-voto"
+primary_region = "iad"
+
+[build]
+  dockerfile = "docker/php/Dockerfile"
+  build-target = "prod"
+
+[deploy]
+  release_command = "php artisan migrate --force"
+
+[env]
+  # --- Core, Locale & Proxy ---
+  APP_NAME = "Nosso Voto"
+  APP_ENV = "production"
+  APP_DEBUG = "false"
+  APP_URL = "https://nosso-voto.fly.dev"
+  APP_LOCALE = "pt_BR"
+  APP_FALLBACK_LOCALE = "pt_BR"
+  APP_FAKER_LOCALE = "pt_BR"
+  BCRYPT_ROUNDS = "12"
+  TRUSTED_PROXIES = "*"
+
+  # --- Laravel Octane / FrankenPHP ---
+  OCTANE_SERVER = "frankenphp"
+  OCTANE_HTTPS = "true"
+  OCTANE_WORKERS = "2"
+  OCTANE_MAX_REQUESTS = "500"
+
+  # --- Logs (stdout/stderr para `fly logs`) ---
+  LOG_CHANNEL = "stderr"
+  LOG_LEVEL = "warning"
+  LOG_DEPRECATIONS_CHANNEL = "null"
+
+  # --- Neon PostgreSQL 18 (Pooler + Octane) ---
+  DB_CONNECTION = "pgsql"
+  DB_SSLMODE = "require"
+  DB_PERSISTENT = "false"
+  DB_EMULATE_PREPARES = "true"
+
+  # --- Modo 1: MVP Enxuto (sem Redis / zero polling no Neon) ---
+  SESSION_DRIVER = "cookie"
+  SESSION_LIFETIME = "120"
+  SESSION_ENCRYPT = "true"
+  SESSION_SECURE_COOKIE = "true"
+  SESSION_HTTP_ONLY = "true"
+  SESSION_SAME_SITE = "lax"
+  CACHE_STORE = "file"
+  QUEUE_CONNECTION = "sync"
+
+  # --- Módulos, Drivers & Feature Flags ---
+  PENNANT_STORE = "database"
+  FEATURE_BETA_SHOWCASE_HIGHLIGHTS = "false"
+  PINTEREST_FETCH_METADATA = "true"
+  PINTEREST_METADATA_TIMEOUT = "4"
+  INSTAGRAM_DRIVER = "simulated"
+  INSTAGRAM_SCOPES = "instagram_business_basic"
+  INSTAGRAM_API_TIMEOUT = "10"
+  INSTAGRAM_SYNC_MEDIA_LIMIT = "25"
+  GIFTS_GATEWAY_DRIVER = "simulated"
+  VENDOR_BILLING_GATEWAY_DRIVER = "simulated"
+  GIFTS_DEFAULT_GATEWAY = "mercadopago"
+  MERCADOPAGO_API_TIMEOUT = "15"
+  FILESYSTEM_DISK = "local"
+  BROADCAST_CONNECTION = "log"
+  MAIL_MAILER = "log"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 80
+    hard_limit = 120
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "20s"
+    method = "GET"
+    path = "/up"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
+  swap_size_mb = 512
