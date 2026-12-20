@@ -135,7 +135,10 @@ class VendorPortfolioTab extends Component
     #[Computed]
     public function vendorProfile(): ?VendorProfile
     {
-        return $this->authorizeVendorAccess()->vendorProfile()->first();
+        return $this->authorizeVendorAccess()
+            ->vendorProfile()
+            ->with('activeFeeExemptions')
+            ->first();
     }
 
     #[Computed]

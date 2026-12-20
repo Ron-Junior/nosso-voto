@@ -34,7 +34,7 @@
         }
 
         if ($user->isAdmin()) {
-            $items[] = ['route' => 'admin.settings', 'match' => 'admin.settings', 'label' => 'Admin', 'icon' => 'settings', 'navigate' => true];
+            $items[] = ['route' => 'admin.settings', 'match' => 'admin.*', 'label' => 'Admin', 'icon' => 'settings', 'navigate' => true];
         }
     } else {
         $items[] = ['route' => 'home', 'match' => 'home', 'label' => 'Início', 'icon' => 'home', 'navigate' => false];
@@ -55,6 +55,7 @@
 
         if ($user->isAdmin()) {
             $items[] = ['route' => 'admin.settings', 'match' => 'admin.settings', 'label' => 'Configurações Globais', 'icon' => 'settings', 'navigate' => true];
+            $items[] = ['route' => 'admin.vendors.exemptions', 'match' => 'admin.vendors.*', 'label' => 'Fornecedores & Isenções', 'icon' => 'shield-check', 'navigate' => true];
         }
     }
 
@@ -119,6 +120,11 @@
             @case('settings')
                 <svg class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 6h9.75M10.5 6a1.5 1.5 0 1 1-3 0m3 0a1.5 1.5 0 1 0-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-9.75 0h9.75" />
+                </svg>
+                @break
+            @case('shield-check')
+                <svg class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75m-3-7.036A11.959 11.959 0 0 1 3.598 6 11.99 11.99 0 0 0 3 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285Z" />
                 </svg>
                 @break
         @endswitch

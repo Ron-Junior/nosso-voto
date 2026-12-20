@@ -7,6 +7,7 @@ use App\Models\BannerCycle;
 use App\Models\BannerSubmission;
 use App\Models\PlatformSetting;
 use App\Models\User;
+use App\Models\VendorFeeExemption;
 use App\Models\VendorProfile;
 use App\Services\BannerCycleService;
 use Illuminate\Contracts\View\View;
@@ -126,7 +127,9 @@ class VendorBannerCyclesSection extends Component
             return null;
         }
 
-        return $user->vendorProfile()->with('serviceRegions')->first();
+        return $user->vendorProfile()
+            ->with(['serviceRegions', 'activeFeeExemptions'])
+            ->first();
     }
 
     /**
@@ -181,8 +184,11 @@ class VendorBannerCyclesSection extends Component
         $this->authorizeVendorAccess();
         $activeBannerCycles = $this->activeBannerCycles;
 
+        $bannerProfile = $this->vendorProfile;
+
         return view('livewire.vendor.vendor-banner-cycles-section', [
-            'bannerProfile' => $this->vendorProfile,
+            'bannerProfile' => $bannerProfile,
+            'bannerExemption' => $bannerProfile?->activeFeeExemption(VendorFeeExemption::TYPE_BANNER_CYCLE),
             'bannerSettings' => $activeBannerCycles->isEmpty() ? PlatformSetting::current() : null,
             'activeBannerCycles' => $activeBannerCycles,
             'vendorBannerSubmissions' => $this->vendorBannerSubmissions,

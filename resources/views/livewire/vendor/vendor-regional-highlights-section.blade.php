@@ -5,7 +5,11 @@
                 Destaque por Praça
             </h2>
             <p class="text-sm text-[#6E625F] tabular-nums">
-                Contrate destaque individual por região (R$ {{ number_format($monthlyPrice, 2, ',', '.') }}/mês por praça). Seu perfil entra no topo com rotação justa apenas na praça destacada.
+                @if ($highlightExemption !== null)
+                    Você possui isenção administrativa ativa (<strong class="text-[#5A8F7B]">R$ 0,00 (Isento)</strong>{{ $highlightExemption->isPermanent() ? ' • Permanente' : ' • até '.$highlightExemption->expires_at->format('d/m/Y') }}), com teto máximo de 30 dias por ativação.
+                @else
+                    Contrate destaque individual por região (R$ {{ number_format($monthlyPrice, 2, ',', '.') }}/mês por praça). Seu perfil entra no topo com rotação justa apenas na praça destacada.
+                @endif
             </p>
         </div>
 
@@ -56,6 +60,10 @@
                             @if ($isActive)
                                 <p class="text-xs font-medium text-[#5A8F7B] tabular-nums">
                                     Ativo até {{ $highlight->expires_at->format('d/m/Y') }}
+                                </p>
+                            @elseif ($highlightExemption !== null)
+                                <p class="text-xs font-medium text-[#5A8F7B] tabular-nums">
+                                    R$ 0,00 (Isento) • até 30 dias nesta praça.
                                 </p>
                             @else
                                 <p class="text-xs text-[#6E625F] tabular-nums">

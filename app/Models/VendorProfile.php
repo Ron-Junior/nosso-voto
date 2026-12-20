@@ -247,14 +247,91 @@ class VendorProfile extends Model
         return $this->hasMany(VendorVerificationOrder::class)->latest('id');
     }
 
+    public function feeExemptions(): HasMany
+    {
+        return $this->hasMany(VendorFeeExemption::class)
+            ->latest('granted_at')
+            ->latest('id');
+    }
+
+    public function activeFeeExemptions(?CarbonInterface $at = null): HasMany
+    {
+        return $this->hasMany(VendorFeeExemption::class)->active($at);
+    }
+
+    public function activeFeeExemption(string $feeType, ?CarbonInterface $at = null): ?VendorFeeExemption
+    {
+        $moment = $at ?? now();
+
+        if ($this->relationLoaded('activeFeeExemptions')) {
+            return $this->activeFeeExemptions->first(
+                fn (VendorFeeExemption $exemption): bool => $exemption->fee_type === $feeType
+                    && $exemption->isActive($moment),
+            );
+        }
+
+        if ($this->relationLoaded('feeExemptions')) {
+            return $this->feeExemptions->first(
+                fn (VendorFeeExemption $exemption): bool => $exemption->fee_type === $feeType
+                    && $exemption->isActive($moment),
+            );
+        }
+
+        if (! $this->exists) {
+            return null;
+        }
+
+        return $this->activeFeeExemptions($moment)
+            ->forFeeType($feeType)
+            ->first();
+    }
+
+    public function hasFeeExemption(string $feeType, ?CarbonInterface $at = null): bool
+    {
+        return $this->activeFeeExemption($feeType, $at) !== null;
+    }
+
     public function scopeWithActivePaidPortfolio(Builder $query, ?CarbonInterface $at = null): Builder
     {
         $moment = ($at ?? now())->format('Y-m-d H:i:s');
 
-        return $query
-            ->where('vendor_profiles.has_paid_portfolio', true)
-            ->whereNotNull('vendor_profiles.portfolio_expires_at')
-            ->where('vendor_profiles.portfolio_expires_at', '>', $moment);
+        return $query->where(function (Builder $builder) use ($moment): void {
+            $builder->where(function (Builder $paid) use ($moment): void {
+                $paid->where('vendor_profiles.has_paid_portfolio', true)
+                    ->whereNotNull('vendor_profiles.portfolio_expires_at')
+                    ->where('vendor_profiles.portfolio_expires_at', '>', $moment);
+            })->orWhereExists(function ($subQuery) use ($moment): void {
+                $subQuery->selectRaw('1')
+                    ->from('vendor_fee_exemptions')
+                    ->whereColumn('vendor_fee_exemptions.vendor_profile_id', 'vendor_profiles.id')
+                    ->where('vendor_fee_exemptions.fee_type', VendorFeeExemption::TYPE_VERIFIED_PORTFOLIO)
+                    ->whereNull('vendor_fee_exemptions.revoked_at')
+                    ->where(function ($expiry) use ($moment): void {
+                        $expiry->whereNull('vendor_fee_exemptions.expires_at')
+                            ->orWhere('vendor_fee_exemptions.expires_at', '>', $moment);
+                    });
+            });
+        });
+    }
+
+    public function scopeWithActiveFeeExemption(
+        Builder $query,
+        ?string $feeType = null,
+        ?CarbonInterface $at = null,
+    ): Builder {
+        $moment = ($at ?? now())->format('Y-m-d H:i:s');
+
+        return $query->whereExists(function ($subQuery) use ($feeType, $moment): void {
+            $subQuery->selectRaw('1')
+                ->from('vendor_fee_exemptions')
+                ->whereColumn('vendor_fee_exemptions.vendor_profile_id', 'vendor_profiles.id')
+                ->whereNull('vendor_fee_exemptions.revoked_at')
+                ->when($feeType !== null, fn ($q) => $q->where('vendor_fee_exemptions.fee_type', $feeType))
+                ->where(function ($expiry) use ($moment): void {
+                    $expiry->whereNull('vendor_fee_exemptions.expires_at')
+                        ->orWhere('vendor_fee_exemptions.expires_at', '>', $moment);
+                });
+        });
     }
 
     public function scopeVerified(Builder $query, ?CarbonInterface $at = null): Builder
@@ -602,9 +679,13 @@ class VendorProfile extends Model
 
     public function hasActivePaidPortfolio(?CarbonInterface $at = null): bool
     {
-        return $this->has_paid_portfolio
+        $moment = $at ?? now();
+
+        $hasPaid = $this->has_paid_portfolio
             && $this->portfolio_expires_at !== null
-            && $this->portfolio_expires_at->greaterThan($at ?? now());
+            && $this->portfolio_expires_at->greaterThan($moment);
+
+        return $hasPaid || $this->hasFeeExemption(VendorFeeExemption::TYPE_VERIFIED_PORTFOLIO, $moment);
     }
 
     public function hasActivePaidSubscription(?CarbonInterface $at = null): bool

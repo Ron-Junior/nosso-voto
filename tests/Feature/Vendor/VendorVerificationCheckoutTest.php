@@ -9,6 +9,7 @@ use App\Models\GiftItem;
 use App\Models\GiftPurchase;
 use App\Models\PlatformSetting;
 use App\Models\User;
+use App\Models\VendorFeeExemption;
 use App\Models\VendorProfile;
 use App\Models\VendorVerificationOrder;
 use App\Models\Wedding;
@@ -431,5 +432,57 @@ class VendorVerificationCheckoutTest extends TestCase
         $this->assertCount(0, $portfolioQueries);
 
         $parent->assertOk();
+    }
+
+    public function test_exempt_vendor_cannot_create_duplicate_paid_verification_order(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $vendorUser = User::factory()->vendor()->create(['email' => 'isento-checkout@nossovoto.test']);
+        $profile = VendorProfile::factory()->create([
+            'user_id' => $vendorUser->id,
+            'has_paid_portfolio' => false,
+            'portfolio_expires_at' => null,
+        ]);
+
+        VendorFeeExemption::factory()->forFeeType(VendorFeeExemption::TYPE_VERIFIED_PORTFOLIO)->permanent()->create([
+            'vendor_profile_id' => $profile->id,
+            'granted_by_user_id' => $admin->id,
+        ]);
+
+        $service = app(VendorVerificationService::class);
+
+        try {
+            $service->createPixOrder($profile, $vendorUser);
+            $this->fail('Expected InvalidArgumentException when creating Pix order for exempt vendor.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertStringContainsString('isenção ativa', $exception->getMessage());
+        }
+
+        try {
+            $service->createCardOrder($profile, $vendorUser, [
+                'card_token' => 'tok_sim_exempt_01',
+                'payer_email' => 'isento-checkout@nossovoto.test',
+                'payer_cpf' => self::VALID_CPF,
+            ]);
+            $this->fail('Expected InvalidArgumentException when creating Card order for exempt vendor.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertStringContainsString('isenção ativa', $exception->getMessage());
+        }
+
+        $this->actingAs($vendorUser);
+
+        Livewire::test(VendorVerificationCheckoutModal::class)
+            ->assertSee('Isento de cobrança pelo administrador')
+            ->assertDontSee('Gerar Pix QR Code')
+            ->call('generatePix')
+            ->assertHasErrors('checkout')
+            ->call('submitCardPayment', [
+                'card_token' => 'tok_sim_exempt_02',
+                'payer_email' => 'isento-checkout@nossovoto.test',
+                'payer_cpf' => self::VALID_CPF,
+            ])
+            ->assertSee('isenção ativa');
+
+        $this->assertDatabaseCount('vendor_verification_orders', 0);
     }
 }

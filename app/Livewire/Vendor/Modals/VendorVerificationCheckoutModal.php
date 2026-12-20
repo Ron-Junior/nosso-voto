@@ -4,6 +4,7 @@ namespace App\Livewire\Vendor\Modals;
 
 use App\Exceptions\PaymentGatewayException;
 use App\Models\User;
+use App\Models\VendorFeeExemption;
 use App\Models\VendorProfile;
 use App\Models\VendorVerificationOrder;
 use App\Services\Payments\PaymentStatusMessageTranslator;
@@ -50,7 +51,16 @@ class VendorVerificationCheckoutModal extends Component
     #[Computed]
     public function vendorProfile(): ?VendorProfile
     {
-        return $this->authorizeVendorAccess()->vendorProfile()->first();
+        return $this->authorizeVendorAccess()
+            ->vendorProfile()
+            ->with('activeFeeExemptions')
+            ->first();
+    }
+
+    #[Computed]
+    public function verifiedPortfolioExemption(): ?VendorFeeExemption
+    {
+        return $this->vendorProfile?->activeFeeExemption(VendorFeeExemption::TYPE_VERIFIED_PORTFOLIO);
     }
 
     #[Computed]
@@ -336,6 +346,7 @@ class VendorVerificationCheckoutModal extends Component
     {
         return view('livewire.vendor.modals.vendor-verification-checkout-modal', [
             'vendorProfile' => $this->vendorProfile,
+            'verifiedPortfolioExemption' => $this->verifiedPortfolioExemption,
             'activeOrder' => $this->activeOrder,
             'monthlyPrice' => $this->monthlyPrice,
             'isSimulatedGateway' => $this->isSimulatedGateway,

@@ -1,4 +1,6 @@
 <div class="space-y-6">
+    <x-admin.nav-tabs />
+
     <header class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-sm space-y-1.5">
         <p class="text-xs font-semibold uppercase tracking-wider text-[#C25E38]">
             Painel Administrativo

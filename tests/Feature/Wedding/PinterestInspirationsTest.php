@@ -12,6 +12,8 @@ use App\Livewire\Wedding\VendorWeddingAccess;
 use App\Models\PinterestInspiration;
 use App\Models\PlatformSetting;
 use App\Models\User;
+use App\Models\VendorFeeExemption;
+use App\Models\VendorProfile;
 use App\Models\Wedding;
 use App\Models\WeddingVendor;
 use App\Services\PinterestMetadataResolver;
@@ -1820,5 +1822,72 @@ class PinterestInspirationsTest extends TestCase
             ])->assertOk()
             ->assertJsonPath('data.category', PinterestInspiration::CATEGORY_PENTEADO)
             ->assertJsonPath('data.categories', [PinterestInspiration::CATEGORY_PENTEADO]);
+    }
+
+    public function test_pinterest_paywall_exemption_unlocks_linked_vendor_and_runs_zero_queries_when_paywall_disabled(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $couple = User::factory()->couple()->create();
+        $wedding = Wedding::factory()->create(['user_id' => $couple->id]);
+
+        PinterestInspiration::factory()->create([
+            'wedding_id' => $wedding->id,
+            'category' => PinterestInspiration::CATEGORY_DECORACAO,
+            'title' => 'Arranjo Terracota Especial',
+        ]);
+
+        $exemptProfile = VendorProfile::factory()->create(['business_name' => 'Decor Isenta']);
+        VendorFeeExemption::factory()->forFeeType(VendorFeeExemption::TYPE_PINTEREST_PAYWALL)->permanent()->create([
+            'vendor_profile_id' => $exemptProfile->id,
+            'granted_by_user_id' => $admin->id,
+        ]);
+
+        $linkedVendor = WeddingVendor::factory()->create([
+            'wedding_id' => $wedding->id,
+            'vendor_profile_id' => $exemptProfile->id,
+            'vendor_name' => 'Decor Isenta',
+            'category' => 'decoracao',
+            'is_pinterest_authorized' => true,
+            'has_paid_pinterest_unlock' => false,
+        ]);
+
+        $unlinkedVendor = WeddingVendor::factory()->create([
+            'wedding_id' => $wedding->id,
+            'vendor_profile_id' => null,
+            'vendor_name' => 'Decor Sem Vínculo',
+            'category' => 'decoracao',
+            'is_pinterest_authorized' => true,
+            'has_paid_pinterest_unlock' => false,
+        ]);
+
+        // Paywall global desligado: 0 queries em vendor_fee_exemptions no PinterestBoard
+        PlatformSetting::current()->update(['paywall_pinterest_inspirations_enabled' => false]);
+        $this->actingAs($couple);
+
+        $queries = [];
+        DB::listen(static function ($query) use (&$queries): void {
+            $queries[] = strtolower($query->sql);
+        });
+
+        Livewire::test(PinterestBoard::class)->assertOk();
+
+        $exemptionQueries = array_filter(
+            $queries,
+            static fn (string $sql): bool => str_contains($sql, 'vendor_fee_exemptions'),
+        );
+        $this->assertCount(0, $exemptionQueries, 'Expected zero queries on vendor_fee_exemptions when global paywall is disabled.');
+
+        // Paywall global ligado: vinculado isento acessa sem pagar; não vinculado segue bloqueado
+        PlatformSetting::current()->update(['paywall_pinterest_inspirations_enabled' => true]);
+
+        Livewire::test(PinterestBoard::class)
+            ->assertSee('Isento pelo administrador')
+            ->assertSee('Paywall ativo para desbloqueio');
+
+        Livewire::test(VendorPinterestTab::class, ['token' => $linkedVendor->invite_token])
+            ->assertSee('Arranjo Terracota Especial');
+
+        Livewire::test(VendorPinterestTab::class, ['token' => $unlinkedVendor->invite_token])
+            ->assertDontSee('Arranjo Terracota Especial');
     }
 }

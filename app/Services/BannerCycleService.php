@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Exceptions\BannerCycleFullException;
 use App\Models\BannerCycle;
 use App\Models\BannerSubmission;
+use App\Models\VendorFeeExemption;
 use App\Models\VendorProfile;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -48,18 +49,25 @@ class BannerCycleService
                 ->count();
 
             $hasSlot = $activeCount < $lockedCycle->effectiveMaxSlots();
+            $isFeeExempt = $vendor->hasFeeExemption(VendorFeeExemption::TYPE_BANNER_CYCLE);
 
             if ($existing !== null) {
                 $nextStatus = $existing->status === BannerSubmission::STATUS_REJECTED
                     ? ($hasSlot ? BannerSubmission::STATUS_PENDING : BannerSubmission::STATUS_WAITLIST)
                     : $existing->status;
 
-                $existing->update([
+                $updatePayload = [
                     'headline' => $headline,
                     'banner_image_url' => $bannerImageUrl,
                     'cta_link' => $ctaLink,
                     'status' => $nextStatus,
-                ]);
+                ];
+
+                if ($existing->status !== BannerSubmission::STATUS_ACTIVE) {
+                    $updatePayload['is_fee_exempt'] = $isFeeExempt;
+                }
+
+                $existing->update($updatePayload);
 
                 return $existing->fresh();
             }
@@ -71,6 +79,7 @@ class BannerCycleService
                 'banner_image_url' => $bannerImageUrl,
                 'cta_link' => $ctaLink,
                 'status' => $hasSlot ? BannerSubmission::STATUS_PENDING : BannerSubmission::STATUS_WAITLIST,
+                'is_fee_exempt' => $isFeeExempt,
             ]);
         });
     }
@@ -139,7 +148,7 @@ class BannerCycleService
             $lockedSubmission->update([
                 'status' => BannerSubmission::STATUS_ACTIVE,
                 'slot_number' => $assignedSlot,
-                'paid_at' => $lockedSubmission->paid_at ?? now(),
+                'paid_at' => $lockedSubmission->is_fee_exempt ? null : ($lockedSubmission->paid_at ?? now()),
             ]);
 
             return $lockedSubmission->fresh();

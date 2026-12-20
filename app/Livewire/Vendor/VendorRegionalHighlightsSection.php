@@ -5,6 +5,7 @@ namespace App\Livewire\Vendor;
 use App\Features\BetaShowcaseHighlights;
 use App\Models\PlatformSetting;
 use App\Models\User;
+use App\Models\VendorFeeExemption;
 use App\Models\VendorProfile;
 use App\Models\VendorRegionalHighlight;
 use App\Services\VendorHighlightService;
@@ -82,7 +83,7 @@ class VendorRegionalHighlightsSection extends Component
         }
 
         return $user->vendorProfile()
-            ->with(['serviceRegions', 'regionalHighlights'])
+            ->with(['serviceRegions', 'regionalHighlights', 'activeFeeExemptions'])
             ->first();
     }
 
@@ -131,6 +132,7 @@ class VendorRegionalHighlightsSection extends Component
             'regionSlugs' => $regionSlugs,
             'highlightsBySlug' => $highlightsBySlug,
             'monthlyPrice' => $this->monthlyPrice,
+            'highlightExemption' => $profile?->activeFeeExemption(VendorFeeExemption::TYPE_REGIONAL_HIGHLIGHT),
         ]);
     }
 

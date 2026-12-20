@@ -9,6 +9,7 @@ use App\Livewire\Vendor\VendorShowcase;
 use App\Models\BannerCycle;
 use App\Models\BannerSubmission;
 use App\Models\User;
+use App\Models\VendorFeeExemption;
 use App\Models\VendorPortfolioItem;
 use App\Models\VendorProfile;
 use App\Models\Wedding;
@@ -834,5 +835,94 @@ class VendorShowcaseTest extends TestCase
             $forbiddenQueries,
             'Expected zero queries on banner_cycles, banner_submissions, and vendor_regional_highlights when beta flag is disabled.',
         );
+    }
+
+    public function test_exempt_vendor_requires_instagram_oauth_hides_exemption_reason_and_avoids_n_plus_one(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $exemptWithoutOAuth = VendorProfile::factory()->create([
+            'business_name' => 'Isento Sem OAuth',
+            'state' => 'SP',
+            'city' => 'São Paulo',
+            'has_paid_portfolio' => false,
+            'portfolio_expires_at' => null,
+            'instagram_user_id' => null,
+            'instagram_verified_at' => null,
+        ]);
+        VendorFeeExemption::factory()->forFeeType(VendorFeeExemption::TYPE_VERIFIED_PORTFOLIO)->permanent()->create([
+            'vendor_profile_id' => $exemptWithoutOAuth->id,
+            'granted_by_user_id' => $admin->id,
+            'reason' => 'SEGREDO_INTERNO_PERMUTA_123',
+        ]);
+        VendorPortfolioItem::factory()->create([
+            'vendor_profile_id' => $exemptWithoutOAuth->id,
+            'is_visible' => true,
+        ]);
+
+        // Sem OAuth: 0 queries em vendor_portfolio_items e sem selo
+        $queries = [];
+        DB::listen(static function ($query) use (&$queries): void {
+            $queries[] = strtolower($query->sql);
+        });
+
+        Livewire::test(VendorShowcase::class)
+            ->call('selectRegion', 'sao-paulo-e-grande-sp')
+            ->assertSee('Isento Sem OAuth')
+            ->assertDontSeeHtml('data-verified-badge="true"')
+            ->assertDontSee('SEGREDO_INTERNO_PERMUTA_123')
+            ->assertDontSee('Isento de cobrança');
+
+        $portfolioQueries = array_filter(
+            $queries,
+            static fn (string $sql): bool => str_contains($sql, 'vendor_portfolio_items'),
+        );
+        $this->assertCount(0, $portfolioQueries);
+
+        // Com OAuth: exibe selo e portfólio sem vazar texto de isenção ou motivo interno
+        $exemptWithOAuth = VendorProfile::factory()->create([
+            'business_name' => 'Estúdio Aurora',
+            'state' => 'SP',
+            'city' => 'São Paulo',
+            'has_paid_portfolio' => false,
+            'portfolio_expires_at' => null,
+            'instagram_user_id' => 'ig_exempt_ok_99',
+            'instagram_verified_at' => now(),
+            'instagram_verified_username' => '@estudio_aurora_oficial',
+        ]);
+        VendorFeeExemption::factory()->forFeeType(VendorFeeExemption::TYPE_VERIFIED_PORTFOLIO)->permanent()->create([
+            'vendor_profile_id' => $exemptWithOAuth->id,
+            'granted_by_user_id' => $admin->id,
+            'reason' => 'MOTIVO_PRIVADO_PARCEIRO_XYZ',
+        ]);
+        VendorPortfolioItem::factory()->create([
+            'vendor_profile_id' => $exemptWithOAuth->id,
+            'is_visible' => true,
+            'caption' => 'Ensaio Editorial Exclusivo',
+        ]);
+
+        $queries = [];
+        Livewire::test(VendorShowcase::class)
+            ->call('selectRegion', 'sao-paulo-e-grande-sp')
+            ->assertSee('Estúdio Aurora')
+            ->assertSeeHtml('data-verified-badge="true"')
+            ->assertSee('@estudio_aurora_oficial')
+            ->assertDontSee('MOTIVO_PRIVADO_PARCEIRO_XYZ')
+            ->assertDontSee('isento');
+
+        $exemptionQueries = array_filter(
+            $queries,
+            static fn (string $sql): bool => str_starts_with($sql, 'select')
+                && str_contains($sql, 'from "vendor_fee_exemptions"'),
+        );
+        $this->assertLessThanOrEqual(2, count($exemptionQueries), 'Fee exemptions must be eager-loaded without N+1 queries on showcase.');
+
+        // Modal público também não vaza status de isenção nem reason
+        Livewire::test(VendorDetailModal::class)
+            ->dispatch('open-vendor-details', vendorProfileId: $exemptWithOAuth->id)
+            ->assertSee('Estúdio Aurora')
+            ->assertSeeHtml('data-portfolio-gallery')
+            ->assertDontSee('MOTIVO_PRIVADO_PARCEIRO_XYZ')
+            ->assertDontSee('isento');
     }
 }

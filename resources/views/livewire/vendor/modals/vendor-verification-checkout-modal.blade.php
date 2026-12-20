@@ -9,6 +9,33 @@
         <div class="rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] p-4 text-sm text-[#6E625F]">
             Configure seu perfil profissional antes de assinar o Perfil Verificado.
         </div>
+    @elseif ($verifiedPortfolioExemption !== null)
+        <div class="rounded-2xl border border-[#5A8F7B]/35 bg-[#EBF3F0]/60 p-5 space-y-2">
+            <p class="text-xs font-semibold uppercase tracking-wider text-[#5A8F7B]">
+                Isenção Ativa
+            </p>
+            <p class="font-serif text-lg font-semibold text-[#2C2523]">
+                Isento de cobrança pelo administrador
+            </p>
+            <p class="text-sm text-[#2C2523] tabular-nums">
+                Este perfil possui isenção ativa do Perfil Verificado
+                ({{ $verifiedPortfolioExemption->isPermanent() ? 'Permanente' : 'válida até '.$verifiedPortfolioExemption->expires_at->format('d/m/Y') }}).
+                Não é necessário gerar Pix ou pagamento no cartão.
+            </p>
+            <p class="text-xs text-[#6E625F]">
+                Lembre-se de conectar sua conta do Instagram via OAuth na aba <strong>Verificado &amp; Portfólio</strong> para exibir o selo Verificado e a galeria na Vitrine.
+            </p>
+        </div>
+        @error('checkout')
+            <div role="alert" class="rounded-xl border border-[#C25E38] bg-[#F9EBE6] px-4 py-3 text-xs font-medium text-[#C25E38]">
+                {{ $message }}
+            </div>
+        @enderror
+        @if ($failureMessage !== '')
+            <div role="alert" class="rounded-xl border border-[#C25E38] bg-[#F9EBE6] px-4 py-3 text-xs font-medium text-[#C25E38]">
+                {{ $failureMessage }}
+            </div>
+        @endif
     @else
         {{-- Plan Summary --}}
         <div class="rounded-2xl border border-[#EAE0DA] bg-[#FBF9F7] p-4 space-y-2">

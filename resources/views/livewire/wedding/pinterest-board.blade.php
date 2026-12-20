@@ -241,9 +241,15 @@
                                         {{ $vendor->is_pinterest_authorized ? 'Acesso autorizado pelo casal' : 'Acesso pausado pelo casal' }}
                                     </span>
                                     @if ($settings?->paywall_pinterest_inspirations_enabled)
-                                        <span class="inline-flex items-center rounded-lg bg-[#FFFFFF] border border-[#EAE0DA] px-2.5 py-1 text-xs font-medium text-[#6E625F]">
-                                            {{ $vendor->has_paid_pinterest_unlock ? 'Desbloqueio pago ativo' : 'Paywall ativo para desbloqueio' }}
-                                        </span>
+                                        @if ($vendor->hasPinterestPaywallExemption())
+                                            <span class="inline-flex items-center rounded-lg bg-[#EBF3F0] px-2.5 py-1 text-xs font-semibold text-[#5A8F7B]">
+                                                Isento pelo administrador
+                                            </span>
+                                        @else
+                                            <span class="inline-flex items-center rounded-lg bg-[#FFFFFF] border border-[#EAE0DA] px-2.5 py-1 text-xs font-medium text-[#6E625F]">
+                                                {{ $vendor->has_paid_pinterest_unlock ? 'Desbloqueio pago ativo' : 'Paywall ativo para desbloqueio' }}
+                                            </span>
+                                        @endif
                                     @endif
                                 </div>
 

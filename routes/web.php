@@ -4,6 +4,7 @@ use App\Http\Controllers\Extension\ExtensionInspirationController;
 use App\Http\Controllers\Vendor\InstagramOAuthController;
 use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Livewire\Admin\PlatformSettings;
+use App\Livewire\Admin\VendorFeeExemptions;
 use App\Livewire\Auth\Login;
 use App\Livewire\Auth\Register;
 use App\Livewire\Dashboard\UserPanel;
@@ -81,4 +82,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/admin/configuracoes', PlatformSettings::class)
         ->middleware(EnsureUserIsAdmin::class)
         ->name('admin.settings');
+
+    Route::get('/admin/fornecedores', VendorFeeExemptions::class)
+        ->middleware(EnsureUserIsAdmin::class)
+        ->name('admin.vendors.exemptions');
 });

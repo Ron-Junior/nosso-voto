@@ -8,6 +8,7 @@ use App\Livewire\Vendor\VendorPortfolioTab;
 use App\Livewire\Vendor\VendorProfileModal;
 use App\Models\PlatformSetting;
 use App\Models\User;
+use App\Models\VendorFeeExemption;
 use App\Models\VendorPortfolioItem;
 use App\Models\VendorProfile;
 use App\Services\InstagramSyncService;
@@ -588,5 +589,76 @@ class VendorPortfolioTest extends TestCase
         $this->assertCount(2, $updateQueries);
         $this->assertSame(4, $items[4]->fresh()->display_order);
         $this->assertSame(5, $items[3]->fresh()->display_order);
+    }
+
+    public function test_verified_portfolio_exemption_unlocks_instagram_oauth_and_sync_without_paid_subscription(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $vendorUser = User::factory()->vendor()->create(['name' => 'Atelier Isento']);
+        $profile = VendorProfile::factory()->create([
+            'user_id' => $vendorUser->id,
+            'business_name' => 'Atelier Isento',
+            'has_paid_portfolio' => false,
+            'portfolio_expires_at' => null,
+            'instagram_user_id' => null,
+            'instagram_verified_at' => null,
+        ]);
+
+        VendorFeeExemption::factory()->forFeeType(VendorFeeExemption::TYPE_VERIFIED_PORTFOLIO)->permanent()->create([
+            'vendor_profile_id' => $profile->id,
+            'granted_by_user_id' => $admin->id,
+        ]);
+
+        $this->actingAs($vendorUser);
+
+        // Sem OAuth ainda não exibe selo Verificado, mas Passo 1 aparece como isento sem erro de portfolio_expires_at nulo
+        $this->assertTrue($profile->fresh()->hasActivePaidSubscription());
+        $this->assertFalse($profile->fresh()->isVerified());
+
+        Livewire::test(VendorPortfolioTab::class)
+            ->assertOk()
+            ->assertSee('Isento de cobrança pelo administrador')
+            ->assertSee('Permanente')
+            ->assertSee('Conectar Instagram')
+            ->assertDontSee('Assinar Perfil Verificado');
+
+        // Fluxo OAuth simulado liberado pela isenção
+        $redirectResponse = $this->get(route('vendor.instagram.connect'));
+        $redirectResponse->assertRedirect();
+        parse_str((string) parse_url($redirectResponse->headers->get('Location'), PHP_URL_QUERY), $query);
+
+        $this->get(route('vendor.instagram.callback', [
+            'state' => $query['state'],
+            'code' => $query['code'],
+        ]))->assertRedirect(route('vendor.dashboard', ['aba' => 'portfolio']));
+
+        $profile->refresh();
+        $this->assertTrue($profile->isVerified());
+        $this->assertGreaterThan(0, $profile->portfolioItems()->count());
+
+        // Job agendado reconhece fornecedor isento via scopeEligibleForInstagramAutoSync
+        $this->assertTrue(
+            VendorProfile::query()->eligibleForInstagramAutoSync()->whereKey($profile->id)->exists(),
+        );
+        SyncVendorInstagramPortfoliosJob::dispatchSync($profile->id);
+
+        // Revogar isenção sem assinatura paga própria oculta selo/portfólio mantendo fotos e vínculo OAuth
+        VendorFeeExemption::query()->where('vendor_profile_id', $profile->id)->update([
+            'revoked_at' => now(),
+            'revoked_by_user_id' => $admin->id,
+        ]);
+
+        $profile->refresh();
+        $this->assertFalse($profile->isVerified());
+        $this->assertTrue($profile->hasVerifiedInstagram());
+        $this->assertGreaterThan(0, $profile->portfolioItems()->count());
+
+        // Com assinatura paga própria vigente, revogar/expirar a isenção mantém perfil verificado
+        $profile->forceFill([
+            'has_paid_portfolio' => true,
+            'portfolio_expires_at' => now()->addDays(20),
+        ])->save();
+
+        $this->assertTrue($profile->fresh()->isVerified());
     }
 }

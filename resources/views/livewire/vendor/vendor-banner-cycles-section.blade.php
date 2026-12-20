@@ -51,7 +51,12 @@
                                     {{ $cycle->title }}
                                 </h3>
                                 <p class="text-xs text-[#6E625F] tabular-nums">
-                                    {{ $cycle->periodLabel() }} • {{ $cycle->duration_months }} {{ $cycle->duration_months === 1 ? 'mês' : 'meses' }} • R$ {{ number_format((float) $cycle->price, 2, ',', '.') }}
+                                    {{ $cycle->periodLabel() }} • {{ $cycle->duration_months }} {{ $cycle->duration_months === 1 ? 'mês' : 'meses' }} •
+                                    @if ($bannerExemption !== null)
+                                        <strong class="text-[#5A8F7B]">R$ 0,00 (Isento)</strong>
+                                    @else
+                                        R$ {{ number_format((float) $cycle->price, 2, ',', '.') }}
+                                    @endif
                                 </p>
                             </div>
                             <span class="inline-flex items-center rounded-lg px-2.5 py-1 text-[11px] font-semibold tabular-nums {{ $remainingSlots > 0 ? 'bg-[#EBF3F0] text-[#5A8F7B]' : 'bg-[#F9EBE6] text-[#C25E38]' }}">

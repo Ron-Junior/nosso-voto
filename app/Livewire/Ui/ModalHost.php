@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Ui;
 
+use App\Livewire\Admin\Modals\VendorFeeExemptionModal;
 use App\Livewire\Gifts\Modals\GiftItemModal;
 use App\Livewire\Vendor\Modals\BlockDatesModal;
 use App\Livewire\Vendor\Modals\ScheduleEntryModal;
@@ -25,6 +26,7 @@ class ModalHost extends Component
      * @var array<string, class-string<Component>>
      */
     public const ALLOWED_MODALS = [
+        'admin.vendor-fee-exemption' => VendorFeeExemptionModal::class,
         'gifts.item-form' => GiftItemModal::class,
         'vendor.block-dates' => BlockDatesModal::class,
         'vendor.schedule-entry' => ScheduleEntryModal::class,

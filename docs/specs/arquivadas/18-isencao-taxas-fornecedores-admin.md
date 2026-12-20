@@ -1,7 +1,7 @@
 # Spec 18 — Isenção de Taxas para Fornecedores pelo Administrador
 
-- **Status:** Em planejamento (`ativas`)
-- **Dependências:** [05-inspiracoes-pinterest-extensao-chrome-e-pwa](../arquivadas/05-inspiracoes-pinterest-extensao-chrome-e-pwa.md), [06-vitrine-regional-destaque-randomico-e-banner-ciclos](../arquivadas/06-vitrine-regional-destaque-randomico-e-banner-ciclos.md), [07-fornecedor-portfolio-pago-e-sync-instagram](../arquivadas/07-fornecedor-portfolio-pago-e-sync-instagram.md), [14-vitrine-por-regioes-multiplas-e-destaque-por-praca](../arquivadas/14-vitrine-por-regioes-multiplas-e-destaque-por-praca.md), [16-feature-flag-beta-banner-e-destaque-vitrine](../arquivadas/16-feature-flag-beta-banner-e-destaque-vitrine.md), [17-fornecedor-verificado-instagram-e-checkout](17-fornecedor-verificado-instagram-e-checkout.md)
+- **Status:** Concluída (`arquivadas`)
+- **Dependências:** [05-inspiracoes-pinterest-extensao-chrome-e-pwa](../arquivadas/05-inspiracoes-pinterest-extensao-chrome-e-pwa.md), [06-vitrine-regional-destaque-randomico-e-banner-ciclos](../arquivadas/06-vitrine-regional-destaque-randomico-e-banner-ciclos.md), [07-fornecedor-portfolio-pago-e-sync-instagram](../arquivadas/07-fornecedor-portfolio-pago-e-sync-instagram.md), [14-vitrine-por-regioes-multiplas-e-destaque-por-praca](../arquivadas/14-vitrine-por-regioes-multiplas-e-destaque-por-praca.md), [16-feature-flag-beta-banner-e-destaque-vitrine](../arquivadas/16-feature-flag-beta-banner-e-destaque-vitrine.md), [17-fornecedor-verificado-instagram-e-checkout](../arquivadas/17-fornecedor-verificado-instagram-e-checkout.md)
 
 ## 1. Objetivo
 Permitir que administradores concedam **isenção de taxas** a fornecedores específicos da plataforma (ex.: parceiros fundadores, permutas, contas de teste ou campanhas comerciais), com:
@@ -334,11 +334,11 @@ docker compose exec -T vite npm run build
 ---
 
 ## 7. Critérios de Aceite
-- [ ] Migrations criam `vendor_fee_exemptions` com índice único parcial `(vendor_profile_id, fee_type) WHERE revoked_at IS NULL` e adicionam `banner_submissions.is_fee_exempt`.
-- [ ] Admin gerencia isenções em `/admin/fornecedores` (sidebar desktop + `<x-admin.nav-tabs />`) com busca, filtros, paginação, KPIs em `@island`, motivo interno e modal sob demanda `admin.vendor-fee-exemption` via `ModalHost` (`403` para não-admins).
-- [ ] Modal oferece seleção granular dos 4 módulos, atalho Alpine.js *"Isentar de todas / Desmarcar todas"*, prazos rápidos (`Permanente`, `+30 dias`, `+90 dias`, `+1 ano`) e histórico recente de auditoria via `#[Computed]`.
-- [ ] Isenção de `verified_portfolio` dispensa apenas a assinatura mensal: continua exigindo OAuth do Instagram (Spec 17), bloqueia cobrança duplicada no checkout e preserva assinatura paga própria em caso de revogação.
-- [ ] Isenções de `regional_highlight` e `banner_cycle` respeitam `BetaShowcaseHighlights` (Spec 16), teto anti-abuso de 30 dias em destaque (`price_paid = 0.00`), limite rígido de 5 vagas e snapshot `is_fee_exempt = true` (`paid_at = null`) no banner.
-- [ ] Isenção de `pinterest_paywall` libera automaticamente o moodboard para `WeddingVendor` vinculado mesmo com paywall global ligado, executando 0 queries extras quando o paywall está desligado.
-- [ ] Vitrine pública (`/vitrine`, `/vitrine/{slug}`) nunca expõe status de isenção nem `reason`, mantém 0 queries em `vendor_portfolio_items` para não verificados e não possui N+1 em `vendor_fee_exemptions`.
-- [ ] Suíte de testes (`VendorFeeExemptionsTest` e módulos integrados), Pint e build Vite passam sem erros no ambiente Docker.
+- [x] Migrations criam `vendor_fee_exemptions` com índice único parcial `(vendor_profile_id, fee_type) WHERE revoked_at IS NULL` e adicionam `banner_submissions.is_fee_exempt`.
+- [x] Admin gerencia isenções em `/admin/fornecedores` (sidebar desktop + `<x-admin.nav-tabs />`) com busca, filtros, paginação, KPIs em `@island`, motivo interno e modal sob demanda `admin.vendor-fee-exemption` via `ModalHost` (`403` para não-admins).
+- [x] Modal oferece seleção granular dos 4 módulos, atalho Alpine.js *"Isentar de todas / Desmarcar todas"*, prazos rápidos (`Permanente`, `+30 dias`, `+90 dias`, `+1 ano`) e histórico recente de auditoria via `#[Computed]`.
+- [x] Isenção de `verified_portfolio` dispensa apenas a assinatura mensal: continua exigindo OAuth do Instagram (Spec 17), bloqueia cobrança duplicada no checkout e preserva assinatura paga própria em caso de revogação.
+- [x] Isenções de `regional_highlight` e `banner_cycle` respeitam `BetaShowcaseHighlights` (Spec 16), teto anti-abuso de 30 dias em destaque (`price_paid = 0.00`), limite rígido de 5 vagas e snapshot `is_fee_exempt = true` (`paid_at = null`) no banner.
+- [x] Isenção de `pinterest_paywall` libera automaticamente o moodboard para `WeddingVendor` vinculado mesmo com paywall global ligado, executando 0 queries extras quando o paywall está desligado.
+- [x] Vitrine pública (`/vitrine`, `/vitrine/{slug}`) nunca expõe status de isenção nem `reason`, mantém 0 queries em `vendor_portfolio_items` para não verificados e não possui N+1 em `vendor_fee_exemptions`.
+- [x] Suíte de testes (`VendorFeeExemptionsTest` e módulos integrados), Pint e build Vite passam sem erros no ambiente Docker.

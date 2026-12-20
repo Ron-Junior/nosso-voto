@@ -14,6 +14,7 @@ use App\Models\BannerCycle;
 use App\Models\BannerSubmission;
 use App\Models\PlatformSetting;
 use App\Models\User;
+use App\Models\VendorFeeExemption;
 use App\Models\VendorProfile;
 use App\Services\BannerCycleService;
 use App\Services\VendorHighlightService;
@@ -441,5 +442,101 @@ class BannerCyclesAndMonetizationTest extends TestCase
         $bannerComponent
             ->call('submitToBannerCycle')
             ->assertForbidden();
+    }
+
+    public function test_regional_highlight_and_banner_cycle_exemptions_enforce_anti_abuse_slot_caps_and_beta_flag(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $vendorUser = User::factory()->vendor()->create();
+        $profile = VendorProfile::factory()->create([
+            'user_id' => $vendorUser->id,
+            'state' => 'SP',
+            'city' => 'Campinas',
+        ]);
+
+        VendorFeeExemption::factory()->forFeeType(VendorFeeExemption::TYPE_REGIONAL_HIGHLIGHT)->expiringIn(12)->create([
+            'vendor_profile_id' => $profile->id,
+            'granted_by_user_id' => $admin->id,
+        ]);
+        VendorFeeExemption::factory()->forFeeType(VendorFeeExemption::TYPE_BANNER_CYCLE)->permanent()->create([
+            'vendor_profile_id' => $profile->id,
+            'granted_by_user_id' => $admin->id,
+        ]);
+
+        $this->actingAs($vendorUser);
+
+        // Beta desligada continua bloqueando mesmo com isenção ativa
+        BetaShowcaseHighlights::deactivate();
+        Livewire::test(VendorRegionalHighlightsSection::class)->assertForbidden();
+        Livewire::test(VendorBannerCyclesSection::class)->assertForbidden();
+
+        // Ativa Beta
+        BetaShowcaseHighlights::activate();
+
+        $highlightService = app(VendorHighlightService::class);
+        $highlight = $highlightService->activateForRegion($profile, 'campinas-e-regiao');
+
+        $this->assertSame('0.00', (string) $highlight->price_paid);
+        $exemptionExpiry = $profile->activeFeeExemption(VendorFeeExemption::TYPE_REGIONAL_HIGHLIGHT)->expires_at;
+        $this->assertSame($exemptionExpiry->toDateTimeString(), $highlight->expires_at->toDateTimeString());
+
+        // Tentar empilhar +30 dias novamente é recusado
+        try {
+            $highlightService->activateForRegion($profile, 'campinas-e-regiao');
+            $this->fail('Expected InvalidArgumentException when trying to extend exempt highlight past cap.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertStringContainsString('limite atual', $exception->getMessage());
+        }
+
+        // UI do fornecedor exibe R$ 0,00 (Isento)
+        Livewire::test(VendorRegionalHighlightsSection::class)
+            ->assertSee('R$ 0,00 (Isento)');
+
+        // Banner Cycle: grava is_fee_exempt = true e mantém paid_at = null ao ativar
+        $cycle = BannerCycle::factory()->forRegion('campinas-e-regiao')->create([
+            'is_active' => true,
+            'max_slots' => 5,
+            'starts_at' => now()->subDay(),
+            'ends_at' => now()->addMonths(2),
+        ]);
+
+        $bannerService = app(BannerCycleService::class);
+        $submission = $bannerService->submitVendor($cycle, $profile, [
+            'headline' => 'Banner Isento Campinas',
+        ]);
+
+        $this->assertTrue($submission->is_fee_exempt);
+        $this->assertNull($submission->paid_at);
+
+        $activated = $bannerService->activateSubmission($submission);
+        $this->assertSame(BannerSubmission::STATUS_ACTIVE, $activated->status);
+        $this->assertTrue($activated->is_fee_exempt);
+        $this->assertNull($activated->paid_at);
+
+        // Limite rígido de 5 vagas continua valendo para fornecedor isento
+        $otherVendors = VendorProfile::factory()->count(4)->create([
+            'state' => 'SP',
+            'city' => 'Campinas',
+        ]);
+        foreach ($otherVendors as $otherVendor) {
+            $otherSub = $bannerService->submitVendor($cycle, $otherVendor, ['headline' => 'Outro']);
+            $bannerService->activateSubmission($otherSub);
+        }
+
+        $sixthVendor = VendorProfile::factory()->create(['state' => 'SP', 'city' => 'Campinas']);
+        VendorFeeExemption::factory()->forFeeType(VendorFeeExemption::TYPE_BANNER_CYCLE)->permanent()->create([
+            'vendor_profile_id' => $sixthVendor->id,
+            'granted_by_user_id' => $admin->id,
+        ]);
+
+        $sixthSubmission = $bannerService->submitVendor($cycle, $sixthVendor, ['headline' => 'Sexto Isento']);
+        $this->assertSame(BannerSubmission::STATUS_WAITLIST, $sixthSubmission->status);
+        $this->assertTrue($sixthSubmission->is_fee_exempt);
+
+        // Admin visualiza badge "Isento de taxa"
+        $this->actingAs($admin);
+        Livewire::test(BannerCyclesManager::class)
+            ->assertSee('Banner Isento Campinas')
+            ->assertSee('Isento de taxa');
     }
 }

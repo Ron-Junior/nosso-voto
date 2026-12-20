@@ -72,7 +72,7 @@ class VendorDetailModal extends Component
             return null;
         }
 
-        $relations = ['serviceRegions'];
+        $relations = ['serviceRegions', 'activeFeeExemptions'];
 
         if (BetaShowcaseHighlights::isEnabled()) {
             $relations[] = 'activeRegionalHighlights';

@@ -254,6 +254,11 @@
                                                     • Vaga #{{ $submission->slot_number }}
                                                 @endif
                                             </span>
+                                            @if ($submission->is_fee_exempt)
+                                                <span class="inline-flex items-center rounded-lg bg-[#EBF3F0] px-2.5 py-0.5 text-[11px] font-semibold text-[#5A8F7B]">
+                                                    Isento de taxa
+                                                </span>
+                                            @endif
                                             @if ($submission->vendorProfile !== null)
                                                 <span class="text-xs text-[#6E625F]">
                                                     Sede: {{ $submission->vendorProfile->city }} - {{ $submission->vendorProfile->state }}

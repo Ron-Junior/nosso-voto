@@ -199,11 +199,17 @@ class PinterestBoard extends Component
             return collect();
         }
 
-        return $wedding->vendors()
+        $vendors = $wedding->vendors()
             ->whereIn('category', WeddingVendor::pinterestMoodboardVendorCategories())
             ->orderBy('category')
             ->orderBy('vendor_name')
             ->get();
+
+        if ($vendors->isNotEmpty() && PlatformSetting::current()->paywall_pinterest_inspirations_enabled) {
+            $vendors->load('vendorProfile.activeFeeExemptions');
+        }
+
+        return $vendors;
     }
 
     #[Computed]

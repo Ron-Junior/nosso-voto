@@ -262,7 +262,7 @@ class VendorShowcase extends Component
 
         $vendorQuery = VendorProfile::query()
             ->select('vendor_profiles.*')
-            ->with(['serviceRegions']);
+            ->with(['serviceRegions', 'activeFeeExemptions']);
 
         if ($highlightsEnabled) {
             $vendorQuery->withHighlightFlagForRegion($regionSlug);

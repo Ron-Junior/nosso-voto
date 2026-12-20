@@ -17,7 +17,7 @@ class InviteTokenAccessResolver
     {
         if (! array_key_exists($token, $this->resolved)) {
             $vendor = WeddingVendor::query()
-                ->with('wedding')
+                ->with(['wedding', 'vendorProfile.activeFeeExemptions'])
                 ->where('invite_token', $token)
                 ->firstOrFail();
 

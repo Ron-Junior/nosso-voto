@@ -244,6 +244,15 @@ class WeddingVendor extends Model
         return $this->pinterestCategories() !== [];
     }
 
+    public function hasPinterestPaywallExemption(?CarbonInterface $at = null): bool
+    {
+        if ($this->vendor_profile_id === null) {
+            return false;
+        }
+
+        return $this->vendorProfile?->hasFeeExemption(VendorFeeExemption::TYPE_PINTEREST_PAYWALL, $at) === true;
+    }
+
     public function requiresPinterestPaywallUnlock(?PlatformSetting $setting = null): bool
     {
         if (! $this->supportsPinterestMoodboard() || ! $this->is_pinterest_authorized) {
@@ -252,7 +261,11 @@ class WeddingVendor extends Model
 
         $activeSetting = $setting ?? PlatformSetting::current();
 
-        return $activeSetting->paywall_pinterest_inspirations_enabled && ! $this->has_paid_pinterest_unlock;
+        if (! $activeSetting->paywall_pinterest_inspirations_enabled || $this->has_paid_pinterest_unlock) {
+            return false;
+        }
+
+        return ! $this->hasPinterestPaywallExemption();
     }
 
     public function canViewPinterestInspirations(?PlatformSetting $setting = null): bool

@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'status',
     'slot_number',
     'paid_at',
+    'is_fee_exempt',
 ])]
 class BannerSubmission extends Model
 {
@@ -159,6 +160,7 @@ class BannerSubmission extends Model
         return [
             'slot_number' => 'integer',
             'paid_at' => 'datetime',
+            'is_fee_exempt' => 'boolean',
         ];
     }
 }

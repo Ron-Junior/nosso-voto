@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Exceptions\PaymentGatewayException;
 use App\Models\PlatformSetting;
 use App\Models\User;
+use App\Models\VendorFeeExemption;
 use App\Models\VendorProfile;
 use App\Models\VendorVerificationOrder;
 use App\Services\Payments\Data\PaymentResult;
@@ -61,6 +62,10 @@ class VendorVerificationService
      */
     public function createPixOrder(VendorProfile $profile, User $user, array $payerData = []): VendorVerificationOrder
     {
+        if ($profile->hasFeeExemption(VendorFeeExemption::TYPE_VERIFIED_PORTFOLIO)) {
+            throw new InvalidArgumentException('Este perfil possui isenção ativa do Perfil Verificado concedida pelo administrador e não precisa realizar pagamento.');
+        }
+
         $amount = $this->monthlyPrice();
         $payerEmail = $this->resolvePayerEmail($payerData['payer_email'] ?? $user->email);
 
@@ -110,6 +115,10 @@ class VendorVerificationService
      */
     public function createCardOrder(VendorProfile $profile, User $user, array $cardPayload): VendorVerificationOrder
     {
+        if ($profile->hasFeeExemption(VendorFeeExemption::TYPE_VERIFIED_PORTFOLIO)) {
+            throw new InvalidArgumentException('Este perfil possui isenção ativa do Perfil Verificado concedida pelo administrador e não precisa realizar pagamento.');
+        }
+
         $this->assertPciSafePayload($cardPayload);
 
         $cardToken = trim((string) ($cardPayload['card_token'] ?? ''));
@@ -293,7 +302,10 @@ class VendorVerificationService
                 ->firstOrFail();
 
             $now = now();
-            $periodStartsAt = $lockedProfile->hasActivePaidSubscription($now) && $lockedProfile->portfolio_expires_at !== null
+            $hasActivePaidCycle = $lockedProfile->has_paid_portfolio
+                && $lockedProfile->portfolio_expires_at !== null
+                && $lockedProfile->portfolio_expires_at->greaterThan($now);
+            $periodStartsAt = $hasActivePaidCycle
                 ? $lockedProfile->portfolio_expires_at->copy()
                 : $now->copy();
             $planDays = max(1, (int) ($lockedOrder->plan_days ?: VendorVerificationOrder::DEFAULT_PLAN_DAYS));

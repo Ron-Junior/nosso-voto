@@ -253,12 +253,17 @@
             @if ($showcaseHighlightsEnabled)
                 @php
                     $activeHighlightsCount = $vendorProfile !== null ? $vendorProfile->activeRegionalHighlights->count() : 0;
+                    $hasHighlightExemption = $vendorProfile !== null && $vendorProfile->hasFeeExemption(\App\Models\VendorFeeExemption::TYPE_REGIONAL_HIGHLIGHT);
                 @endphp
                 <article class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 space-y-3 flex flex-col justify-between">
                     <div class="space-y-1.5">
                         <div class="flex items-center justify-between gap-2">
                             <span class="text-xs font-semibold uppercase tracking-wider text-[#6E625F]">Destaque por Praça</span>
-                            @if ($activeHighlightsCount > 0)
+                            @if ($hasHighlightExemption)
+                                <span class="inline-flex items-center rounded-full bg-[#EBF3F0] px-2.5 py-0.5 text-[11px] font-semibold text-[#5A8F7B]">
+                                    Isento
+                                </span>
+                            @elseif ($activeHighlightsCount > 0)
                                 <span class="inline-flex items-center rounded-full bg-[#EBF3F0] px-2.5 py-0.5 text-[11px] font-semibold text-[#5A8F7B] tabular-nums">
                                     {{ $activeHighlightsCount }} {{ $activeHighlightsCount === 1 ? 'praça ativa' : 'praças ativas' }}
                                 </span>
@@ -270,7 +275,7 @@
                         </div>
 
                         <h2 class="font-serif text-lg font-semibold text-[#2C2523] tabular-nums">
-                            R$ {{ number_format((float) $settings->regional_highlight_monthly_price, 2, ',', '.') }}/mês
+                            {{ $hasHighlightExemption ? 'R$ 0,00 (Isento)' : 'R$ '.number_format((float) $settings->regional_highlight_monthly_price, 2, ',', '.').'/mês' }}
                         </h2>
 
                         <p class="text-sm text-[#6E625F]">
@@ -296,8 +301,10 @@
             {{-- Perfil Verificado & Banner Info --}}
             @php
                 $overviewVerified = $vendorProfile !== null && $vendorProfile->isVerified();
+                $overviewVerifiedExemption = $vendorProfile !== null && $vendorProfile->hasFeeExemption(\App\Models\VendorFeeExemption::TYPE_VERIFIED_PORTFOLIO);
+                $overviewBannerExemption = $vendorProfile !== null && $vendorProfile->hasFeeExemption(\App\Models\VendorFeeExemption::TYPE_BANNER_CYCLE);
                 $overviewSubscriptionActive = $vendorProfile !== null && $vendorProfile->hasActivePaidSubscription();
-                $overviewPortfolioExpired = $vendorProfile !== null && $vendorProfile->hasExpiredPaidPortfolio();
+                $overviewPortfolioExpired = $vendorProfile !== null && ! $overviewVerifiedExemption && $vendorProfile->hasExpiredPaidPortfolio();
             @endphp
             <article class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 space-y-3 {{ $showcaseHighlightsEnabled ? 'sm:col-span-2 lg:col-span-1' : '' }} flex flex-col justify-between">
                 <div class="space-y-1.5">
@@ -324,11 +331,19 @@
                         @endif
                     </div>
                     <h2 class="font-serif text-lg font-semibold text-[#2C2523] tabular-nums">
-                        Verificado R$ {{ number_format((float) $settings->portfolio_monthly_price, 2, ',', '.') }}/mês
+                        @if ($overviewVerifiedExemption)
+                            Verificado Isento
+                        @else
+                            Verificado R$ {{ number_format((float) $settings->portfolio_monthly_price, 2, ',', '.') }}/mês
+                        @endif
                     </h2>
                     <p class="text-sm text-[#6E625F] tabular-nums">
                         @if ($showcaseHighlightsEnabled)
-                            Banner em ciclos de {{ $settings->banner_cycle_months }} meses (máx. {{ min((int) $settings->banner_max_slots, \App\Models\BannerCycle::HARD_MAX_SLOTS) }} vagas) por R$ {{ number_format((float) $settings->banner_cycle_price, 2, ',', '.') }}.
+                            @if ($overviewBannerExemption)
+                                Banner em ciclos de {{ $settings->banner_cycle_months }} meses (máx. {{ min((int) $settings->banner_max_slots, \App\Models\BannerCycle::HARD_MAX_SLOTS) }} vagas) • R$ 0,00 (Isento).
+                            @else
+                                Banner em ciclos de {{ $settings->banner_cycle_months }} meses (máx. {{ min((int) $settings->banner_max_slots, \App\Models\BannerCycle::HARD_MAX_SLOTS) }} vagas) por R$ {{ number_format((float) $settings->banner_cycle_price, 2, ',', '.') }}.
+                            @endif
                         @else
                             Selo Verificado, @ oficial do Instagram e galeria de portfólio exclusiva na Vitrine.
                         @endif

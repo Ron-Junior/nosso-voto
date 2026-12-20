@@ -18,14 +18,24 @@
         </section>
     @else
         @php
+            $verifiedPortfolioExemption = $vendorProfile->activeFeeExemption(\App\Models\VendorFeeExemption::TYPE_VERIFIED_PORTFOLIO);
+            $hasVerifiedExemption = $verifiedPortfolioExemption !== null;
+            $hasOwnPaidSubscription = $vendorProfile->has_paid_portfolio
+                && $vendorProfile->portfolio_expires_at !== null
+                && $vendorProfile->portfolio_expires_at->isFuture();
             $subscriptionActive = $vendorProfile->hasActivePaidSubscription();
-            $subscriptionExpired = $vendorProfile->hasExpiredPaidPortfolio();
+            $subscriptionExpired = ! $hasVerifiedExemption && $vendorProfile->hasExpiredPaidPortfolio();
             $instagramVerified = $vendorProfile->hasVerifiedInstagram();
             $instagramTokenValid = $vendorProfile->hasConnectedInstagram();
             $instagramTokenExpired = $vendorProfile->hasExpiredInstagramToken();
             $isFullyVerified = $vendorProfile->isVerified();
             $officialHandle = $vendorProfile->officialInstagramHandle();
             $visibleItemsCount = $this->visiblePortfolioItemsCount;
+            $exemptionValidityLabel = $hasVerifiedExemption
+                ? ($verifiedPortfolioExemption->isPermanent()
+                    ? 'Permanente'
+                    : 'Válido até '.$verifiedPortfolioExemption->expires_at->format('d/m/Y'))
+                : null;
         @endphp
 
         {{-- Overall Verified Status Banner --}}
@@ -52,9 +62,17 @@
 
                     <p class="text-sm text-[#2C2523]">
                         @if ($isFullyVerified)
-                            Seu selo <strong>Verificado</strong>, o <strong>{{ $officialHandle ?? '@oficial' }}</strong> e sua galeria de portfólio estão visíveis na Vitrine até <strong class="tabular-nums">{{ $vendorProfile->portfolio_expires_at->format('d/m/Y') }}</strong>.
+                            @if ($hasVerifiedExemption && ! $hasOwnPaidSubscription)
+                                Seu selo <strong>Verificado</strong>, o <strong>{{ $officialHandle ?? '@oficial' }}</strong> e sua galeria de portfólio estão visíveis na Vitrine (isenção administrativa • <strong class="tabular-nums">{{ $exemptionValidityLabel }}</strong>).
+                            @else
+                                Seu selo <strong>Verificado</strong>, o <strong>{{ $officialHandle ?? '@oficial' }}</strong> e sua galeria de portfólio estão visíveis na Vitrine até <strong class="tabular-nums">{{ $vendorProfile->portfolio_expires_at?->format('d/m/Y') }}</strong>.
+                            @endif
                         @elseif ($subscriptionActive && ! $instagramVerified)
-                            Sua assinatura está ativa até <strong class="tabular-nums">{{ $vendorProfile->portfolio_expires_at->format('d/m/Y') }}</strong>. Conecte sua conta do Instagram via OAuth abaixo para exibir o selo Verificado e liberar seu portfólio na Vitrine.
+                            @if ($hasVerifiedExemption && ! $hasOwnPaidSubscription)
+                                Seu perfil está isento de cobrança mensal (<strong class="tabular-nums">{{ $exemptionValidityLabel }}</strong>). Conecte sua conta do Instagram via OAuth abaixo para exibir o selo Verificado e liberar seu portfólio na Vitrine.
+                            @else
+                                Sua assinatura está ativa até <strong class="tabular-nums">{{ $vendorProfile->portfolio_expires_at?->format('d/m/Y') }}</strong>. Conecte sua conta do Instagram via OAuth abaixo para exibir o selo Verificado e liberar seu portfólio na Vitrine.
+                            @endif
                         @elseif ($subscriptionExpired && $instagramVerified)
                             Seu vínculo oficial ({{ $officialHandle ?? 'Instagram' }}) e as fotos sincronizadas estão preservados. Renove a assinatura para reativar imediatamente o selo e o portfólio.
                         @else
@@ -81,9 +99,13 @@
                             Passo 1 • Assinatura Verificada
                         </span>
 
-                        @if ($subscriptionActive)
+                        @if ($hasVerifiedExemption)
                             <span class="inline-flex items-center rounded-full bg-[#EBF3F0] px-3 py-1 text-xs font-semibold text-[#5A8F7B]">
-                                Ativa até {{ $vendorProfile->portfolio_expires_at->format('d/m/Y') }}
+                                Isento de cobrança pelo administrador
+                            </span>
+                        @elseif ($subscriptionActive)
+                            <span class="inline-flex items-center rounded-full bg-[#EBF3F0] px-3 py-1 text-xs font-semibold text-[#5A8F7B]">
+                                Ativa até {{ $vendorProfile->portfolio_expires_at?->format('d/m/Y') }}
                             </span>
                         @elseif ($subscriptionExpired)
                             <span class="inline-flex items-center rounded-full bg-[#F9EBE6] px-3 py-1 text-xs font-semibold text-[#C25E38]">
@@ -98,16 +120,29 @@
 
                     <div class="space-y-1">
                         <h2 class="font-serif text-xl font-semibold text-[#2C2523]">
-                            Perfil Verificado • <span class="tabular-nums">R$ {{ number_format((float) $settings->portfolio_monthly_price, 2, ',', '.') }} / 30 dias</span>
+                            @if ($hasVerifiedExemption)
+                                Perfil Verificado • <span class="text-[#5A8F7B]">Isento</span>
+                            @else
+                                Perfil Verificado • <span class="tabular-nums">R$ {{ number_format((float) $settings->portfolio_monthly_price, 2, ',', '.') }} / 30 dias</span>
+                            @endif
                         </h2>
 
-                        @if ($subscriptionActive)
+                        @if ($hasVerifiedExemption)
+                            <p class="text-sm text-[#5A8F7B] font-medium tabular-nums">
+                                Isento de cobrança pelo administrador ({{ $exemptionValidityLabel }}). Basta concluir o Passo 2 (Instagram OAuth) para manter o selo Verificado e o portfólio ativos na Vitrine.
+                            </p>
+                            @if ($hasOwnPaidSubscription)
+                                <p class="text-xs text-[#6E625F] tabular-nums">
+                                    Você também possui uma assinatura paga própria válida até {{ $vendorProfile->portfolio_expires_at?->format('d/m/Y') }}.
+                                </p>
+                            @endif
+                        @elseif ($subscriptionActive)
                             <p class="text-sm text-[#5A8F7B] font-medium">
-                                Assinatura paga ativa até <span class="tabular-nums">{{ $vendorProfile->portfolio_expires_at->format('d/m/Y') }}</span>. Ao renovar, mais 30 dias são somados ao período atual.
+                                Assinatura paga ativa até <span class="tabular-nums">{{ $vendorProfile->portfolio_expires_at?->format('d/m/Y') }}</span>. Ao renovar, mais 30 dias são somados ao período atual.
                             </p>
                         @elseif ($subscriptionExpired)
                             <p class="text-sm text-[#C25E38]">
-                                Sua assinatura expirou em <span class="tabular-nums">{{ $vendorProfile->portfolio_expires_at->format('d/m/Y') }}</span>. Selo e galeria foram ocultados da Vitrine, mas suas fotos e vínculo OAuth permanecem salvos.
+                                Sua assinatura expirou em <span class="tabular-nums">{{ $vendorProfile->portfolio_expires_at?->format('d/m/Y') }}</span>. Selo e galeria foram ocultados da Vitrine, mas suas fotos e vínculo OAuth permanecem salvos.
                             </p>
                         @else
                             <p class="text-sm text-[#6E625F]">
@@ -117,19 +152,25 @@
                     </div>
                 </div>
 
-                <div class="flex flex-col sm:flex-row flex-wrap gap-2.5 pt-2">
-                    <button type="button"
-                            @click="$dispatch('open-modal', { modal: 'vendor.verification-checkout', title: 'Assinar Perfil Verificado', maxWidth: 'lg' })"
-                            class="flex-1 inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-5 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors cursor-pointer">
-                        @if ($subscriptionActive)
-                            Renovar Perfil Verificado
-                        @elseif ($subscriptionExpired)
-                            Reativar Perfil Verificado
-                        @else
-                            Assinar Perfil Verificado
-                        @endif
-                    </button>
-                </div>
+                @if ($hasVerifiedExemption)
+                    <div class="rounded-xl border border-[#5A8F7B]/30 bg-[#EBF3F0]/60 px-4 py-3 text-xs font-medium text-[#5A8F7B]">
+                        Nenhuma cobrança mensal é necessária enquanto a isenção estiver ativa.
+                    </div>
+                @else
+                    <div class="flex flex-col sm:flex-row flex-wrap gap-2.5 pt-2">
+                        <button type="button"
+                                @click="$dispatch('open-modal', { modal: 'vendor.verification-checkout', title: 'Assinar Perfil Verificado', maxWidth: 'lg' })"
+                                class="flex-1 inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-5 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors cursor-pointer">
+                            @if ($subscriptionActive)
+                                Renovar Perfil Verificado
+                            @elseif ($subscriptionExpired)
+                                Reativar Perfil Verificado
+                            @else
+                                Assinar Perfil Verificado
+                            @endif
+                        </button>
+                    </div>
+                @endif
             </section>
 
             {{-- Passo 2: Verificação Instagram (OAuth) --}}
