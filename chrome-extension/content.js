@@ -10,6 +10,7 @@
     MESSAGE_TYPES,
     normalizePinterestKey,
     inferTypeFromUrl,
+    formatCategoriesLabel,
     escapeHtml,
   } = Shared;
 
@@ -145,8 +146,8 @@
     if (saved) {
       button.classList.add('is-saved');
       button.textContent = '✓ Salvo • Remover';
-      const categoryLabel = saved.category_label || saved.category || 'Moodboard';
-      button.title = `Salvo em ${categoryLabel} — clique para remover do Nosso Voto`;
+      const categoriesLabel = formatCategoriesLabel(saved, currentState.categories);
+      button.title = `Salvo em ${categoriesLabel} — clique para remover do Nosso Voto`;
     } else {
       button.classList.remove('is-saved');
       button.textContent = 'Salvar no Nosso Voto';
@@ -262,10 +263,10 @@
     }
 
     const categories = currentState.categories || DEFAULT_CATEGORIES;
-    let selectedCategory = '';
+    const selectedCategories = new Set();
 
     const categoryButtonsHtml = categories.map((cat) => (
-      `<button type="button" class="nv-clip-cat-btn" data-category="${escapeHtml(cat.key)}">${escapeHtml(cat.label)}</button>`
+      `<button type="button" class="nv-clip-cat-btn" data-category="${escapeHtml(cat.key)}" aria-pressed="false">${escapeHtml(cat.label)}</button>`
     )).join('');
 
     popover.innerHTML = `
@@ -273,8 +274,11 @@
         <p class="nv-clip-popover-title">Salvar no Nosso Voto</p>
         <button type="button" class="nv-clip-close" aria-label="Fechar">×</button>
       </div>
-      <label class="nv-clip-label">Escolha a categoria</label>
-      <div class="nv-clip-categories">
+      <div class="nv-clip-label-row">
+        <label class="nv-clip-label">Escolha uma ou mais categorias</label>
+        <span class="nv-clip-count" id="nv-clip-count">0 selecionadas</span>
+      </div>
+      <div class="nv-clip-categories" role="group" aria-label="Categorias da inspiração">
         ${categoryButtonsHtml}
       </div>
       <label class="nv-clip-label" for="nv-clip-title">Título</label>
@@ -290,36 +294,48 @@
     const titleInput = popover.querySelector('#nv-clip-title');
     const notesInput = popover.querySelector('#nv-clip-notes');
     const statusEl = popover.querySelector('#nv-clip-status');
+    const countEl = popover.querySelector('#nv-clip-count');
     const submitBtn = popover.querySelector('.nv-clip-submit');
     const closeBtn = popover.querySelector('.nv-clip-close');
     const catButtons = Array.from(popover.querySelectorAll('.nv-clip-cat-btn'));
 
     titleInput.value = pinData.title || '';
 
-    const updateActiveCategory = () => {
+    const updateActiveCategories = () => {
+      const count = selectedCategories.size;
       catButtons.forEach((btn) => {
-        btn.classList.toggle('is-active', btn.dataset.category === selectedCategory);
+        const isActive = selectedCategories.has(btn.dataset.category);
+        btn.classList.toggle('is-active', isActive);
+        btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
       });
-      submitBtn.disabled = !selectedCategory;
+      countEl.textContent = count === 1 ? '1 selecionada' : `${count} selecionadas`;
+      submitBtn.disabled = count === 0;
+      submitBtn.textContent = count > 1 ? `Salvar em ${count} áreas` : 'Salvar Inspiração';
     };
 
-    updateActiveCategory();
+    updateActiveCategories();
 
     catButtons.forEach((btn) => {
       btn.addEventListener('click', () => {
-        selectedCategory = btn.dataset.category;
+        const catKey = btn.dataset.category;
+        if (selectedCategories.has(catKey)) {
+          selectedCategories.delete(catKey);
+        } else {
+          selectedCategories.add(catKey);
+        }
         statusEl.className = 'nv-clip-status';
         statusEl.textContent = '';
-        updateActiveCategory();
+        updateActiveCategories();
       });
     });
 
     closeBtn.addEventListener('click', removeExistingPopover);
 
     submitBtn.addEventListener('click', async () => {
-      if (!selectedCategory) {
+      const chosenCategories = Array.from(selectedCategories);
+      if (chosenCategories.length === 0) {
         statusEl.className = 'nv-clip-status is-error';
-        statusEl.textContent = 'Escolha uma categoria antes de salvar.';
+        statusEl.textContent = 'Escolha pelo menos uma categoria antes de salvar.';
         return;
       }
 
@@ -331,7 +347,7 @@
       const result = await sendRuntimeMessage({
         type: MESSAGE_TYPES.SAVE_INSPIRATION,
         payload: {
-          category: selectedCategory,
+          categories: chosenCategories,
           type: pinData.type,
           title: titleInput.value.trim(),
           pinterest_url: pinData.pinterest_url,
@@ -340,8 +356,7 @@
         },
       });
 
-      submitBtn.disabled = !selectedCategory;
-      submitBtn.textContent = 'Salvar Inspiração';
+      updateActiveCategories();
 
       if (result.ok) {
         await hydrateStateFromStorage();

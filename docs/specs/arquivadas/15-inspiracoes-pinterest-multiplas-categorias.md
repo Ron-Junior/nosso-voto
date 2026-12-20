@@ -1,6 +1,6 @@
 # Spec 15 — Inspirações do Pinterest: Múltiplas Categorias por Referência
 
-- **Status:** Em planejamento (`ativas`)
+- **Status:** Concluída (`arquivadas`)
 - **Dependências:** [10-inspiracoes-pinterest-categoria-fotografia](../arquivadas/10-inspiracoes-pinterest-categoria-fotografia.md), [13-extensao-chrome-autenticacao-sessao-persistencia-e-remocao](../arquivadas/13-extensao-chrome-autenticacao-sessao-persistencia-e-remocao.md)
 
 ## 1. Objetivo
@@ -107,11 +107,11 @@ Seguindo o mesmo padrão já adotado em `vendor_profiles` (`database/migrations/
 
 ## 5. Critérios de Aceite & Testes
 - **Organização dos Testes:** ampliar a suíte existente em `tests/Feature/Wedding/PinterestInspirationsTest.php` (nunca criar um arquivo de teste separado por spec) e manter `DemoSeedersTest` verde.
-- [ ] **Migration & Model:** coluna `categories` JSONB + índice GIN aplicados com backfill automático dos registros existentes e sincronia bidirecional `category`/`categories` em `PinterestInspiration` (incluindo helpers e scopes `forCategory`/`forAnyCategory`).
-- [ ] **Painel Web (`InspirationFormModal`):** criação e edição com múltiplas categorias persistem sem duplicação, validando array vazio e slugs inválidos.
-- [ ] **Board & Performance (`PinterestBoard`):** item com múltiplas categorias aparece e soma `+1` em cada aba correspondente, mantém `totalCount` distinto em `Todas`, preserva `<= 3` queries no carregamento inicial e `0` queries em `wedding_vendors` ao filtrar (`DB::listen()`).
-- [ ] **PWA Share Target (`PwaShareTarget`):** permite selecionar e salvar múltiplas categorias em `/compartilhar-pin`, validando seleção vazia e exibindo todas as áreas na confirmação e no toast.
-- [ ] **Acesso Segmentado (`VendorPinterestTab` & `VendorWeddingAccess`):** visibilidade cruzada sem cards duplicados, contagem distinta no cabeçalho/abas/paywall, destaque visual das categorias da especialidade e isolamento estrito de categorias fora do escopo.
-- [ ] **APIs & Sessão da Extensão:** `POST /api/v1/inspirations/clip`, `GET /api/extension/session`, `POST /api/extension/inspirations` e `PATCH /api/extension/inspirations/{id}` suportam múltiplas categorias, compatibilidade legada com `category` único, idempotência por chave normalizada e isolamento entre casais (`401`/`403`/`404`/`422`).
-- [ ] **Extensão Chrome MV3:** arquivos em `chrome-extension/` passam em `node --check` e assertions estruturais cobrindo multi-seleção no popover/popup, tooltip completo e `NV_UPDATE_INSPIRATION`.
-- [ ] **Qualidade & Build:** `php artisan migrate --force`, `php artisan test`, `./vendor/bin/pint --test` e `npm run build` (via containers `app` e `vite`) passam sem erros.
+- [x] **Migration & Model:** coluna `categories` JSONB + índice GIN aplicados com backfill automático dos registros existentes e sincronia bidirecional `category`/`categories` em `PinterestInspiration` (incluindo helpers e scopes `forCategory`/`forAnyCategory`).
+- [x] **Painel Web (`InspirationFormModal`):** criação e edição com múltiplas categorias persistem sem duplicação, validando array vazio e slugs inválidos.
+- [x] **Board & Performance (`PinterestBoard`):** item com múltiplas categorias aparece e soma `+1` em cada aba correspondente, mantém `totalCount` distinto em `Todas`, preserva `<= 3` queries no carregamento inicial e `0` queries em `wedding_vendors` ao filtrar (`DB::listen()`).
+- [x] **PWA Share Target (`PwaShareTarget`):** permite selecionar e salvar múltiplas categorias em `/compartilhar-pin`, validando seleção vazia e exibindo todas as áreas na confirmação e no toast.
+- [x] **Acesso Segmentado (`VendorPinterestTab` & `VendorWeddingAccess`):** visibilidade cruzada sem cards duplicados, contagem distinta no cabeçalho/abas/paywall, destaque visual das categorias da especialidade e isolamento estrito de categorias fora do escopo.
+- [x] **APIs & Sessão da Extensão:** `POST /api/v1/inspirations/clip`, `GET /api/extension/session`, `POST /api/extension/inspirations` e `PATCH /api/extension/inspirations/{id}` suportam múltiplas categorias, compatibilidade legada com `category` único, idempotência por chave normalizada e isolamento entre casais (`401`/`403`/`404`/`422`).
+- [x] **Extensão Chrome MV3:** arquivos em `chrome-extension/` passam em `node --check` e assertions estruturais cobrindo multi-seleção no popover/popup, tooltip completo e `NV_UPDATE_INSPIRATION`.
+- [x] **Qualidade & Build:** `php artisan migrate --force`, `php artisan test`, `./vendor/bin/pint --test` e `npm run build` (via containers `app` e `vite`) passam sem erros.

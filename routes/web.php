@@ -37,6 +37,9 @@ Route::prefix('api/extension')->name('extension.')->group(function () {
         ->name('session');
     Route::post('/inspirations', [ExtensionInspirationController::class, 'store'])
         ->name('inspirations.store');
+    Route::patch('/inspirations/{inspiration}', [ExtensionInspirationController::class, 'update'])
+        ->whereNumber('inspiration')
+        ->name('inspirations.update');
     Route::delete('/inspirations/{inspiration}', [ExtensionInspirationController::class, 'destroy'])
         ->whereNumber('inspiration')
         ->name('inspirations.destroy');

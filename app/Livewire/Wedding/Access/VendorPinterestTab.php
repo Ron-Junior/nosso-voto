@@ -9,6 +9,7 @@ use App\Models\WeddingVendor;
 use App\Services\InviteTokenAccessResolver;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -47,6 +48,25 @@ class VendorPinterestTab extends Component
         return PlatformSetting::current();
     }
 
+    #[Computed]
+    public function pinterestTotalCount(): int
+    {
+        $accessVendor = $this->accessVendor;
+        $allowed = $accessVendor->pinterestCategories();
+
+        if ($allowed === []) {
+            return 0;
+        }
+
+        if ($this->inspirationCategoryFilter === 'all' && $accessVendor->canViewPinterestInspirations($this->settings)) {
+            return $this->pinterestInspirations->count();
+        }
+
+        return $this->wedding->pinterestInspirations()
+            ->forAnyCategory($allowed)
+            ->count();
+    }
+
     /**
      * @return array<string, int>
      */
@@ -60,18 +80,33 @@ class VendorPinterestTab extends Component
             return [];
         }
 
+        $counts = array_fill_keys($allowed, 0);
+
         if ($this->inspirationCategoryFilter === 'all' && $accessVendor->canViewPinterestInspirations($this->settings)) {
-            $groupedCounts = $this->pinterestInspirations
-                ->countBy('category');
-        } else {
-            $groupedCounts = $this->wedding->pinterestInspirations()
-                ->whereIn('category', $allowed)
-                ->selectRaw('category, COUNT(*) as total')
-                ->groupBy('category')
-                ->pluck('total', 'category');
+            foreach ($this->pinterestInspirations as $item) {
+                foreach ($item->allCategories() as $cat) {
+                    if (array_key_exists($cat, $counts)) {
+                        $counts[$cat]++;
+                    }
+                }
+            }
+
+            return $counts;
         }
 
-        $counts = [];
+        $groupedCounts = DB::table('pinterest_inspirations')
+            ->crossJoin(DB::raw(
+                'LATERAL jsonb_array_elements_text('
+                ."CASE WHEN jsonb_array_length(COALESCE(pinterest_inspirations.categories, '[]'::jsonb)) > 0 "
+                .'THEN pinterest_inspirations.categories '
+                .'ELSE jsonb_build_array(pinterest_inspirations.category) END'
+                .') AS cat(slug)'
+            ))
+            ->where('pinterest_inspirations.wedding_id', $this->wedding->id)
+            ->whereIn('cat.slug', $allowed)
+            ->selectRaw('cat.slug AS category, COUNT(DISTINCT pinterest_inspirations.id) AS total')
+            ->groupBy('cat.slug')
+            ->pluck('total', 'category');
 
         foreach ($allowed as $cat) {
             $counts[$cat] = (int) ($groupedCounts[$cat] ?? 0);
@@ -95,11 +130,11 @@ class VendorPinterestTab extends Component
 
         $allowed = $accessVendor->pinterestCategories();
         $query = $this->wedding->pinterestInspirations()
-            ->whereIn('category', $allowed)
+            ->forAnyCategory($allowed)
             ->latest('id');
 
         if (count($allowed) > 1 && in_array($this->inspirationCategoryFilter, $allowed, true)) {
-            $query->where('category', $this->inspirationCategoryFilter);
+            $query->forCategory($this->inspirationCategoryFilter);
         }
 
         return $query->get();
@@ -134,7 +169,13 @@ class VendorPinterestTab extends Component
         );
 
         $accessVendor->forceFill(['has_paid_pinterest_unlock' => true])->save();
-        unset($this->accessVendor, $this->wedding, $this->pinterestInspirations);
+        unset(
+            $this->accessVendor,
+            $this->wedding,
+            $this->pinterestInspirations,
+            $this->pinterestCountsByCategory,
+            $this->pinterestTotalCount,
+        );
 
         $this->dispatch('toast', message: 'Acesso às inspirações do Pinterest desbloqueado com sucesso.');
     }

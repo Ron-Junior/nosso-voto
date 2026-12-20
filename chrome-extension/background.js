@@ -256,6 +256,86 @@ async function saveInspiration(payload) {
   }
 }
 
+async function updateInspiration({ id, key, categories }) {
+  const numericId = Number(id);
+  const resolvedKey = key || null;
+  const normalizedCategories = Array.isArray(categories)
+    ? categories.filter((slug) => typeof slug === 'string' && slug.trim() !== '')
+    : [];
+
+  if (!Number.isInteger(numericId) || numericId <= 0) {
+    return {
+      ok: false,
+      message: 'Identificador inválido para atualização.',
+    };
+  }
+
+  if (normalizedCategories.length === 0) {
+    return {
+      ok: false,
+      message: 'Escolha pelo menos uma categoria.',
+    };
+  }
+
+  try {
+    const response = await fetchWithCsrfRetry(`${INSPIRATIONS_PATH}/${numericId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ categories: normalizedCategories }),
+    });
+
+    const body = await response.json().catch(() => ({}));
+
+    if (response.status === 401) {
+      await syncSession({ force: true });
+      return {
+        ok: false,
+        needsAuth: true,
+        loginUrl: body.login_url || `${BASE_URL}/login`,
+        message: body.message || 'Faça login no Nosso Voto para atualizar inspirações.',
+      };
+    }
+
+    if (response.status === 403) {
+      await syncSession({ force: true });
+      return {
+        ok: false,
+        forbidden: true,
+        message: body.message || 'Apenas contas de noivos podem atualizar inspirações pela extensão.',
+      };
+    }
+
+    if (!response.ok) {
+      return {
+        ok: false,
+        message: body.message || `Erro ao atualizar categorias (HTTP ${response.status}).`,
+        errors: body.errors || null,
+      };
+    }
+
+    const item = body.data || null;
+    if (item) {
+      const targetKey = item.key || resolvedKey || normalizePinterestKey(item.pinterest_url);
+      if (targetKey) {
+        const stored = await storageLocalGet(['savedItems']);
+        const savedItems = { ...(stored.savedItems || {}) };
+        savedItems[targetKey] = { ...item, key: targetKey };
+        await storageLocalSet({ savedItems });
+      }
+    }
+
+    return {
+      ok: true,
+      message: body.message || 'Categorias atualizadas com sucesso.',
+      data: item,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      message: error instanceof Error ? error.message : 'Erro de rede ao atualizar categorias.',
+    };
+  }
+}
+
 async function removeInspiration({ id, key }) {
   const numericId = Number(id);
   const resolvedKey = key || null;
@@ -385,6 +465,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         return syncSession({ force: Boolean(message.force) });
       case MESSAGE_TYPES.SAVE_INSPIRATION:
         return saveInspiration(message.payload || {});
+      case MESSAGE_TYPES.UPDATE_INSPIRATION:
+        return updateInspiration(message.payload || {});
       case MESSAGE_TYPES.REMOVE_INSPIRATION:
         return removeInspiration(message.payload || {});
       case MESSAGE_TYPES.OPEN_URL:

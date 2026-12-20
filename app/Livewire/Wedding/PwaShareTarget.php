@@ -24,7 +24,10 @@ class PwaShareTarget extends Component
 
     public string $pinterest_url = '';
 
-    public string $category = PinterestInspiration::CATEGORY_DECORACAO;
+    /**
+     * @var list<string>
+     */
+    public array $categories = [];
 
     public string $type = PinterestInspiration::TYPE_PIN;
 
@@ -98,7 +101,7 @@ class PwaShareTarget extends Component
 
         abort_unless(in_array($category, PinterestInspiration::CATEGORIES, true), 422);
 
-        $this->category = $category;
+        $this->categories = [$category];
         $this->saveInspiration();
     }
 
@@ -117,30 +120,37 @@ class PwaShareTarget extends Component
             $this->hydrateMetadataFromPinterestUrl();
         }
 
+        $this->categories = PinterestInspiration::normalizeCategoriesInput($this->categories);
+
         $validated = $this->validate([
-            'category' => ['required', Rule::in(PinterestInspiration::CATEGORIES)],
+            'categories' => ['required', 'array', 'min:1'],
+            'categories.*' => ['required', 'string', Rule::in(PinterestInspiration::CATEGORIES)],
             'type' => ['required', Rule::in(PinterestInspiration::TYPES)],
             'pinterest_url' => ['required', 'url', 'max:2048'],
             'title' => ['nullable', 'string', 'max:255'],
             'image_url' => ['nullable', 'url', 'max:2048'],
             'bride_notes' => ['nullable', 'string', 'max:2000'],
         ], [
-            'category.required' => 'Escolha uma categoria para salvar a inspiração.',
-            'category.in' => 'Categoria inválida. Escolha uma das opções: '.implode(', ', PinterestInspiration::categoryLabels()).'.',
+            'categories.required' => 'Escolha pelo menos uma categoria para salvar a inspiração.',
+            'categories.array' => 'Escolha pelo menos uma categoria válida.',
+            'categories.min' => 'Escolha pelo menos uma categoria para salvar a inspiração.',
+            'categories.*.in' => 'Categoria inválida. Escolha entre: '.implode(', ', PinterestInspiration::categoryLabels()).'.',
             'type.in' => 'Selecione se a referência é Pin ou Pasta.',
             'pinterest_url.required' => 'Nenhuma URL válida foi identificada no compartilhamento. Cole o link do Pinterest abaixo.',
             'pinterest_url.url' => 'Informe uma URL válida do Pinterest.',
             'image_url.url' => 'Informe uma URL válida de imagem.',
         ]);
 
+        $selectedCategories = PinterestInspiration::sanitizeCategories($validated['categories']);
         $wedding = $user->resolveOrCreateWedding();
 
         $inspiration = $wedding->pinterestInspirations()->create([
-            'category' => $validated['category'],
+            'category' => $selectedCategories[0],
+            'categories' => $selectedCategories,
             'type' => $validated['type'],
             'title' => PinterestInspiration::fallbackTitle(
                 $validated['title'] ?? null,
-                $validated['category'],
+                $selectedCategories,
                 $validated['type'],
             ),
             'pinterest_url' => trim($validated['pinterest_url']),
@@ -151,7 +161,7 @@ class PwaShareTarget extends Component
 
         $this->savedInspirationId = $inspiration->id;
         unset($this->savedInspiration);
-        $this->dispatch('toast', message: "Inspiração salva em {$inspiration->categoryLabel()} com sucesso!");
+        $this->dispatch('toast', message: "Inspiração salva em {$inspiration->categoriesSummaryLabel()} com sucesso!");
     }
 
     #[Computed]

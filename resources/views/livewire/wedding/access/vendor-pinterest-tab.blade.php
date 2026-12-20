@@ -2,7 +2,7 @@
     @php
         $accessVendor = $this->accessVendor;
         $pinterestCountsByCategory = $this->pinterestCountsByCategory;
-        $pinterestTotalCount = array_sum($pinterestCountsByCategory);
+        $pinterestTotalCount = $this->pinterestTotalCount;
         $pinterestInspirations = $canViewPinterestInspirations ? $this->pinterestInspirations : collect();
         $allowedCategoryLabels = collect($allowedPinterestCategories)
             ->map(fn (string $cat): string => $inspirationCategoryLabels[$cat] ?? $cat)
@@ -129,10 +129,29 @@
 
                                 <div class="flex-1 p-4 flex flex-col justify-between gap-3">
                                     <div class="space-y-2">
+                                        @php
+                                            $itemCategoryLabels = $inspiration->categoryLabelsList();
+                                            $specialtyBadgeLabels = [];
+                                            $complementaryBadgeLabels = [];
+                                            foreach ($itemCategoryLabels as $catSlug => $catLabel) {
+                                                if (in_array($catSlug, $allowedPinterestCategories, true)) {
+                                                    $specialtyBadgeLabels[$catSlug] = $catLabel;
+                                                } else {
+                                                    $complementaryBadgeLabels[$catSlug] = $catLabel;
+                                                }
+                                            }
+                                        @endphp
                                         <div class="flex flex-wrap items-center gap-1.5">
-                                            <span class="inline-flex items-center rounded-lg bg-[#F9EBE6] px-2.5 py-1 text-xs font-semibold text-[#C25E38]">
-                                                {{ $inspiration->categoryLabel() }}
-                                            </span>
+                                            @foreach ($specialtyBadgeLabels as $catLabel)
+                                                <span class="inline-flex items-center rounded-lg bg-[#F9EBE6] px-2.5 py-1 text-xs font-semibold text-[#C25E38]">
+                                                    {{ $catLabel }}
+                                                </span>
+                                            @endforeach
+                                            @foreach ($complementaryBadgeLabels as $catLabel)
+                                                <span class="inline-flex items-center rounded-lg border border-[#EAE0DA] bg-[#FFFFFF] px-2.5 py-1 text-xs font-medium text-[#6E625F]">
+                                                    {{ $catLabel }}
+                                                </span>
+                                            @endforeach
                                             <span class="inline-flex items-center rounded-lg border border-[#EAE0DA] bg-[#FFFFFF] px-2.5 py-1 text-xs font-medium text-[#2C2523]">
                                                 {{ $inspiration->typeLabel() }}
                                             </span>

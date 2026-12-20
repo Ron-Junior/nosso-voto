@@ -21,6 +21,11 @@ class PinterestInspirationFactory extends Factory
         return [
             'wedding_id' => Wedding::factory(),
             'category' => fake()->randomElement(PinterestInspiration::CATEGORIES),
+            'categories' => fn (array $attributes): array => [
+                isset($attributes['category']) && is_string($attributes['category'])
+                    ? $attributes['category']
+                    : PinterestInspiration::CATEGORY_DECORACAO,
+            ],
             'type' => PinterestInspiration::TYPE_PIN,
             'title' => fake()->sentence(4),
             'pinterest_url' => 'https://br.pinterest.com/pin/'.fake()->numerify('##########').'/',
@@ -30,74 +35,71 @@ class PinterestInspirationFactory extends Factory
         ];
     }
 
+    /**
+     * @param  array<int, string>  $categories
+     */
+    public function categories(array $categories): static
+    {
+        $clean = PinterestInspiration::sanitizeCategories($categories);
+
+        if ($clean === []) {
+            $clean = [PinterestInspiration::CATEGORY_DECORACAO];
+        }
+
+        return $this->state(fn (): array => [
+            'category' => $clean[0],
+            'categories' => $clean,
+        ]);
+    }
+
     public function decoracao(): static
     {
-        return $this->state(fn (): array => [
-            'category' => PinterestInspiration::CATEGORY_DECORACAO,
-        ]);
+        return $this->categories([PinterestInspiration::CATEGORY_DECORACAO]);
     }
 
     public function maquiagem(): static
     {
-        return $this->state(fn (): array => [
-            'category' => PinterestInspiration::CATEGORY_MAQUIAGEM,
-        ]);
+        return $this->categories([PinterestInspiration::CATEGORY_MAQUIAGEM]);
     }
 
     public function penteado(): static
     {
-        return $this->state(fn (): array => [
-            'category' => PinterestInspiration::CATEGORY_PENTEADO,
-        ]);
+        return $this->categories([PinterestInspiration::CATEGORY_PENTEADO]);
     }
 
     public function fotografia(): static
     {
-        return $this->state(fn (): array => [
-            'category' => PinterestInspiration::CATEGORY_FOTOGRAFIA,
-        ]);
+        return $this->categories([PinterestInspiration::CATEGORY_FOTOGRAFIA]);
     }
 
     public function vestidoTrajes(): static
     {
-        return $this->state(fn (): array => [
-            'category' => PinterestInspiration::CATEGORY_VESTIDO_TRAJES,
-        ]);
+        return $this->categories([PinterestInspiration::CATEGORY_VESTIDO_TRAJES]);
     }
 
     public function convitesPapelaria(): static
     {
-        return $this->state(fn (): array => [
-            'category' => PinterestInspiration::CATEGORY_CONVITES_PAPELARIA,
-        ]);
+        return $this->categories([PinterestInspiration::CATEGORY_CONVITES_PAPELARIA]);
     }
 
     public function buqueFlores(): static
     {
-        return $this->state(fn (): array => [
-            'category' => PinterestInspiration::CATEGORY_BUQUE_FLORES,
-        ]);
+        return $this->categories([PinterestInspiration::CATEGORY_BUQUE_FLORES]);
     }
 
     public function lembrancinhasMimos(): static
     {
-        return $this->state(fn (): array => [
-            'category' => PinterestInspiration::CATEGORY_LEMBRANCINHAS_MIMOS,
-        ]);
+        return $this->categories([PinterestInspiration::CATEGORY_LEMBRANCINHAS_MIMOS]);
     }
 
     public function cerimoniaEspaco(): static
     {
-        return $this->state(fn (): array => [
-            'category' => PinterestInspiration::CATEGORY_CERIMONIA_ESPACO,
-        ]);
+        return $this->categories([PinterestInspiration::CATEGORY_CERIMONIA_ESPACO]);
     }
 
     public function aliancasAcessorios(): static
     {
-        return $this->state(fn (): array => [
-            'category' => PinterestInspiration::CATEGORY_ALIANCAS_ACESSORIOS,
-        ]);
+        return $this->categories([PinterestInspiration::CATEGORY_ALIANCAS_ACESSORIOS]);
     }
 
     public function board(): static

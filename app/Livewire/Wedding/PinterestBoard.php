@@ -10,6 +10,7 @@ use App\Models\WeddingVendor;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
@@ -114,7 +115,7 @@ class PinterestBoard extends Component
             $hasFilters = false;
 
             if ($this->activeCategory !== 'all' && in_array($this->activeCategory, PinterestInspiration::CATEGORIES, true)) {
-                $query->where('category', $this->activeCategory);
+                $query->forCategory($this->activeCategory);
                 $hasFilters = true;
             }
 
@@ -137,23 +138,34 @@ class PinterestBoard extends Component
 
             if (! $hasFilters) {
                 foreach ($inspirations as $item) {
-                    if (isset($countsByCategory[$item->category])) {
-                        $countsByCategory[$item->category]++;
+                    foreach ($item->allCategories() as $cat) {
+                        if (isset($countsByCategory[$cat])) {
+                            $countsByCategory[$cat]++;
+                        }
                     }
                 }
 
                 $totalCount = $inspirations->count();
             } else {
-                $groupedCounts = $wedding->pinterestInspirations()
-                    ->selectRaw('category, COUNT(*) as total')
-                    ->groupBy('category')
+                $groupedCounts = DB::table('pinterest_inspirations')
+                    ->crossJoin(DB::raw(
+                        'LATERAL jsonb_array_elements_text('
+                        ."CASE WHEN jsonb_array_length(COALESCE(pinterest_inspirations.categories, '[]'::jsonb)) > 0 "
+                        .'THEN pinterest_inspirations.categories '
+                        .'ELSE jsonb_build_array(pinterest_inspirations.category) END'
+                        .') AS cat(slug)'
+                    ))
+                    ->where('pinterest_inspirations.wedding_id', $wedding->id)
+                    ->whereIn('cat.slug', PinterestInspiration::CATEGORIES)
+                    ->selectRaw('cat.slug AS category, COUNT(DISTINCT pinterest_inspirations.id) AS total')
+                    ->groupBy('cat.slug')
                     ->pluck('total', 'category');
 
                 foreach (PinterestInspiration::CATEGORIES as $cat) {
                     $countsByCategory[$cat] = (int) ($groupedCounts[$cat] ?? 0);
                 }
 
-                $totalCount = array_sum($countsByCategory);
+                $totalCount = $wedding->pinterestInspirations()->count();
             }
         }
 

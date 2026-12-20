@@ -44,7 +44,7 @@ class ExtensionInspirationController extends Controller
             if ($wedding !== null) {
                 $items = $wedding->pinterestInspirations()
                     ->latest('id')
-                    ->get(['id', 'category', 'type', 'title', 'pinterest_url', 'image_url'])
+                    ->get(['id', 'category', 'categories', 'type', 'title', 'pinterest_url', 'image_url'])
                     ->map(fn (PinterestInspiration $inspiration): array => $this->serializeItem($inspiration))
                     ->values()
                     ->all();
@@ -97,23 +97,31 @@ class ExtensionInspirationController extends Controller
             ? (string) $rawType
             : PinterestInspiration::inferTypeFromUrl($rawUrl);
 
+        $rawCategories = PinterestInspiration::normalizeCategoriesInput(
+            $request->input('categories'),
+            $request->input('category'),
+        );
+
         $validator = Validator::make([
-            'category' => $request->input('category'),
+            'categories' => $rawCategories,
             'type' => $resolvedType,
             'pinterest_url' => $rawUrl,
             'title' => $request->input('title'),
             'image_url' => $request->input('image_url'),
             'bride_notes' => $rawNotes,
         ], [
-            'category' => ['required', Rule::in(PinterestInspiration::CATEGORIES)],
+            'categories' => ['required', 'array', 'min:1'],
+            'categories.*' => ['required', 'string', Rule::in(PinterestInspiration::CATEGORIES)],
             'type' => ['required', Rule::in(PinterestInspiration::TYPES)],
             'pinterest_url' => ['required', 'url', 'max:2048'],
             'title' => ['nullable', 'string', 'max:255'],
             'image_url' => ['nullable', 'url', 'max:2048'],
             'bride_notes' => ['nullable', 'string', 'max:2000'],
         ], [
-            'category.required' => 'Escolha a categoria da inspiração.',
-            'category.in' => 'Categoria inválida. Use uma das opções: '.implode(', ', PinterestInspiration::CATEGORIES).'.',
+            'categories.required' => 'Escolha pelo menos uma categoria para a inspiração.',
+            'categories.array' => 'Escolha pelo menos uma categoria válida.',
+            'categories.min' => 'Escolha pelo menos uma categoria para a inspiração.',
+            'categories.*.in' => 'Categoria inválida. Use uma das opções: '.implode(', ', PinterestInspiration::CATEGORIES).'.',
             'type.in' => 'Tipo inválido. Use pin ou board.',
             'pinterest_url.required' => 'Informe a URL do Pin ou Pasta do Pinterest.',
             'pinterest_url.url' => 'Informe uma URL válida do Pinterest.',
@@ -128,6 +136,7 @@ class ExtensionInspirationController extends Controller
         }
 
         $validated = $validator->validated();
+        $selectedCategories = PinterestInspiration::sanitizeCategories($validated['categories']);
         $wedding = $user->resolveOrCreateWedding();
         $pinterestUrl = trim($validated['pinterest_url']);
         $normalizedKey = PinterestInspiration::normalizeKey($pinterestUrl);
@@ -135,13 +144,13 @@ class ExtensionInspirationController extends Controller
         if ($normalizedKey !== null) {
             $existing = $wedding->pinterestInspirations()
                 ->latest('id')
-                ->get(['id', 'wedding_id', 'category', 'type', 'title', 'pinterest_url', 'image_url', 'bride_notes', 'source'])
+                ->get(['id', 'wedding_id', 'category', 'categories', 'type', 'title', 'pinterest_url', 'image_url', 'bride_notes', 'source'])
                 ->first(fn (PinterestInspiration $item): bool => $item->normalizedKey() === $normalizedKey);
 
             if ($existing !== null) {
                 return $this->noStoreJson([
                     'already_saved' => true,
-                    'message' => "Este item já estava salvo em {$existing->categoryLabel()}.",
+                    'message' => "Este item já estava salvo em {$existing->categoriesSummaryLabel()}.",
                     'data' => $this->serializeItem($existing, true),
                 ]);
             }
@@ -160,11 +169,12 @@ class ExtensionInspirationController extends Controller
         }
 
         $inspiration = $wedding->pinterestInspirations()->create([
-            'category' => $validated['category'],
+            'category' => $selectedCategories[0],
+            'categories' => $selectedCategories,
             'type' => $validated['type'],
             'title' => PinterestInspiration::fallbackTitle(
                 $rawTitle,
-                $validated['category'],
+                $selectedCategories,
                 $validated['type'],
             ),
             'pinterest_url' => $pinterestUrl,
@@ -178,6 +188,79 @@ class ExtensionInspirationController extends Controller
             'message' => 'Inspiração salva com sucesso no Nosso Voto.',
             'data' => $this->serializeItem($inspiration, true),
         ], 201);
+    }
+
+    /**
+     * Update categories of a saved inspiration belonging strictly to the authenticated couple's wedding.
+     */
+    public function update(Request $request, int $inspiration): JsonResponse
+    {
+        $user = $request->user();
+
+        if ($user === null) {
+            return $this->noStoreJson([
+                'updated' => false,
+                'message' => 'Faça login no Nosso Voto para atualizar inspirações.',
+                'login_url' => route('login'),
+            ], 401);
+        }
+
+        if (! $this->canUseExtension($user)) {
+            return $this->noStoreJson([
+                'updated' => false,
+                'message' => 'Apenas contas de noivos podem atualizar inspirações pela extensão.',
+            ], 403);
+        }
+
+        $wedding = $user->wedding()->first();
+        $item = $wedding?->pinterestInspirations()->whereKey($inspiration)->first();
+
+        if ($item === null) {
+            return $this->noStoreJson([
+                'updated' => false,
+                'message' => 'Inspiração não encontrada.',
+            ], 404);
+        }
+
+        $rawCategories = PinterestInspiration::normalizeCategoriesInput(
+            $request->input('categories'),
+            $request->input('category'),
+        );
+
+        $validator = Validator::make([
+            'categories' => $rawCategories,
+        ], [
+            'categories' => ['required', 'array', 'min:1'],
+            'categories.*' => ['required', 'string', Rule::in(PinterestInspiration::CATEGORIES)],
+        ], [
+            'categories.required' => 'Escolha pelo menos uma categoria para a inspiração.',
+            'categories.array' => 'Escolha pelo menos uma categoria válida.',
+            'categories.min' => 'Escolha pelo menos uma categoria para a inspiração.',
+            'categories.*.in' => 'Categoria inválida. Use uma das opções: '.implode(', ', PinterestInspiration::CATEGORIES).'.',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->noStoreJson([
+                'updated' => false,
+                'message' => 'Dados inválidos para atualizar categorias.',
+                'errors' => $validator->errors()->toArray(),
+            ], 422);
+        }
+
+        $selectedCategories = PinterestInspiration::sanitizeCategories($validator->validated()['categories']);
+
+        $item->update([
+            'category' => $selectedCategories[0],
+            'categories' => $selectedCategories,
+        ]);
+
+        $fresh = $item->fresh();
+
+        return $this->noStoreJson([
+            'updated' => true,
+            'message' => "Categorias atualizadas para {$fresh->categoriesSummaryLabel()}.",
+            'data' => $this->serializeItem($fresh, true),
+        ]);
     }
 
     /**
@@ -256,6 +339,9 @@ class ExtensionInspirationController extends Controller
             'key' => $inspiration->normalizedKey(),
             'category' => $inspiration->category,
             'category_label' => $inspiration->categoryLabel(),
+            'categories' => $inspiration->allCategories(),
+            'category_labels' => array_values($inspiration->categoryLabelsList()),
+            'categories_label' => $inspiration->categoriesSummaryLabel(),
             'type' => $inspiration->type,
             'title' => $inspiration->title,
             'pinterest_url' => $inspiration->pinterest_url,

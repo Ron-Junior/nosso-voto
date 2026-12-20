@@ -49,7 +49,7 @@ class PinterestInspirationsTest extends TestCase
             ->assertDontSee('Sem mensalidades');
 
         Livewire::test(InspirationFormModal::class)
-            ->set('category', PinterestInspiration::CATEGORY_DECORACAO)
+            ->set('categories', [PinterestInspiration::CATEGORY_DECORACAO])
             ->set('type', PinterestInspiration::TYPE_BOARD)
             ->set('title', 'Pasta Arco Orgânico Terracota')
             ->set('pinterest_url', 'https://br.pinterest.com/clara/arco-terracota/')
@@ -59,14 +59,14 @@ class PinterestInspirationsTest extends TestCase
             ->assertDispatched('inspirations-updated')
             ->assertDispatched('toast', message: 'Inspiração salva no moodboard com sucesso.')
             ->assertDispatched('close-modal')
-            ->set('category', PinterestInspiration::CATEGORY_MAQUIAGEM)
+            ->set('categories', [PinterestInspiration::CATEGORY_MAQUIAGEM])
             ->set('type', PinterestInspiration::TYPE_PIN)
             ->set('title', 'Make Iluminada Rosê')
             ->set('pinterest_url', 'https://br.pinterest.com/pin/111222333/')
             ->set('bride_notes', 'Olhos esfumados suaves.')
             ->call('save')
             ->assertHasNoErrors()
-            ->set('category', PinterestInspiration::CATEGORY_PENTEADO)
+            ->set('categories', [PinterestInspiration::CATEGORY_PENTEADO])
             ->set('type', PinterestInspiration::TYPE_PIN)
             ->set('title', 'Coque Desconstruído')
             ->set('pinterest_url', 'https://br.pinterest.com/pin/444555666/')
@@ -84,7 +84,7 @@ class PinterestInspirationsTest extends TestCase
             PinterestInspiration::CATEGORY_ALIANCAS_ACESSORIOS => 'Alianças Ouro Rosé',
         ] as $newCategory => $newTitle) {
             Livewire::test(InspirationFormModal::class)
-                ->set('category', $newCategory)
+                ->set('categories', [$newCategory])
                 ->set('type', PinterestInspiration::TYPE_PIN)
                 ->set('title', $newTitle)
                 ->set('pinterest_url', "https://br.pinterest.com/pin/{$newCategory}-1/")
@@ -108,10 +108,10 @@ class PinterestInspirationsTest extends TestCase
 
         // Invalid category validation fails cleanly
         Livewire::test(InspirationFormModal::class)
-            ->set('category', 'categoria_inexistente')
+            ->set('categories', ['categoria_inexistente'])
             ->set('pinterest_url', 'https://br.pinterest.com/pin/999000111/')
             ->call('save')
-            ->assertHasErrors(['category']);
+            ->assertHasErrors(['categories.0']);
 
         $component = Livewire::test(PinterestBoard::class);
 
@@ -276,7 +276,7 @@ class PinterestInspirationsTest extends TestCase
             'Authorization' => 'Bearer '.$couple->api_token,
         ])->assertUnprocessable()
             ->assertHeader('Access-Control-Allow-Origin', '*')
-            ->assertJsonValidationErrors(['category', 'pinterest_url']);
+            ->assertJsonValidationErrors(['categories.0', 'pinterest_url']);
     }
 
     public function test_chrome_extension_mv3_files_exist_with_valid_manifest_and_clip_integration(): void
@@ -312,7 +312,7 @@ class PinterestInspirationsTest extends TestCase
         $manifest = json_decode((string) file_get_contents($extensionDir.'/manifest.json'), true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertSame(3, $manifest['manifest_version']);
-        $this->assertSame('2.0.0', $manifest['version']);
+        $this->assertSame('2.1.0', $manifest['version']);
         $this->assertContains('storage', $manifest['permissions']);
         $this->assertContains('tabs', $manifest['permissions']);
         $this->assertSame('background.js', $manifest['background']['service_worker']);
@@ -335,19 +335,25 @@ class PinterestInspirationsTest extends TestCase
         $this->assertStringContainsString("importScripts('shared.js')", $backgroundJs);
         $this->assertStringContainsString('/api/extension/session', $backgroundJs);
         $this->assertStringContainsString('/api/extension/inspirations', $backgroundJs);
+        $this->assertStringContainsString("method: 'PATCH'", $backgroundJs);
         $this->assertStringContainsString('MESSAGE_TYPES.SYNC_SESSION', $backgroundJs);
         $this->assertStringContainsString('MESSAGE_TYPES.SAVE_INSPIRATION', $backgroundJs);
+        $this->assertStringContainsString('MESSAGE_TYPES.UPDATE_INSPIRATION', $backgroundJs);
         $this->assertStringContainsString('MESSAGE_TYPES.REMOVE_INSPIRATION', $backgroundJs);
         $this->assertStringContainsString('MESSAGE_TYPES.OPEN_URL', $backgroundJs);
 
         $this->assertStringContainsString('NV_SYNC_SESSION', $sharedJs);
         $this->assertStringContainsString('NV_SAVE_INSPIRATION', $sharedJs);
+        $this->assertStringContainsString('NV_UPDATE_INSPIRATION', $sharedJs);
         $this->assertStringContainsString('NV_REMOVE_INSPIRATION', $sharedJs);
         $this->assertStringContainsString('NV_OPEN_URL', $sharedJs);
+        $this->assertStringContainsString('function formatCategoriesLabel', $sharedJs);
 
         $this->assertStringContainsString('Salvar no Nosso Voto', $contentJs);
         $this->assertStringContainsString('✓ Salvo • Remover', $contentJs);
-        $this->assertStringContainsString("let selectedCategory = ''", $contentJs);
+        $this->assertStringContainsString('const selectedCategories = new Set()', $contentJs);
+        $this->assertStringContainsString('aria-pressed', $contentJs);
+        $this->assertStringContainsString('formatCategoriesLabel', $contentJs);
         $this->assertStringContainsString('nv-toast', $contentJs);
         $this->assertStringNotContainsString('fetch(', $contentJs);
 
@@ -359,16 +365,20 @@ class PinterestInspirationsTest extends TestCase
         $this->assertStringContainsString('Entrar no Nosso Voto', $popupHtml);
         $this->assertStringContainsString('Salvar Página Atual do Pinterest', $popupHtml);
         $this->assertStringContainsString('tabular-nums', $popupHtml);
-        $this->assertStringContainsString('id="save_category"', $popupHtml);
-        $this->assertStringContainsString('Selecione uma categoria...', $popupHtml);
+        $this->assertStringContainsString('id="save-categories-grid"', $popupHtml);
+        $this->assertStringContainsString('id="tab-remove-btn"', $popupHtml);
+        $this->assertStringNotContainsString('id="save_category"', $popupHtml);
         $this->assertStringNotContainsString('<details', $popupHtml);
-        $this->assertStringContainsString('Remover Página Atual do Nosso Voto', $popupJs);
+        $this->assertStringContainsString('Atualizar Categorias', $popupJs);
+        $this->assertStringContainsString('MESSAGE_TYPES.UPDATE_INSPIRATION', $popupJs);
+        $this->assertStringContainsString('formatCategoriesLabel', $popupJs);
+        $this->assertStringContainsString('Remover Página Atual do Nosso Voto', $popupHtml);
         $this->assertStringNotContainsString('fetch(', $popupJs);
 
         foreach (PinterestInspiration::categoryLabels() as $key => $label) {
             $this->assertStringContainsString($key, $sharedJs);
             $this->assertStringContainsString($label, $sharedJs);
-            $this->assertStringContainsString("value=\"{$key}\"", $popupHtml);
+            $this->assertStringContainsString("data-category=\"{$key}\"", $popupHtml);
             $this->assertStringContainsString(e($label), $popupHtml);
         }
     }
@@ -854,7 +864,7 @@ class PinterestInspirationsTest extends TestCase
 
         // Couple without a wedding record yet saves a board via on-demand modal
         Livewire::test(InspirationFormModal::class)
-            ->set('category', PinterestInspiration::CATEGORY_DECORACAO)
+            ->set('categories', [PinterestInspiration::CATEGORY_DECORACAO])
             ->set('type', PinterestInspiration::TYPE_BOARD)
             ->set('pinterest_url', 'https://br.pinterest.com/fernandadiego/terracota-boho/')
             ->call('save')
@@ -872,7 +882,7 @@ class PinterestInspirationsTest extends TestCase
 
         // Search and type filter
         Livewire::test(InspirationFormModal::class)
-            ->set('category', PinterestInspiration::CATEGORY_MAQUIAGEM)
+            ->set('categories', [PinterestInspiration::CATEGORY_MAQUIAGEM])
             ->set('type', PinterestInspiration::TYPE_PIN)
             ->set('title', 'Batom Terracota')
             ->set('pinterest_url', 'https://br.pinterest.com/pin/555666777/')
@@ -1060,7 +1070,7 @@ class PinterestInspirationsTest extends TestCase
 
         // 4. InspirationFormModal resolves image_url automatically when omitted
         Livewire::test(InspirationFormModal::class)
-            ->set('category', PinterestInspiration::CATEGORY_DECORACAO)
+            ->set('categories', [PinterestInspiration::CATEGORY_DECORACAO])
             ->set('type', PinterestInspiration::TYPE_PIN)
             ->set('pinterest_url', 'https://br.pinterest.com/pin/888111222/')
             ->call('save')
@@ -1281,14 +1291,14 @@ class PinterestInspirationsTest extends TestCase
         $this->postJson('/api/extension/inspirations', [
             'pinterest_url' => 'https://br.pinterest.com/pin/111000222/',
         ])->assertUnprocessable()
-            ->assertJsonValidationErrors(['category']);
+            ->assertJsonValidationErrors(['categories']);
 
         // Validation failure returns 422
         $this->postJson('/api/extension/inspirations', [
             'category' => 'invalida',
             'pinterest_url' => 'nao-e-url',
         ])->assertUnprocessable()
-            ->assertJsonValidationErrors(['category', 'pinterest_url']);
+            ->assertJsonValidationErrors(['categories.0', 'pinterest_url']);
     }
 
     public function test_extension_destroy_endpoint_deletes_own_inspiration_and_isolates_other_couples(): void
@@ -1346,5 +1356,469 @@ class PinterestInspirationsTest extends TestCase
             ->assertDontSee('/api/v1/inspirations/clip')
             ->assertSee('Extensão do Chrome e Captura pelo Celular')
             ->assertSee('✓ Salvo • Remover');
+    }
+
+    public function test_model_syncs_multiple_categories_provides_helpers_and_supports_jsonb_scopes(): void
+    {
+        $wedding = Wedding::factory()->create();
+
+        // Sanitization & normalization helpers
+        $this->assertSame(
+            [PinterestInspiration::CATEGORY_DECORACAO, PinterestInspiration::CATEGORY_BUQUE_FLORES],
+            PinterestInspiration::sanitizeCategories([
+                'decoracao',
+                'invalida',
+                ' decoracao ',
+                PinterestInspiration::CATEGORY_BUQUE_FLORES,
+                123,
+            ]),
+        );
+
+        $this->assertSame(
+            ['decoracao', 'invalida', 'buque_flores'],
+            PinterestInspiration::normalizeCategoriesInput(['decoracao', 'invalida', ' decoracao ', 'buque_flores']),
+        );
+
+        $this->assertSame(
+            ['maquiagem'],
+            PinterestInspiration::normalizeCategoriesInput(null, ' maquiagem '),
+        );
+
+        $this->assertSame(
+            'Pin de Vestido & Trajes',
+            PinterestInspiration::fallbackTitle('', [PinterestInspiration::CATEGORY_VESTIDO_TRAJES, PinterestInspiration::CATEGORY_BUQUE_FLORES]),
+        );
+
+        // Creating with categories sets primary category automatically
+        $multi = PinterestInspiration::query()->create([
+            'wedding_id' => $wedding->id,
+            'categories' => [
+                PinterestInspiration::CATEGORY_VESTIDO_TRAJES,
+                PinterestInspiration::CATEGORY_BUQUE_FLORES,
+                PinterestInspiration::CATEGORY_DECORACAO,
+                PinterestInspiration::CATEGORY_BUQUE_FLORES,
+            ],
+            'type' => PinterestInspiration::TYPE_PIN,
+            'title' => 'Look Completo no Jardim',
+            'pinterest_url' => 'https://br.pinterest.com/pin/multi-001/',
+        ]);
+
+        $this->assertSame(PinterestInspiration::CATEGORY_VESTIDO_TRAJES, $multi->category);
+        $this->assertSame(
+            [
+                PinterestInspiration::CATEGORY_VESTIDO_TRAJES,
+                PinterestInspiration::CATEGORY_BUQUE_FLORES,
+                PinterestInspiration::CATEGORY_DECORACAO,
+            ],
+            $multi->allCategories(),
+        );
+        $this->assertTrue($multi->hasCategory(PinterestInspiration::CATEGORY_BUQUE_FLORES));
+        $this->assertFalse($multi->hasCategory(PinterestInspiration::CATEGORY_FOTOGRAFIA));
+        $this->assertSame('Vestido & Trajes, Buquê & Flores e Decoração', $multi->categoriesSummaryLabel());
+
+        // Legacy creating with only category initializes categories array
+        $legacy = PinterestInspiration::query()->create([
+            'wedding_id' => $wedding->id,
+            'category' => PinterestInspiration::CATEGORY_MAQUIAGEM,
+            'type' => PinterestInspiration::TYPE_PIN,
+            'title' => 'Make Legada',
+            'pinterest_url' => 'https://br.pinterest.com/pin/legacy-001/',
+        ]);
+
+        $this->assertSame([PinterestInspiration::CATEGORY_MAQUIAGEM], $legacy->fresh()->categories);
+
+        // Updating categories updates primary category when old primary is removed
+        $multi->update([
+            'categories' => [PinterestInspiration::CATEGORY_FOTOGRAFIA, PinterestInspiration::CATEGORY_PENTEADO],
+        ]);
+        $multi->refresh();
+        $this->assertSame(PinterestInspiration::CATEGORY_FOTOGRAFIA, $multi->category);
+        $this->assertSame('Fotografia e Penteado', $multi->categoriesSummaryLabel());
+
+        // Updating only category on single-category item syncs categories array
+        $legacy->update(['category' => PinterestInspiration::CATEGORY_CERIMONIA_ESPACO]);
+        $this->assertSame([PinterestInspiration::CATEGORY_CERIMONIA_ESPACO], $legacy->fresh()->categories);
+
+        // Query scopes (forCategory and forAnyCategory) using PostgreSQL JSONB @>
+        $this->assertSame(
+            [$multi->id],
+            $wedding->pinterestInspirations()->forCategory(PinterestInspiration::CATEGORY_PENTEADO)->pluck('id')->all(),
+        );
+        $this->assertSame(
+            [$multi->id],
+            $wedding->pinterestInspirations()->forAnyCategory([PinterestInspiration::CATEGORY_ALIANCAS_ACESSORIOS, PinterestInspiration::CATEGORY_PENTEADO])->pluck('id')->all(),
+        );
+        $this->assertSame(
+            [],
+            $wedding->pinterestInspirations()->forAnyCategory([])->pluck('id')->all(),
+        );
+    }
+
+    public function test_inspiration_form_modal_and_board_support_multi_category_counts_distinct_total_and_query_budget(): void
+    {
+        $couple = User::factory()->couple()->create();
+        $wedding = Wedding::factory()->create(['user_id' => $couple->id]);
+
+        $this->actingAs($couple);
+
+        // Creating on 'all' tab starts with empty selection
+        Livewire::test(InspirationFormModal::class, ['presetCategory' => 'all'])
+            ->assertSet('categories', [])
+            ->set('pinterest_url', 'https://br.pinterest.com/pin/empty-cats/')
+            ->call('save')
+            ->assertHasErrors(['categories']);
+
+        // Creating with presetCategory pre-selects that category
+        Livewire::test(InspirationFormModal::class, ['presetCategory' => PinterestInspiration::CATEGORY_BUQUE_FLORES])
+            ->assertSet('categories', [PinterestInspiration::CATEGORY_BUQUE_FLORES]);
+
+        // Save 1 inspiration in 3 categories (no duplication)
+        Livewire::test(InspirationFormModal::class)
+            ->set('categories', [
+                PinterestInspiration::CATEGORY_VESTIDO_TRAJES,
+                PinterestInspiration::CATEGORY_BUQUE_FLORES,
+                PinterestInspiration::CATEGORY_DECORACAO,
+            ])
+            ->set('type', PinterestInspiration::TYPE_PIN)
+            ->set('title', 'Noiva Editorial no Altar')
+            ->set('pinterest_url', 'https://br.pinterest.com/pin/multi-modal-1/')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseCount('pinterest_inspirations', 1);
+        $saved = $wedding->pinterestInspirations()->firstOrFail();
+        $this->assertSame(PinterestInspiration::CATEGORY_VESTIDO_TRAJES, $saved->category);
+        $this->assertSame(
+            [
+                PinterestInspiration::CATEGORY_VESTIDO_TRAJES,
+                PinterestInspiration::CATEGORY_BUQUE_FLORES,
+                PinterestInspiration::CATEGORY_DECORACAO,
+            ],
+            $saved->allCategories(),
+        );
+
+        // Edit existing multi-category inspiration
+        Livewire::test(InspirationFormModal::class, ['inspirationId' => $saved->id])
+            ->assertSet('categories', [
+                PinterestInspiration::CATEGORY_VESTIDO_TRAJES,
+                PinterestInspiration::CATEGORY_BUQUE_FLORES,
+                PinterestInspiration::CATEGORY_DECORACAO,
+            ])
+            ->set('categories', [
+                PinterestInspiration::CATEGORY_DECORACAO,
+                PinterestInspiration::CATEGORY_BUQUE_FLORES,
+                PinterestInspiration::CATEGORY_FOTOGRAFIA,
+            ])
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseCount('pinterest_inspirations', 1);
+
+        // Unfiltered load: <= 3 queries, +1 in each category, DISTINCT total = 1
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+
+        $board = Livewire::test(PinterestBoard::class)
+            ->assertOk()
+            ->assertSee('Noiva Editorial no Altar')
+            ->assertSee('Decoração')
+            ->assertSee('Buquê & Flores')
+            ->assertSee('Fotografia')
+            ->assertViewHas('totalCount', 1)
+            ->assertViewHas('countsByCategory', function (array $counts): bool {
+                return $counts[PinterestInspiration::CATEGORY_DECORACAO] === 1
+                    && $counts[PinterestInspiration::CATEGORY_BUQUE_FLORES] === 1
+                    && $counts[PinterestInspiration::CATEGORY_FOTOGRAFIA] === 1
+                    && $counts[PinterestInspiration::CATEGORY_VESTIDO_TRAJES] === 0;
+            });
+
+        $initialQueries = DB::getQueryLog();
+        DB::disableQueryLog();
+        $this->assertLessThanOrEqual(3, count($initialQueries));
+
+        // Add a specialty vendor and verify filtering never requeries wedding_vendors
+        WeddingVendor::factory()->create([
+            'wedding_id' => $wedding->id,
+            'category' => 'decoracao',
+        ]);
+        $board = Livewire::test(PinterestBoard::class);
+
+        // Filtered load: 0 queries on wedding_vendors, DISTINCT total = 1, CROSS JOIN LATERAL counts accurate
+        $filterQueries = [];
+        DB::listen(static function ($query) use (&$filterQueries): void {
+            $filterQueries[] = $query->sql;
+        });
+
+        $board
+            ->call('selectCategory', PinterestInspiration::CATEGORY_FOTOGRAFIA)
+            ->assertSee('Noiva Editorial no Altar')
+            ->assertViewHas('totalCount', 1)
+            ->assertViewHas('countsByCategory', function (array $counts): bool {
+                return $counts[PinterestInspiration::CATEGORY_DECORACAO] === 1
+                    && $counts[PinterestInspiration::CATEGORY_BUQUE_FLORES] === 1
+                    && $counts[PinterestInspiration::CATEGORY_FOTOGRAFIA] === 1
+                    && $counts[PinterestInspiration::CATEGORY_VESTIDO_TRAJES] === 0;
+            })
+            ->call('selectCategory', PinterestInspiration::CATEGORY_VESTIDO_TRAJES)
+            ->assertDontSee('Noiva Editorial no Altar');
+
+        $vendorQueries = array_filter(
+            $filterQueries,
+            static fn (string $sql): bool => str_contains($sql, 'wedding_vendors'),
+        );
+        $this->assertCount(0, $vendorQueries);
+    }
+
+    public function test_pwa_share_target_saves_multiple_categories_and_validates_empty_selection(): void
+    {
+        $couple = User::factory()->couple()->create();
+        $wedding = Wedding::factory()->create(['user_id' => $couple->id]);
+        $this->actingAs($couple);
+
+        // Empty selection fails validation
+        Livewire::withQueryParams([
+            'url' => 'https://br.pinterest.com/pin/pwa-multi-001/',
+            'title' => 'Cerimônia Romântica',
+        ])->test(PwaShareTarget::class)
+            ->assertSet('categories', [])
+            ->call('saveInspiration')
+            ->assertHasErrors(['categories']);
+
+        // Invalid slug fails validation
+        Livewire::withQueryParams([
+            'url' => 'https://br.pinterest.com/pin/pwa-multi-001/',
+            'title' => 'Cerimônia Romântica',
+        ])->test(PwaShareTarget::class)
+            ->set('categories', ['decoracao', 'categoria_invalida'])
+            ->call('saveInspiration')
+            ->assertHasErrors(['categories.1']);
+
+        // Valid multi-category save persists 1 record and displays all areas in toast and confirmation card
+        Livewire::withQueryParams([
+            'url' => 'https://br.pinterest.com/pin/pwa-multi-001/',
+            'title' => 'Cerimônia Romântica',
+        ])->test(PwaShareTarget::class)
+            ->set('categories', [
+                PinterestInspiration::CATEGORY_VESTIDO_TRAJES,
+                PinterestInspiration::CATEGORY_BUQUE_FLORES,
+                PinterestInspiration::CATEGORY_DECORACAO,
+            ])
+            ->call('saveInspiration')
+            ->assertHasNoErrors()
+            ->assertDispatched('toast', message: 'Inspiração salva em Vestido & Trajes, Buquê & Flores e Decoração com sucesso!')
+            ->assertSee('Vestido & Trajes, Buquê & Flores e Decoração');
+
+        $this->assertDatabaseCount('pinterest_inspirations', 1);
+        $saved = $wedding->pinterestInspirations()->firstOrFail();
+        $this->assertSame(
+            [
+                PinterestInspiration::CATEGORY_VESTIDO_TRAJES,
+                PinterestInspiration::CATEGORY_BUQUE_FLORES,
+                PinterestInspiration::CATEGORY_DECORACAO,
+            ],
+            $saved->allCategories(),
+        );
+    }
+
+    public function test_vendor_access_shows_multi_category_card_once_with_distinct_counts_and_specialty_badge_highlight(): void
+    {
+        $couple = User::factory()->couple()->create();
+        $wedding = Wedding::factory()->create(['user_id' => $couple->id]);
+
+        // Pin matching TWO of Decorador's allowed categories (decoracao + buque_flores) plus one complementary (vestido_trajes)
+        PinterestInspiration::factory()->categories([
+            PinterestInspiration::CATEGORY_VESTIDO_TRAJES,
+            PinterestInspiration::CATEGORY_DECORACAO,
+            PinterestInspiration::CATEGORY_BUQUE_FLORES,
+        ])->create([
+            'wedding_id' => $wedding->id,
+            'title' => 'Editorial Floral e Vestido',
+            'pinterest_url' => 'https://br.pinterest.com/pin/vendor-multi-1/',
+        ]);
+
+        // Pin strictly outside Decorador's scope
+        PinterestInspiration::factory()->categories([
+            PinterestInspiration::CATEGORY_FOTOGRAFIA,
+            PinterestInspiration::CATEGORY_MAQUIAGEM,
+        ])->create([
+            'wedding_id' => $wedding->id,
+            'title' => 'Retrato e Make Exclusivos',
+            'pinterest_url' => 'https://br.pinterest.com/pin/vendor-multi-2/',
+        ]);
+
+        $decorador = WeddingVendor::factory()->create([
+            'wedding_id' => $wedding->id,
+            'category' => 'decoracao',
+            'is_pinterest_authorized' => true,
+            'has_paid_pinterest_unlock' => false,
+        ]);
+
+        $cerimonialista = WeddingVendor::factory()->create([
+            'wedding_id' => $wedding->id,
+            'category' => 'cerimonialista',
+            'is_pinterest_authorized' => true,
+            'has_paid_pinterest_unlock' => false,
+        ]);
+
+        // Decorador sees the multi-category card ONCE, distinct count = 1, specialty badges before complementary
+        $tab = Livewire::test(VendorPinterestTab::class, ['token' => $decorador->invite_token])
+            ->assertSee('1 referência salva')
+            ->assertSee('Editorial Floral e Vestido')
+            ->assertDontSee('Retrato e Make Exclusivos');
+
+        $html = $tab->html();
+        $this->assertSame(1, substr_count($html, 'wire:key="vendor-inspiration-'));
+        $this->assertSame(1, substr_count($html, '<h3 class="font-serif text-base font-semibold text-[#2C2523]">'));
+        $this->assertStringContainsString('bg-[#F9EBE6] px-2.5 py-1 text-xs font-semibold text-[#C25E38]', $html);
+        $this->assertStringContainsString('border border-[#EAE0DA] bg-[#FFFFFF] px-2.5 py-1 text-xs font-medium text-[#6E625F]', $html);
+
+        // Decoração and Buquê & Flores badges (Terracota) appear before complementary Vestido & Trajes badge (Areia) inside the card
+        $cardPos = strpos($html, 'wire:key="vendor-inspiration-');
+        $this->assertNotFalse($cardPos);
+        $cardHtml = substr($html, $cardPos);
+        $decoPos = strpos($cardHtml, 'Decoração');
+        $buquePos = strpos($cardHtml, 'Buquê &amp; Flores');
+        $vestidoPos = strpos($cardHtml, 'Vestido &amp; Trajes');
+        $this->assertNotFalse($decoPos);
+        $this->assertNotFalse($buquePos);
+        $this->assertNotFalse($vestidoPos);
+        $this->assertLessThan($vestidoPos, $decoPos);
+        $this->assertLessThan($vestidoPos, $buquePos);
+
+        // Filtering by sub-tab buque_flores still returns the item with distinct totalCount = 1
+        $tab->call('selectInspirationCategory', PinterestInspiration::CATEGORY_BUQUE_FLORES)
+            ->assertSee('Editorial Floral e Vestido')
+            ->assertSee('1 referência salva');
+
+        // Cerimonialista tab badge counts DISTINCT inspirations = 2 (not 5!)
+        Livewire::test(VendorWeddingAccess::class, ['token' => $cerimonialista->invite_token])
+            ->assertSee('Inspirações')
+            ->assertViewHas('isCerimonialista', true);
+
+        $this->assertSame(
+            2,
+            $wedding->pinterestInspirations()->forAnyCategory($cerimonialista->pinterestCategories())->count(),
+        );
+
+        // Under paywall, Decorador sees "1 referência pronta" (distinct) and Cerimonialista sees "2 referências prontas"
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin);
+        Livewire::test(PlatformSettings::class)->call('togglePinterestPaywall');
+        auth()->logout();
+
+        Livewire::test(VendorPinterestTab::class, ['token' => $decorador->invite_token])
+            ->assertSeeHtml('data-pinterest-paywall')
+            ->assertSee('1 referência pronta')
+            ->assertDontSee('Editorial Floral e Vestido');
+
+        Livewire::test(VendorPinterestTab::class, ['token' => $cerimonialista->invite_token])
+            ->assertSeeHtml('data-pinterest-paywall')
+            ->assertSee('2 referências prontas')
+            ->assertDontSee('Editorial Floral e Vestido');
+    }
+
+    public function test_extension_and_clip_apis_support_multiple_categories_update_patch_and_legacy_fallback(): void
+    {
+        $coupleA = User::factory()->couple()->create();
+        $weddingA = Wedding::factory()->create(['user_id' => $coupleA->id]);
+        $coupleB = User::factory()->couple()->create();
+        Wedding::factory()->create(['user_id' => $coupleB->id]);
+        $vendor = User::factory()->vendor()->create();
+
+        // 1. Legacy API clip supports categories[] array
+        $this->postJson('/api/v1/inspirations/clip', [
+            'categories' => [PinterestInspiration::CATEGORY_DECORACAO, PinterestInspiration::CATEGORY_BUQUE_FLORES],
+            'pinterest_url' => 'https://br.pinterest.com/pin/clip-multi-1/',
+            'title' => 'Arco Floral Multi',
+        ], [
+            'Authorization' => 'Bearer '.$coupleA->api_token,
+        ])->assertCreated()
+            ->assertJsonPath('data.category', PinterestInspiration::CATEGORY_DECORACAO)
+            ->assertJsonPath('data.categories', [PinterestInspiration::CATEGORY_DECORACAO, PinterestInspiration::CATEGORY_BUQUE_FLORES])
+            ->assertJsonPath('data.category_labels', ['Decoração', 'Buquê & Flores']);
+
+        // 2. Extension POST with multiple categories + idempotency message containing all categories
+        $this->actingAs($coupleA);
+        $created = $this->postJson('/api/extension/inspirations', [
+            'categories' => [
+                PinterestInspiration::CATEGORY_VESTIDO_TRAJES,
+                PinterestInspiration::CATEGORY_BUQUE_FLORES,
+            ],
+            'pinterest_url' => 'https://br.pinterest.com/pin/777000999/',
+            'title' => 'Noiva com Buquê',
+        ])->assertCreated()
+            ->assertJsonPath('already_saved', false)
+            ->assertJsonPath('data.category', PinterestInspiration::CATEGORY_VESTIDO_TRAJES)
+            ->assertJsonPath('data.categories', [PinterestInspiration::CATEGORY_VESTIDO_TRAJES, PinterestInspiration::CATEGORY_BUQUE_FLORES])
+            ->assertJsonPath('data.category_labels', ['Vestido & Trajes', 'Buquê & Flores'])
+            ->assertJsonPath('data.categories_label', 'Vestido & Trajes e Buquê & Flores');
+
+        $createdId = (int) $created->json('data.id');
+
+        // Idempotent re-post returns 200 with categories_label in message
+        $this->postJson('/api/extension/inspirations', [
+            'categories' => [PinterestInspiration::CATEGORY_DECORACAO],
+            'pinterest_url' => 'https://www.pinterest.com/pin/777000999/sent/?s=1',
+        ])->assertOk()
+            ->assertJsonPath('already_saved', true)
+            ->assertJsonPath('message', 'Este item já estava salvo em Vestido & Trajes e Buquê & Flores.')
+            ->assertJsonPath('data.id', $createdId);
+
+        // Session returns serialized multi-category metadata
+        $this->get('/api/extension/session')
+            ->assertOk()
+            ->assertJsonPath('items.0.id', $createdId)
+            ->assertJsonPath('items.0.categories', [PinterestInspiration::CATEGORY_VESTIDO_TRAJES, PinterestInspiration::CATEGORY_BUQUE_FLORES])
+            ->assertJsonPath('items.0.categories_label', 'Vestido & Trajes e Buquê & Flores');
+
+        // 3. PATCH /api/extension/inspirations/{id} authorization & validation
+        auth()->logout();
+        $this->patchJson("/api/extension/inspirations/{$createdId}", [
+            'categories' => [PinterestInspiration::CATEGORY_FOTOGRAFIA],
+        ])->assertUnauthorized();
+
+        $this->actingAs($vendor)
+            ->patchJson("/api/extension/inspirations/{$createdId}", [
+                'categories' => [PinterestInspiration::CATEGORY_FOTOGRAFIA],
+            ])->assertForbidden();
+
+        $this->actingAs($coupleB)
+            ->patchJson("/api/extension/inspirations/{$createdId}", [
+                'categories' => [PinterestInspiration::CATEGORY_FOTOGRAFIA],
+            ])->assertNotFound();
+
+        $this->actingAs($coupleA)
+            ->patchJson("/api/extension/inspirations/{$createdId}", [
+                'categories' => [],
+            ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['categories']);
+
+        $this->actingAs($coupleA)
+            ->patchJson("/api/extension/inspirations/{$createdId}", [
+                'categories' => ['invalida'],
+            ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['categories.0']);
+
+        // Valid PATCH updates categories and primary category
+        $this->actingAs($coupleA)
+            ->patchJson("/api/extension/inspirations/{$createdId}", [
+                'categories' => [
+                    PinterestInspiration::CATEGORY_FOTOGRAFIA,
+                    PinterestInspiration::CATEGORY_DECORACAO,
+                ],
+            ])->assertOk()
+            ->assertJsonPath('updated', true)
+            ->assertJsonPath('message', 'Categorias atualizadas para Fotografia e Decoração.')
+            ->assertJsonPath('data.category', PinterestInspiration::CATEGORY_FOTOGRAFIA)
+            ->assertJsonPath('data.categories', [PinterestInspiration::CATEGORY_FOTOGRAFIA, PinterestInspiration::CATEGORY_DECORACAO])
+            ->assertJsonPath('data.categories_label', 'Fotografia e Decoração');
+
+        // Legacy PATCH with single category string also works
+        $this->actingAs($coupleA)
+            ->patchJson("/api/extension/inspirations/{$createdId}", [
+                'category' => PinterestInspiration::CATEGORY_PENTEADO,
+            ])->assertOk()
+            ->assertJsonPath('data.category', PinterestInspiration::CATEGORY_PENTEADO)
+            ->assertJsonPath('data.categories', [PinterestInspiration::CATEGORY_PENTEADO]);
     }
 }

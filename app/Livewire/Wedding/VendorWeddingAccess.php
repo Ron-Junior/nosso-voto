@@ -119,7 +119,7 @@ class VendorWeddingAccess extends Component
         }
 
         return $this->wedding->pinterestInspirations()
-            ->whereIn('category', $allowed)
+            ->forAnyCategory($allowed)
             ->count();
     }
 

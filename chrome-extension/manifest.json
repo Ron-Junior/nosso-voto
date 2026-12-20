@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Nosso Voto — Salvar Inspirações do Pinterest",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Salve e gerencie pins e pastas do Pinterest no seu moodboard do Nosso Voto usando sua sessão web.",
   "permissions": [
     "storage",

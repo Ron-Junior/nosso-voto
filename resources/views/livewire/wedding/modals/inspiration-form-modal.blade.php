@@ -1,4 +1,10 @@
-<form wire:submit="save" class="space-y-4">
+<form wire:submit="save"
+      x-data="{
+          get selectedCount() {
+              return Array.isArray($wire.categories) ? $wire.categories.length : 0;
+          }
+      }"
+      class="space-y-4">
     <div class="grid gap-4 sm:grid-cols-2">
         <div class="sm:col-span-2">
             <x-ui.input id="inspiration_pinterest_url"
@@ -8,10 +14,45 @@
                         placeholder="https://br.pinterest.com/pin/123456789/" />
         </div>
 
-        <x-ui.select id="inspiration_category"
-                     label="Categoria / Especialidade"
-                     wire:model="category"
-                     :options="$categoryLabels" />
+        <div class="sm:col-span-2 rounded-2xl border border-[#EAE0DA] bg-[#FBF9F7] p-4 space-y-3">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+                <div class="space-y-0.5">
+                    <span class="block text-sm font-medium text-[#2C2523]">
+                        Categorias / Áreas do Casamento <span class="text-[#C25E38]">*</span>
+                    </span>
+                    <p class="text-xs text-[#6E625F]">
+                        Marque uma ou mais áreas em que esta referência se aplica (ex.: Vestido &amp; Trajes e Buquê &amp; Flores).
+                    </p>
+                </div>
+
+                <span class="inline-flex items-center rounded-lg border border-[#EAE0DA] bg-[#FFFFFF] px-2.5 py-1 text-xs font-semibold tabular-nums text-[#2C2523] shrink-0"
+                      x-text="selectedCount === 0 ? 'Nenhuma selecionada' : (selectedCount === 1 ? '1 área selecionada' : `${selectedCount} áreas selecionadas`)">
+                    {{ count($categories) === 0 ? 'Nenhuma selecionada' : (count($categories) === 1 ? '1 área selecionada' : count($categories).' áreas selecionadas') }}
+                </span>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2" role="group" aria-label="Categorias da inspiração">
+                @foreach ($categoryLabels as $key => $label)
+                    <label class="relative flex items-center cursor-pointer">
+                        <input type="checkbox"
+                               wire:model="categories"
+                               value="{{ $key }}"
+                               class="peer sr-only">
+                        <span class="w-full inline-flex items-center gap-2 rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-3 py-2 min-h-[44px] text-xs font-medium text-[#2C2523] transition-colors peer-checked:border-[#C25E38] peer-checked:bg-[#F9EBE6] peer-checked:text-[#C25E38] peer-checked:font-semibold">
+                            <span class="h-2 w-2 rounded-full bg-[#EAE0DA] peer-checked:bg-[#C25E38] shrink-0"></span>
+                            <span class="leading-tight">{{ $label }}</span>
+                        </span>
+                    </label>
+                @endforeach
+            </div>
+
+            @error('categories')
+                <p class="text-xs font-medium text-red-600">{{ $message }}</p>
+            @enderror
+            @error('categories.*')
+                <p class="text-xs font-medium text-red-600">{{ $message }}</p>
+            @enderror
+        </div>
 
         <x-ui.select id="inspiration_type"
                      label="Tipo de Referência"

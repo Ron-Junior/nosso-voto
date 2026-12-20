@@ -19,7 +19,10 @@ class InspirationFormModal extends Component
     #[Locked]
     public ?int $inspirationId = null;
 
-    public string $category = PinterestInspiration::CATEGORY_DECORACAO;
+    /**
+     * @var list<string>
+     */
+    public array $categories = [];
 
     public string $type = PinterestInspiration::TYPE_PIN;
 
@@ -42,7 +45,7 @@ class InspirationFormModal extends Component
             $inspiration = $wedding->pinterestInspirations()->findOrFail($inspirationId);
 
             $this->inspirationId = $inspiration->id;
-            $this->category = $inspiration->category;
+            $this->categories = $inspiration->allCategories();
             $this->type = $inspiration->type;
             $this->title = $inspiration->title;
             $this->pinterest_url = $inspiration->pinterest_url;
@@ -53,7 +56,7 @@ class InspirationFormModal extends Component
         }
 
         if (filled($presetCategory) && in_array($presetCategory, PinterestInspiration::CATEGORIES, true)) {
-            $this->category = $presetCategory;
+            $this->categories = [$presetCategory];
         }
     }
 
@@ -67,22 +70,28 @@ class InspirationFormModal extends Component
     {
         $user = $this->authorizeCoupleAccess();
 
+        $this->categories = PinterestInspiration::normalizeCategoriesInput($this->categories);
+
         $validated = $this->validate([
-            'category' => ['required', Rule::in(PinterestInspiration::CATEGORIES)],
+            'categories' => ['required', 'array', 'min:1'],
+            'categories.*' => ['required', 'string', Rule::in(PinterestInspiration::CATEGORIES)],
             'type' => ['required', Rule::in(PinterestInspiration::TYPES)],
             'pinterest_url' => ['required', 'url', 'max:2048'],
             'title' => ['nullable', 'string', 'max:255'],
             'image_url' => ['nullable', 'url', 'max:2048'],
             'bride_notes' => ['nullable', 'string', 'max:2000'],
         ], [
-            'category.required' => 'Selecione a especialidade da inspiração.',
-            'category.in' => 'Selecione uma categoria válida ('.implode(', ', PinterestInspiration::categoryLabels()).').',
+            'categories.required' => 'Selecione pelo menos uma categoria para a inspiração.',
+            'categories.array' => 'Selecione pelo menos uma categoria válida.',
+            'categories.min' => 'Selecione pelo menos uma categoria para a inspiração.',
+            'categories.*.in' => 'Selecione apenas categorias válidas ('.implode(', ', PinterestInspiration::categoryLabels()).').',
             'type.in' => 'Selecione se a referência é um Pin ou uma Pasta.',
             'pinterest_url.required' => 'Cole o link do Pin ou da Pasta do Pinterest.',
             'pinterest_url.url' => 'Informe uma URL válida do Pinterest (ex.: https://br.pinterest.com/pin/...).',
             'image_url.url' => 'Informe uma URL de imagem válida ou deixe em branco.',
         ]);
 
+        $selectedCategories = PinterestInspiration::sanitizeCategories($validated['categories']);
         $hadWedding = $this->wedding !== null;
         $wedding = $user->resolveOrCreateWedding();
         unset($this->wedding);
@@ -101,11 +110,12 @@ class InspirationFormModal extends Component
         }
 
         $payload = [
-            'category' => $validated['category'],
+            'category' => $selectedCategories[0],
+            'categories' => $selectedCategories,
             'type' => $validated['type'],
             'title' => PinterestInspiration::fallbackTitle(
                 $rawTitle,
-                $validated['category'],
+                $selectedCategories,
                 $validated['type'],
             ),
             'pinterest_url' => $pinterestUrl,
@@ -147,4 +157,3 @@ class InspirationFormModal extends Component
         return $user;
     }
 }
-

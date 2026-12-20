@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Database\Factories\PinterestInspirationFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,6 +13,7 @@ use Illuminate\Support\Str;
 #[Fillable([
     'wedding_id',
     'category',
+    'categories',
     'type',
     'title',
     'pinterest_url',
@@ -103,14 +105,140 @@ class PinterestInspiration extends Model
     ];
 
     /**
-     * Bootstrap defaults for inspiration type and capture source.
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'categories' => 'array',
+        ];
+    }
+
+    /**
+     * Bootstrap defaults for inspiration type, capture source, and category sync.
      */
     protected static function booted(): void
     {
         static::creating(function (PinterestInspiration $inspiration): void {
             $inspiration->type = $inspiration->type ?: self::TYPE_PIN;
             $inspiration->source = $inspiration->source ?: self::SOURCE_WEB;
+
+            $normalizedCategories = self::sanitizeCategories($inspiration->categories);
+            $explicitCategory = filled($inspiration->category) && in_array($inspiration->category, self::CATEGORIES, true)
+                ? $inspiration->category
+                : null;
+
+            if ($normalizedCategories !== []) {
+                $inspiration->categories = $normalizedCategories;
+
+                if ($explicitCategory === null || ! in_array($explicitCategory, $normalizedCategories, true)) {
+                    $inspiration->category = $normalizedCategories[0];
+                }
+            } elseif ($explicitCategory !== null) {
+                $inspiration->category = $explicitCategory;
+                $inspiration->categories = [$explicitCategory];
+            } else {
+                $inspiration->category = self::CATEGORY_DECORACAO;
+                $inspiration->categories = [self::CATEGORY_DECORACAO];
+            }
         });
+
+        static::updating(function (PinterestInspiration $inspiration): void {
+            if ($inspiration->isDirty('categories')) {
+                $normalizedCategories = self::sanitizeCategories($inspiration->categories);
+
+                if ($normalizedCategories === []) {
+                    $fallback = filled($inspiration->category) && in_array($inspiration->category, self::CATEGORIES, true)
+                        ? $inspiration->category
+                        : self::CATEGORY_DECORACAO;
+                    $normalizedCategories = [$fallback];
+                }
+
+                $inspiration->categories = $normalizedCategories;
+
+                if (! in_array($inspiration->category, $normalizedCategories, true)) {
+                    $inspiration->category = $normalizedCategories[0];
+                }
+            } elseif ($inspiration->isDirty('category')) {
+                $primary = filled($inspiration->category) && in_array($inspiration->category, self::CATEGORIES, true)
+                    ? $inspiration->category
+                    : self::CATEGORY_DECORACAO;
+                $originalPrimary = $inspiration->getOriginal('category');
+                $current = self::sanitizeCategories($inspiration->categories);
+
+                if ($current === [] || $current === [$originalPrimary]) {
+                    $current = [$primary];
+                } elseif (! in_array($primary, $current, true)) {
+                    $current = array_values(array_unique([$primary, ...$current]));
+                }
+
+                $inspiration->category = $primary;
+                $inspiration->categories = $current;
+            }
+        });
+    }
+
+    /**
+     * Filter and deduplicate a list of category slugs against valid inspiration categories.
+     *
+     * @return list<string>
+     */
+    public static function sanitizeCategories(mixed $categories): array
+    {
+        if (! is_array($categories)) {
+            return [];
+        }
+
+        $clean = [];
+
+        foreach ($categories as $item) {
+            if (! is_string($item)) {
+                continue;
+            }
+
+            $normalized = trim($item);
+
+            if (in_array($normalized, self::CATEGORIES, true) && ! in_array($normalized, $clean, true)) {
+                $clean[] = $normalized;
+            }
+        }
+
+        return $clean;
+    }
+
+    /**
+     * Normalize incoming category selection from forms/APIs without stripping invalid slugs
+     * so Laravel validation rules can report 422/field errors accurately.
+     *
+     * @return list<string>
+     */
+    public static function normalizeCategoriesInput(mixed $categories = null, mixed $category = null): array
+    {
+        $rawList = [];
+
+        if ($categories !== null) {
+            $rawList = is_array($categories) ? $categories : [$categories];
+        } elseif ($category !== null) {
+            $rawList = [$category];
+        }
+
+        $normalized = [];
+
+        foreach ($rawList as $item) {
+            if (! is_scalar($item)) {
+                continue;
+            }
+
+            $trimmed = trim((string) $item);
+
+            if ($trimmed !== '' && ! in_array($trimmed, $normalized, true)) {
+                $normalized[] = $trimmed;
+            }
+        }
+
+        return $normalized;
     }
 
     /**
@@ -297,8 +425,10 @@ class PinterestInspiration extends Model
 
     /**
      * Return a sanitized title or a sensible fallback based on category and type.
+     *
+     * @param  string|array<int, mixed>  $category
      */
-    public static function fallbackTitle(?string $title, string $category, string $type = self::TYPE_PIN): string
+    public static function fallbackTitle(?string $title, string|array $category, string $type = self::TYPE_PIN): string
     {
         $clean = trim((string) $title);
 
@@ -306,15 +436,111 @@ class PinterestInspiration extends Model
             return Str::limit($clean, 255, '');
         }
 
+        if (is_array($category)) {
+            $sanitized = self::sanitizeCategories($category);
+            $primaryCategory = $sanitized[0] ?? (
+                isset($category[0]) && is_string($category[0])
+                    ? trim($category[0])
+                    : self::CATEGORY_DECORACAO
+            );
+        } else {
+            $primaryCategory = $category;
+        }
+
         $typeLabel = self::typeLabels()[$type] ?? 'Pin';
-        $categoryLabel = self::categoryLabels()[$category] ?? 'Inspiração';
+        $categoryLabel = self::categoryLabels()[$primaryCategory] ?? 'Inspiração';
 
         return "{$typeLabel} de {$categoryLabel}";
+    }
+
+    public function scopeForCategory(Builder $query, string $category): Builder
+    {
+        return $query->where(function (Builder $builder) use ($category): void {
+            $builder->where('pinterest_inspirations.category', $category)
+                ->orWhereRaw('pinterest_inspirations.categories @> ?::jsonb', [json_encode([$category])]);
+        });
+    }
+
+    /**
+     * @param  array<int, mixed>  $categories
+     */
+    public function scopeForAnyCategory(Builder $query, array $categories): Builder
+    {
+        $clean = self::sanitizeCategories($categories);
+
+        if ($clean === []) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->where(function (Builder $builder) use ($clean): void {
+            $builder->whereIn('pinterest_inspirations.category', $clean);
+
+            foreach ($clean as $category) {
+                $builder->orWhereRaw('pinterest_inspirations.categories @> ?::jsonb', [json_encode([$category])]);
+            }
+        });
     }
 
     public function wedding(): BelongsTo
     {
         return $this->belongsTo(Wedding::class);
+    }
+
+    /**
+     * Return all categories assigned to this inspiration, preserving order.
+     *
+     * @return list<string>
+     */
+    public function allCategories(): array
+    {
+        $categories = self::sanitizeCategories($this->categories);
+        $primary = filled($this->category) ? $this->category : null;
+
+        if ($primary !== null && in_array($primary, self::CATEGORIES, true) && ! in_array($primary, $categories, true)) {
+            $categories = [$primary, ...$categories];
+        }
+
+        return $categories !== [] ? $categories : [self::CATEGORY_DECORACAO];
+    }
+
+    /**
+     * Return human-readable labels indexed by category slug.
+     *
+     * @return array<string, string>
+     */
+    public function categoryLabelsList(): array
+    {
+        $allLabels = self::categoryLabels();
+        $result = [];
+
+        foreach ($this->allCategories() as $slug) {
+            $result[$slug] = $allLabels[$slug] ?? ucfirst($slug);
+        }
+
+        return $result;
+    }
+
+    public function categoriesSummaryLabel(): string
+    {
+        $labels = array_values($this->categoryLabelsList());
+        $count = count($labels);
+
+        if ($count === 0) {
+            return $this->categoryLabel();
+        }
+
+        if ($count === 1) {
+            return $labels[0];
+        }
+
+        $last = array_pop($labels);
+
+        return implode(', ', $labels).' e '.$last;
+    }
+
+    public function hasCategory(string $category): bool
+    {
+        return in_array($category, $this->allCategories(), true);
     }
 
     public function categoryLabel(): string

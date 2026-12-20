@@ -41,9 +41,53 @@
   const MESSAGE_TYPES = {
     SYNC_SESSION: 'NV_SYNC_SESSION',
     SAVE_INSPIRATION: 'NV_SAVE_INSPIRATION',
+    UPDATE_INSPIRATION: 'NV_UPDATE_INSPIRATION',
     REMOVE_INSPIRATION: 'NV_REMOVE_INSPIRATION',
     OPEN_URL: 'NV_OPEN_URL',
   };
+
+  function formatCategoriesLabel(item, categories = DEFAULT_CATEGORIES) {
+    if (!item || typeof item !== 'object') {
+      return 'Moodboard';
+    }
+
+    if (typeof item.categories_label === 'string' && item.categories_label.trim() !== '') {
+      return item.categories_label.trim();
+    }
+
+    let labels = [];
+
+    if (Array.isArray(item.category_labels) && item.category_labels.length > 0) {
+      labels = item.category_labels
+        .filter((label) => typeof label === 'string' && label.trim() !== '')
+        .map((label) => label.trim());
+    } else if (Array.isArray(item.categories) && item.categories.length > 0) {
+      const labelMap = new Map(
+        (Array.isArray(categories) ? categories : DEFAULT_CATEGORIES)
+          .filter((cat) => cat && typeof cat.key === 'string')
+          .map((cat) => [cat.key, cat.label || cat.key]),
+      );
+
+      labels = item.categories
+        .filter((slug) => typeof slug === 'string' && slug.trim() !== '')
+        .map((slug) => labelMap.get(slug.trim()) || slug.trim());
+    } else if (typeof item.category_label === 'string' && item.category_label.trim() !== '') {
+      labels = [item.category_label.trim()];
+    } else if (typeof item.category === 'string' && item.category.trim() !== '') {
+      labels = [item.category.trim()];
+    }
+
+    if (labels.length === 0) {
+      return 'Moodboard';
+    }
+
+    if (labels.length === 1) {
+      return labels[0];
+    }
+
+    const last = labels[labels.length - 1];
+    return `${labels.slice(0, -1).join(', ')} e ${last}`;
+  }
 
   function cleanBaseUrl(rawUrl) {
     const trimmed = String(rawUrl || '').trim();
@@ -173,6 +217,7 @@
     isPinterestUrl,
     normalizePinterestKey,
     inferTypeFromUrl,
+    formatCategoriesLabel,
     escapeHtml,
   };
 

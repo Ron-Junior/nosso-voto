@@ -53,23 +53,34 @@ class InspirationClipController extends Controller
             ? (string) $rawType
             : PinterestInspiration::inferTypeFromUrl($rawUrl);
 
+        $hasCategoryInput = $request->has('categories') || $request->has('category');
+        $rawCategories = $hasCategoryInput
+            ? PinterestInspiration::normalizeCategoriesInput(
+                $request->input('categories'),
+                $request->input('category'),
+            )
+            : [PinterestInspiration::CATEGORY_DECORACAO];
+
         $validator = Validator::make([
-            'category' => $request->input('category', PinterestInspiration::CATEGORY_DECORACAO),
+            'categories' => $rawCategories,
             'type' => $resolvedType,
             'pinterest_url' => $rawUrl,
             'title' => $request->input('title'),
             'image_url' => $request->input('image_url'),
             'bride_notes' => $rawNotes,
         ], [
-            'category' => ['required', Rule::in(PinterestInspiration::CATEGORIES)],
+            'categories' => ['required', 'array', 'min:1'],
+            'categories.*' => ['required', 'string', Rule::in(PinterestInspiration::CATEGORIES)],
             'type' => ['required', Rule::in(PinterestInspiration::TYPES)],
             'pinterest_url' => ['required', 'url', 'max:2048'],
             'title' => ['nullable', 'string', 'max:255'],
             'image_url' => ['nullable', 'url', 'max:2048'],
             'bride_notes' => ['nullable', 'string', 'max:2000'],
         ], [
-            'category.required' => 'Informe a categoria da inspiração.',
-            'category.in' => 'Categoria inválida. Use uma das opções: '.implode(', ', PinterestInspiration::CATEGORIES).'.',
+            'categories.required' => 'Informe pelo menos uma categoria para a inspiração.',
+            'categories.array' => 'Informe pelo menos uma categoria válida.',
+            'categories.min' => 'Informe pelo menos uma categoria para a inspiração.',
+            'categories.*.in' => 'Categoria inválida. Use uma das opções: '.implode(', ', PinterestInspiration::CATEGORIES).'.',
             'type.in' => 'Tipo inválido. Use pin ou board.',
             'pinterest_url.required' => 'Informe a URL do Pin ou Pasta do Pinterest.',
             'pinterest_url.url' => 'Informe uma URL válida do Pinterest.',
@@ -84,6 +95,7 @@ class InspirationClipController extends Controller
         }
 
         $validated = $validator->validated();
+        $selectedCategories = PinterestInspiration::sanitizeCategories($validated['categories']);
         $wedding = $user->resolveOrCreateWedding();
         $pinterestUrl = trim($validated['pinterest_url']);
         $imageUrl = filled($validated['image_url'] ?? null) ? trim((string) $validated['image_url']) : null;
@@ -99,11 +111,12 @@ class InspirationClipController extends Controller
         }
 
         $inspiration = $wedding->pinterestInspirations()->create([
-            'category' => $validated['category'],
+            'category' => $selectedCategories[0],
+            'categories' => $selectedCategories,
             'type' => $validated['type'],
             'title' => PinterestInspiration::fallbackTitle(
                 $rawTitle,
-                $validated['category'],
+                $selectedCategories,
                 $validated['type'],
             ),
             'pinterest_url' => $pinterestUrl,
@@ -118,6 +131,8 @@ class InspirationClipController extends Controller
                 'id' => $inspiration->id,
                 'wedding_id' => $inspiration->wedding_id,
                 'category' => $inspiration->category,
+                'categories' => $inspiration->allCategories(),
+                'category_labels' => array_values($inspiration->categoryLabelsList()),
                 'type' => $inspiration->type,
                 'title' => $inspiration->title,
                 'pinterest_url' => $inspiration->pinterest_url,

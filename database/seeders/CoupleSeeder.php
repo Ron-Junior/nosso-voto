@@ -592,6 +592,11 @@ class CoupleSeeder extends Seeder
                 'inspirations' => [
                     [
                         'category' => PinterestInspiration::CATEGORY_DECORACAO,
+                        'categories' => [
+                            PinterestInspiration::CATEGORY_DECORACAO,
+                            PinterestInspiration::CATEGORY_BUQUE_FLORES,
+                            PinterestInspiration::CATEGORY_CERIMONIA_ESPACO,
+                        ],
                         'type' => PinterestInspiration::TYPE_BOARD,
                         'title' => 'Cerimônia Terracota & Flores Secas',
                         'pinterest_url' => 'https://br.pinterest.com/anaelucas/cerimonia-terracota-flores-secas/',
@@ -610,6 +615,10 @@ class CoupleSeeder extends Seeder
                     ],
                     [
                         'category' => PinterestInspiration::CATEGORY_PENTEADO,
+                        'categories' => [
+                            PinterestInspiration::CATEGORY_PENTEADO,
+                            PinterestInspiration::CATEGORY_ALIANCAS_ACESSORIOS,
+                        ],
                         'type' => PinterestInspiration::TYPE_PIN,
                         'title' => 'Coque Baixo Desconstruído com Grinalda',
                         'pinterest_url' => 'https://br.pinterest.com/pin/987654321002/',
@@ -628,6 +637,10 @@ class CoupleSeeder extends Seeder
                     ],
                     [
                         'category' => PinterestInspiration::CATEGORY_VESTIDO_TRAJES,
+                        'categories' => [
+                            PinterestInspiration::CATEGORY_VESTIDO_TRAJES,
+                            PinterestInspiration::CATEGORY_BUQUE_FLORES,
+                        ],
                         'type' => PinterestInspiration::TYPE_PIN,
                         'title' => 'Vestido Fluido com Mangas Bufantes e Terno Linho Areia',
                         'pinterest_url' => 'https://br.pinterest.com/pin/987654321004/',
@@ -906,6 +919,10 @@ class CoupleSeeder extends Seeder
                 'inspirations' => [
                     [
                         'category' => PinterestInspiration::CATEGORY_CERIMONIA_ESPACO,
+                        'categories' => [
+                            PinterestInspiration::CATEGORY_CERIMONIA_ESPACO,
+                            PinterestInspiration::CATEGORY_DECORACAO,
+                        ],
                         'type' => PinterestInspiration::TYPE_BOARD,
                         'title' => 'Casamento no Campo ao Pôr do Sol em Campinas',
                         'pinterest_url' => 'https://br.pinterest.com/carlaerafael/casamento-no-campo/',

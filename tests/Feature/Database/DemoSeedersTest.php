@@ -106,6 +106,13 @@ class DemoSeedersTest extends TestCase
         $this->assertGreaterThan(0, $firstRunCounts['wedding_checklist_items']);
         $this->assertGreaterThan(0, $firstRunCounts['wedding_events']);
         $this->assertGreaterThan(0, $firstRunCounts['pinterest_inspirations']);
+        $this->assertGreaterThanOrEqual(
+            2,
+            PinterestInspiration::query()
+                ->get()
+                ->filter(fn (PinterestInspiration $item): bool => count($item->allCategories()) > 1)
+                ->count(),
+        );
         $this->assertGreaterThan(0, $firstRunCounts['gift_items']);
         $this->assertGreaterThan(0, $firstRunCounts['gift_purchases']);
         $this->assertGreaterThan(0, $firstRunCounts['wallet_withdrawals']);

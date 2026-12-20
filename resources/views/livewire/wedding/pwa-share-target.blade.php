@@ -8,7 +8,7 @@
                 Salvar Pin do Celular
             </h1>
             <p class="text-sm text-[#6E625F]">
-                Confira o link extraído do app do Pinterest e toque na especialidade para salvar em 1 toque.
+                Confira o link extraído do app do Pinterest, marque uma ou mais áreas do casamento e salve no seu moodboard.
             </p>
         </div>
 
@@ -35,28 +35,53 @@
             </div>
         @endif
 
-        {{-- One-Tap Category Quick Save Buttons --}}
-        <div class="space-y-2">
-            <p class="text-sm font-medium text-[#2C2523]">
-                Salvar com 1 toque em:
-            </p>
-            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                @foreach ($categoryLabels as $catKey => $catLabel)
-                    <button type="button"
-                            wire:click="quickSave('{{ $catKey }}')"
-                            wire:loading.attr="disabled"
-                            wire:target="quickSave,saveInspiration"
-                            class="inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-3 py-2.5 min-h-[44px] text-xs sm:text-sm font-semibold text-white text-center leading-tight hover:bg-[#A84D2B] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait">
-                        <span wire:loading.remove wire:target="quickSave('{{ $catKey }}')">
-                            {{ $catLabel }}
+        <form wire:submit="saveInspiration"
+              x-data="{
+                  get selectedCount() {
+                      return Array.isArray($wire.categories) ? $wire.categories.length : 0;
+                  }
+              }"
+              class="pt-4 border-t border-[#EAE0DA] space-y-4">
+            <div class="rounded-2xl border border-[#EAE0DA] bg-[#FBF9F7] p-4 space-y-3">
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                    <div class="space-y-0.5">
+                        <span class="block text-sm font-medium text-[#2C2523]">
+                            Categorias / Áreas do Casamento <span class="text-[#C25E38]">*</span>
                         </span>
-                        <span wire:loading wire:target="quickSave('{{ $catKey }}')">Salvando...</span>
-                    </button>
-                @endforeach
-            </div>
-        </div>
+                        <p class="text-xs text-[#6E625F]">
+                            Selecione uma ou mais áreas para salvar esta referência sem duplicar.
+                        </p>
+                    </div>
 
-        <form wire:submit="saveInspiration" class="pt-4 border-t border-[#EAE0DA] space-y-4">
+                    <span class="inline-flex items-center rounded-lg border border-[#EAE0DA] bg-[#FFFFFF] px-2.5 py-1 text-xs font-semibold tabular-nums text-[#2C2523] shrink-0"
+                          x-text="selectedCount === 0 ? 'Nenhuma selecionada' : (selectedCount === 1 ? '1 área selecionada' : `${selectedCount} áreas selecionadas`)">
+                        {{ count($categories) === 0 ? 'Nenhuma selecionada' : (count($categories) === 1 ? '1 área selecionada' : count($categories).' áreas selecionadas') }}
+                    </span>
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2" role="group" aria-label="Categorias da inspiração">
+                    @foreach ($categoryLabels as $catKey => $catLabel)
+                        <label class="relative flex items-center cursor-pointer">
+                            <input type="checkbox"
+                                   wire:model="categories"
+                                   value="{{ $catKey }}"
+                                   class="peer sr-only">
+                            <span class="w-full inline-flex items-center gap-2 rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-3 py-2.5 min-h-[44px] text-xs font-medium text-[#2C2523] transition-colors peer-checked:border-[#C25E38] peer-checked:bg-[#F9EBE6] peer-checked:text-[#C25E38] peer-checked:font-semibold">
+                                <span class="h-2 w-2 rounded-full bg-[#EAE0DA] peer-checked:bg-[#C25E38] shrink-0"></span>
+                                <span class="leading-tight">{{ $catLabel }}</span>
+                            </span>
+                        </label>
+                    @endforeach
+                </div>
+
+                @error('categories')
+                    <p class="text-xs font-medium text-red-600">{{ $message }}</p>
+                @enderror
+                @error('categories.*')
+                    <p class="text-xs font-medium text-red-600">{{ $message }}</p>
+                @enderror
+            </div>
+
             <div>
                 <label for="pwa_pinterest_url" class="block text-sm font-medium text-[#2C2523] mb-1.5">
                     Link Extraído do Pinterest
@@ -88,38 +113,20 @@
                 @enderror
             </div>
 
-            <div class="grid gap-4 sm:grid-cols-2">
-                <div>
-                    <label for="pwa_category" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                        Categoria
-                    </label>
-                    <select id="pwa_category"
-                            wire:model="category"
-                            class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-3 min-h-[48px] text-sm text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
-                        @foreach ($categoryLabels as $catKey => $catLabel)
-                            <option value="{{ $catKey }}">{{ $catLabel }}</option>
-                        @endforeach
-                    </select>
-                    @error('category')
-                        <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
-                    @enderror
-                </div>
-
-                <div>
-                    <label for="pwa_type" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                        Tipo
-                    </label>
-                    <select id="pwa_type"
-                            wire:model="type"
-                            class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-3 min-h-[48px] text-sm text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
-                        @foreach ($typeLabels as $typeKey => $typeLabel)
-                            <option value="{{ $typeKey }}">{{ $typeLabel }}</option>
-                        @endforeach
-                    </select>
-                    @error('type')
-                        <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
-                    @enderror
-                </div>
+            <div>
+                <label for="pwa_type" class="block text-sm font-medium text-[#2C2523] mb-1.5">
+                    Tipo
+                </label>
+                <select id="pwa_type"
+                        wire:model="type"
+                        class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-3 min-h-[48px] text-sm text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
+                    @foreach ($typeLabels as $typeKey => $typeLabel)
+                        <option value="{{ $typeKey }}">{{ $typeLabel }}</option>
+                    @endforeach
+                </select>
+                @error('type')
+                    <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
+                @enderror
             </div>
 
             <div>
@@ -168,8 +175,11 @@
                 <button type="submit"
                         wire:loading.attr="disabled"
                         wire:target="quickSave,saveInspiration"
-                        class="flex-1 inline-flex items-center justify-center rounded-xl border border-[#C25E38] bg-[#F9EBE6] px-5 py-3 min-h-[48px] text-sm font-semibold text-[#C25E38] hover:bg-[#C25E38] hover:text-white transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait">
-                    <span wire:loading.remove wire:target="saveInspiration">Salvar com Notas</span>
+                        class="flex-1 inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-5 py-3 min-h-[48px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait">
+                    <span wire:loading.remove wire:target="saveInspiration"
+                          x-text="selectedCount > 1 ? `Salvar em ${selectedCount} áreas` : 'Salvar Inspiração'">
+                        {{ count($categories) > 1 ? 'Salvar em '.count($categories).' áreas' : 'Salvar Inspiração' }}
+                    </span>
                     <span wire:loading wire:target="saveInspiration">Salvando...</span>
                 </button>
 
@@ -192,7 +202,7 @@
                     @endif
                     <div class="space-y-0.5 min-w-0">
                         <p class="text-xs font-semibold uppercase tracking-wider text-[#5A8F7B]">
-                            Último pin salvo • {{ $savedInspiration->categoryLabel() }}
+                            Último pin salvo • {{ $savedInspiration->categoriesSummaryLabel() }}
                         </p>
                         <p class="text-sm font-semibold text-[#2C2523] truncate">
                             {{ $savedInspiration->title }}

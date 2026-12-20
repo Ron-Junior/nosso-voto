@@ -106,21 +106,49 @@
       margin-bottom: 4px;
       color: #2C2523;
     }
-    select {
+    .label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .label-row label {
+      margin-bottom: 0;
+    }
+    .cat-count {
+      font-size: 11px;
+      font-weight: 600;
+      color: #6E625F;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .categories-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      max-height: 185px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+    .cat-chip {
       width: 100%;
-      box-sizing: border-box;
-      min-height: 40px;
-      padding: 8px 10px;
+      min-height: 36px;
+      padding: 6px 8px;
       border: 1px solid #EAE0DA;
       border-radius: 10px;
       background-color: #FFFFFF;
       color: #2C2523;
-      font-size: 12px;
-      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.2;
+      text-align: center;
+      cursor: pointer;
     }
-    select:focus {
-      outline: none;
+    .cat-chip.is-active {
       border-color: #C25E38;
+      background-color: #F9EBE6;
+      color: #C25E38;
     }
     button {
       width: 100%;
@@ -234,22 +262,25 @@
     <div id="tab-action-box" class="panel-box hidden">
       <p id="tab-context-label"></p>
       <div id="save-category-wrapper" class="hidden">
-        <label for="save_category">Escolha a categoria</label>
-        <select id="save_category" required>
-          <option value="" selected disabled>Selecione uma categoria...</option>
-          <option value="decoracao">Decoração</option>
-          <option value="maquiagem">Maquiagem</option>
-          <option value="penteado">Penteado</option>
-          <option value="fotografia">Fotografia</option>
-          <option value="vestido_trajes">Vestido &amp; Trajes</option>
-          <option value="convites_papelaria">Convites &amp; Papelaria</option>
-          <option value="buque_flores">Buquê &amp; Flores</option>
-          <option value="lembrancinhas_mimos">Lembrancinhas &amp; Mimos</option>
-          <option value="cerimonia_espaco">Cerimônia &amp; Espaço</option>
-          <option value="aliancas_acessorios">Alianças &amp; Acessórios</option>
-        </select>
+        <div class="label-row">
+          <label>Categorias / Áreas</label>
+          <span id="save-categories-count" class="cat-count">0 selecionadas</span>
+        </div>
+        <div id="save-categories-grid" class="categories-grid" role="group" aria-label="Categorias da inspiração">
+          <button type="button" class="cat-chip" data-category="decoracao" aria-pressed="false">Decoração</button>
+          <button type="button" class="cat-chip" data-category="maquiagem" aria-pressed="false">Maquiagem</button>
+          <button type="button" class="cat-chip" data-category="penteado" aria-pressed="false">Penteado</button>
+          <button type="button" class="cat-chip" data-category="fotografia" aria-pressed="false">Fotografia</button>
+          <button type="button" class="cat-chip" data-category="vestido_trajes" aria-pressed="false">Vestido &amp; Trajes</button>
+          <button type="button" class="cat-chip" data-category="convites_papelaria" aria-pressed="false">Convites &amp; Papelaria</button>
+          <button type="button" class="cat-chip" data-category="buque_flores" aria-pressed="false">Buquê &amp; Flores</button>
+          <button type="button" class="cat-chip" data-category="lembrancinhas_mimos" aria-pressed="false">Lembrancinhas &amp; Mimos</button>
+          <button type="button" class="cat-chip" data-category="cerimonia_espaco" aria-pressed="false">Cerimônia &amp; Espaço</button>
+          <button type="button" class="cat-chip" data-category="aliancas_acessorios" aria-pressed="false">Alianças &amp; Acessórios</button>
+        </div>
       </div>
       <button type="button" id="tab-action-btn" class="btn-primary">Salvar Página Atual do Pinterest</button>
+      <button type="button" id="tab-remove-btn" class="btn-danger hidden">Remover Página Atual do Nosso Voto</button>
     </div>
 
     <div id="status" class="status" role="status"></div>

@@ -11,6 +11,7 @@
     isPinterestUrl,
     normalizePinterestKey,
     inferTypeFromUrl,
+    formatCategoriesLabel,
   } = Shared;
 
   const connectedPanel = document.getElementById('connected-panel');
@@ -23,8 +24,10 @@
   const savedCountEl = document.getElementById('saved-count');
   const tabContextLabelEl = document.getElementById('tab-context-label');
   const saveCategoryWrapper = document.getElementById('save-category-wrapper');
-  const saveCategorySelect = document.getElementById('save_category');
+  const saveCategoriesGrid = document.getElementById('save-categories-grid');
+  const saveCategoriesCount = document.getElementById('save-categories-count');
   const tabActionBtn = document.getElementById('tab-action-btn');
+  const tabRemoveBtn = document.getElementById('tab-remove-btn');
 
   const openBoardBtn = document.getElementById('open-board-btn');
   const syncNowBtn = document.getElementById('sync-now-btn');
@@ -40,6 +43,9 @@
   };
 
   let activePinterestTab = null;
+  let selectedCategories = new Set();
+  let lastRenderedSavedKey = null;
+  let lastRenderedCategoriesSignature = '';
 
   function setStatus(message, isError = false) {
     statusEl.textContent = message || '';
@@ -85,27 +91,73 @@
     });
   }
 
-  function populateCategories(categories) {
-    const list = Array.isArray(categories) && categories.length > 0 ? categories : DEFAULT_CATEGORIES;
-    const previousValue = saveCategorySelect.value;
+  function getItemCategories(saved) {
+    if (!saved || typeof saved !== 'object') {
+      return [];
+    }
+    if (Array.isArray(saved.categories) && saved.categories.length > 0) {
+      return saved.categories.filter((slug) => typeof slug === 'string' && slug.trim() !== '');
+    }
+    if (typeof saved.category === 'string' && saved.category.trim() !== '') {
+      return [saved.category.trim()];
+    }
+    return [];
+  }
 
-    saveCategorySelect.innerHTML = '';
+  function syncCategorySelectionUI() {
+    const count = selectedCategories.size;
+    const buttons = Array.from(saveCategoriesGrid.querySelectorAll('.cat-chip'));
 
-    const placeholderOption = document.createElement('option');
-    placeholderOption.value = '';
-    placeholderOption.disabled = true;
-    placeholderOption.textContent = 'Selecione uma categoria...';
-    saveCategorySelect.appendChild(placeholderOption);
+    buttons.forEach((btn) => {
+      const isActive = selectedCategories.has(btn.dataset.category);
+      btn.classList.toggle('is-active', isActive);
+      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+    });
 
-    for (const cat of list) {
-      const option = document.createElement('option');
-      option.value = cat.key;
-      option.textContent = cat.label;
-      saveCategorySelect.appendChild(option);
+    if (saveCategoriesCount) {
+      saveCategoriesCount.textContent = count === 1 ? '1 selecionada' : `${count} selecionadas`;
     }
 
-    const stillValid = previousValue && list.some((cat) => cat.key === previousValue);
-    saveCategorySelect.value = stillValid ? previousValue : '';
+    if (tabActionBtn.dataset.mode === 'update') {
+      tabActionBtn.textContent = 'Atualizar Categorias';
+      tabActionBtn.disabled = count === 0;
+    } else {
+      tabActionBtn.textContent = count > 1
+        ? `Salvar em ${count} áreas`
+        : 'Salvar Página Atual do Pinterest';
+      tabActionBtn.disabled = count === 0;
+    }
+  }
+
+  function populateCategories(categories) {
+    const list = Array.isArray(categories) && categories.length > 0 ? categories : DEFAULT_CATEGORIES;
+    saveCategoriesGrid.innerHTML = '';
+
+    for (const cat of list) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'cat-chip';
+      button.dataset.category = cat.key;
+      button.textContent = cat.label;
+      button.setAttribute('aria-pressed', 'false');
+      button.addEventListener('click', () => {
+        if (selectedCategories.has(cat.key)) {
+          selectedCategories.delete(cat.key);
+        } else {
+          selectedCategories.add(cat.key);
+        }
+        syncCategorySelectionUI();
+        if (statusEl.classList.contains('is-error')) {
+          setStatus('');
+        }
+      });
+      saveCategoriesGrid.appendChild(button);
+    }
+
+    const validKeys = new Set(list.map((cat) => cat.key));
+    selectedCategories = new Set(
+      Array.from(selectedCategories).filter((slug) => validKeys.has(slug)),
+    );
   }
 
   function renderAuthPanels() {
@@ -139,29 +191,49 @@
 
     const key = normalizePinterestKey(activePinterestTab.url);
     const saved = key ? state.savedItems?.[key] : null;
+    const savedCategories = getItemCategories(saved);
+    const savedSignature = `${key || ''}:${saved ? savedCategories.join(',') : ''}`;
 
     tabActionBox.classList.remove('hidden');
+    saveCategoryWrapper.classList.remove('hidden');
 
     if (saved) {
-      const catLabel = saved.category_label || saved.category || 'Moodboard';
-      saveCategoryWrapper.classList.add('hidden');
-      tabContextLabelEl.textContent = `Esta página já está salva em ${catLabel}.`;
-      tabActionBtn.textContent = 'Remover Página Atual do Nosso Voto';
-      tabActionBtn.className = 'btn-danger';
-      tabActionBtn.dataset.mode = 'remove';
+      if (lastRenderedSavedKey !== key || lastRenderedCategoriesSignature !== savedSignature) {
+        selectedCategories = new Set(savedCategories);
+        lastRenderedSavedKey = key;
+        lastRenderedCategoriesSignature = savedSignature;
+      }
+
+      const categoriesLabel = formatCategoriesLabel(saved, state.categories);
+      tabContextLabelEl.textContent = `Esta página já está salva em ${categoriesLabel}.`;
+      tabActionBtn.className = 'btn-primary';
+      tabActionBtn.dataset.mode = 'update';
       tabActionBtn.dataset.savedId = String(saved.id);
       tabActionBtn.dataset.savedKey = key || '';
-      tabActionBtn.disabled = false;
+
+      tabRemoveBtn.classList.remove('hidden');
+      tabRemoveBtn.dataset.savedId = String(saved.id);
+      tabRemoveBtn.dataset.savedKey = key || '';
+      tabRemoveBtn.disabled = false;
     } else {
-      saveCategoryWrapper.classList.remove('hidden');
+      if (lastRenderedSavedKey !== null) {
+        selectedCategories = new Set();
+        lastRenderedSavedKey = null;
+        lastRenderedCategoriesSignature = '';
+      }
+
       tabContextLabelEl.textContent = 'Pin ou Pasta do Pinterest detectado nesta aba.';
-      tabActionBtn.textContent = 'Salvar Página Atual do Pinterest';
       tabActionBtn.className = 'btn-primary';
       tabActionBtn.dataset.mode = 'save';
       delete tabActionBtn.dataset.savedId;
       delete tabActionBtn.dataset.savedKey;
-      tabActionBtn.disabled = !saveCategorySelect.value;
+
+      tabRemoveBtn.classList.add('hidden');
+      delete tabRemoveBtn.dataset.savedId;
+      delete tabRemoveBtn.dataset.savedKey;
     }
+
+    syncCategorySelectionUI();
   }
 
   async function refreshFromStorage() {
@@ -216,13 +288,29 @@
     triggerSync(true);
   });
 
-  saveCategorySelect.addEventListener('change', () => {
-    if (tabActionBtn.dataset.mode === 'save') {
-      tabActionBtn.disabled = !saveCategorySelect.value;
+  tabRemoveBtn.addEventListener('click', async () => {
+    const savedId = Number(tabRemoveBtn.dataset.savedId);
+    const savedKey = tabRemoveBtn.dataset.savedKey;
+
+    if (!Number.isInteger(savedId) || savedId <= 0) {
+      return;
     }
-    if (statusEl.classList.contains('is-error')) {
-      setStatus('');
-    }
+
+    tabRemoveBtn.classList.add('is-loading');
+    tabRemoveBtn.disabled = true;
+    tabActionBtn.disabled = true;
+
+    const result = await sendRuntimeMessage({
+      type: MESSAGE_TYPES.REMOVE_INSPIRATION,
+      payload: {
+        id: savedId,
+        key: savedKey,
+      },
+    });
+
+    tabRemoveBtn.classList.remove('is-loading');
+    await refreshFromStorage();
+    setStatus(result.message || (result.ok ? 'Removido!' : 'Erro ao remover.'), !result.ok);
   });
 
   tabActionBtn.addEventListener('click', async () => {
@@ -232,43 +320,42 @@
     }
 
     const mode = tabActionBtn.dataset.mode;
+    const chosenCategories = Array.from(selectedCategories);
 
-    if (mode === 'save' && !saveCategorySelect.value) {
-      setStatus('Escolha uma categoria antes de salvar.', true);
+    if (chosenCategories.length === 0) {
+      setStatus('Escolha pelo menos uma categoria.', true);
       return;
     }
 
     tabActionBtn.classList.add('is-loading');
     tabActionBtn.disabled = true;
+    tabRemoveBtn.disabled = true;
 
-    if (mode === 'remove') {
+    if (mode === 'update') {
       const result = await sendRuntimeMessage({
-        type: MESSAGE_TYPES.REMOVE_INSPIRATION,
+        type: MESSAGE_TYPES.UPDATE_INSPIRATION,
         payload: {
           id: Number(tabActionBtn.dataset.savedId),
           key: tabActionBtn.dataset.savedKey,
+          categories: chosenCategories,
         },
       });
       tabActionBtn.classList.remove('is-loading');
       await refreshFromStorage();
-      setStatus(result.message || (result.ok ? 'Removido!' : 'Erro ao remover.'), !result.ok);
+      setStatus(result.message || (result.ok ? 'Categorias atualizadas!' : 'Erro ao atualizar.'), !result.ok);
       return;
     }
 
-    const chosenCategory = saveCategorySelect.value;
     const result = await sendRuntimeMessage({
       type: MESSAGE_TYPES.SAVE_INSPIRATION,
       payload: {
-        category: chosenCategory,
+        categories: chosenCategories,
         type: inferTypeFromUrl(activePinterestTab.url),
         title: (activePinterestTab.title || '').replace(/\s*\|\s*Pinterest.*$/i, '').trim(),
         pinterest_url: activePinterestTab.url,
       },
     });
     tabActionBtn.classList.remove('is-loading');
-    if (result.ok) {
-      saveCategorySelect.value = '';
-    }
     await refreshFromStorage();
     setStatus(result.message || (result.ok ? 'Salvo no Nosso Voto!' : 'Erro ao salvar.'), !result.ok);
   });

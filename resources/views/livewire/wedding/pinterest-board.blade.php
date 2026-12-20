@@ -139,9 +139,11 @@
                         <div class="flex-1 p-5 flex flex-col justify-between gap-4">
                             <div class="space-y-2.5">
                                 <div class="flex flex-wrap items-center gap-1.5">
-                                    <span class="inline-flex items-center rounded-lg bg-[#F9EBE6] px-2.5 py-1 text-xs font-semibold text-[#C25E38]">
-                                        {{ $inspiration->categoryLabel() }}
-                                    </span>
+                                    @foreach ($inspiration->categoryLabelsList() as $catLabel)
+                                        <span class="inline-flex items-center rounded-lg bg-[#F9EBE6] px-2.5 py-1 text-xs font-semibold text-[#C25E38]">
+                                            {{ $catLabel }}
+                                        </span>
+                                    @endforeach
                                     <span class="inline-flex items-center rounded-lg border border-[#EAE0DA] bg-[#FBF9F7] px-2.5 py-1 text-xs font-medium text-[#2C2523]">
                                         {{ $inspiration->typeLabel() }}
                                     </span>

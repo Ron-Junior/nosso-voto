@@ -22,6 +22,8 @@ class VendorCalendarTest extends TestCase
 
     public function test_vendor_can_switch_between_list_and_calendar_navigate_months_keep_filters_and_view_undated_entries(): void
     {
+        $this->travelTo(CarbonImmutable::now()->startOfMonth()->day(10)->setTime(12, 0));
+
         $vendorUser = User::factory()->vendor()->create();
         $profile = VendorProfile::factory()->create([
             'user_id' => $vendorUser->id,
