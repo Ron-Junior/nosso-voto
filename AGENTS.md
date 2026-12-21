@@ -21,6 +21,24 @@ A aplicação executa em workers persistentes do **Laravel Octane** — todo có
 - **Estado temporário por requisição:** usar `$this->app->scoped(...)`, `Illuminate\Support\Facades\Context` ou `Cache::memo()` (o Octane reinicia/limpa instâncias `scoped` e caches de request ao final de cada requisição).
 - **Singletons (`$this->app->singleton(...)`):** nunca injetar nem reter `Request`, `Auth::user()`, `Config` mutável ou `Application` dentro de um singleton; preferir `scoped()` ou resolução sob demanda via container.
 
+## Produção no Fly.io (Plano Gratuito — 1 Machine de 512 MB)
+
+A operação em produção prioriza permanecer dentro da cota gratuita do **Fly.io** (≤ `$5/mês` na região `iad`, com **1 única Machine** `shared-cpu-1x` de `512 MB` RAM + `512 MB` swap, mesmo considerando 1 Volume opcional de `1 GB` em `/data/redis` a `+$0,15/mês`) combinada ao **Neon PostgreSQL 18**:
+
+- **1 única Machine (All-in-One via `supervisord`):** não adicionar Machines extras nem serviços pagos (ex.: Redis gerenciado, workers em máquinas separadas) sem aprovação explícita. No Fly.io a cobrança é por Machine — múltiplos processos devem coexistir na mesma Machine de `512 MB` (Modo 2 da Spec 20).
+- **Orçamento rígido de RAM (`~310–340 MB` totais, mantendo `~170–200 MB` livres anti-OOM):**
+  - **FrankenPHP / Octane:** manter `--workers=2`, `--max-requests=500`, `opcache.memory_consumption = 96` e `memory_limit = 128M` (`docker/php/php.prod.ini`). Não elevar esses limites sem revisar o orçamento total.
+  - **Redis local (`127.0.0.1`):** `--maxmemory 48mb --maxmemory-policy volatile-lru --appendonly yes --save ""` (sem snapshots RDB/`fork()` para evitar picos copy-on-write em `512 MB`).
+  - **Filas e Scheduler:** no máximo 1 processo `queue:work redis --queue=payments,integrations,default --sleep=2 --memory=96`, e `crond` do Alpine (`schedule:run` a cada 1 min, `~2 MB`) em vez de `php artisan schedule:work` residente (`~30 MB`).
+  - **Código econômico em memória:** usar `chunkById()`/`lazyById()` em lotes; nunca carregar grandes coleções ou processar arquivos/imagens/PDFs pesados em memória na Machine.
+- **Zero polling no Neon PostgreSQL & eficiência de conexões:**
+  - **Proibido** usar `QUEUE_CONNECTION=database` em produção no Fly.io (evita polling contínuo e gasto de compute no Neon). Usar Modo 1 (`sync`/`cookie`/`file`) antes da Spec 20 e Modo 2 (Redis local `127.0.0.1` DBs `0`–`3` + `queue:work redis`) a partir da Spec 20.
+  - Preservar `DB_PERSISTENT=false` e `DB_EMULATE_PREPARES=true` (pooler Neon + Octane) e evitar `wire:poll` permanente em telas ociosas.
+- **Deploy, `release_command` e armazenamento efêmero:**
+  - `release_command = "php artisan migrate --force"` executa em Machine efêmera **sem** `supervisord`/`redis-server` local — migrações e boot de console não podem depender de Redis (evitar flags como `--isolated` apoiadas em lock Redis).
+  - Manter `min_machines_running = 1` (para `crond` e `queue:work` não hibernarem) e `kill_signal = "SIGTERM"` / `kill_timeout = "30s"` para shutdown gracioso.
+  - O disco da Machine é efêmero (exceto o volume opcional `/data/redis`): futuros uploads de usuários devem ir para object storage (S3/R2/Tigris), nunca para o filesystem local.
+
 ## Livewire 4: Estado, `#[Computed]`, `@island` e Componentização
 
 - **Propriedades `public` mínimas:** manter em `public` apenas estado mínimo de entrada/UI (filtros, campos de formulário, flags de modal, IDs e identificadores/seeds com `#[Locked]`). Nunca armazenar Eloquent `Model`, `Collection`, payloads grandes (ex.: Base64 de QR Code) ou `$statusMessage` em propriedades `public`.

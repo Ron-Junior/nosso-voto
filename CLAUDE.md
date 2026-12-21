@@ -12,6 +12,13 @@ Este repositório contém a plataforma **Nosso Voto** (`PHP 8.5` + `Laravel 13` 
 - Executar comandos de frontend via container `vite`:
   - `docker compose exec -T vite npm run build`
 
+## Produção no Fly.io (Plano Gratuito — 1 Machine de 512 MB)
+
+- **1 única Machine** `shared-cpu-1x` (`512 MB` RAM + `512 MB` swap, região `iad`, ≤ `$5/mês`, mesmo com volume opcional de `1 GB` em `/data/redis` a `+$0,15/mês`). Não adicionar Machines extras ou serviços pagos (ex.: Redis gerenciado) sem aprovação explícita.
+- **Orçamento de RAM (`~310–340 MB` via `supervisord`, Modo 2 da Spec 20):** FrankenPHP/Octane (`--workers=2`, OPcache `96M`, `memory_limit = 128M`), Redis local `127.0.0.1` (`--maxmemory 48mb --maxmemory-policy volatile-lru --appendonly yes --save ""` sem RDB/`fork()`), 1 `queue:work redis --queue=payments,integrations,default --sleep=2 --memory=96` e `crond` do Alpine (`schedule:run` a cada 1 min em vez de `schedule:work`).
+- **Neon PostgreSQL sem polling:** proibido usar `QUEUE_CONNECTION=database` em produção no Fly.io (usar Redis local DBs `0`–`3` no Modo 2, ou `sync` antes da Spec 20); preservar `DB_PERSISTENT=false`, `DB_EMULATE_PREPARES=true` e evitar `wire:poll` permanente em telas ociosas.
+- **Deploy & memória:** `release_command` (`php artisan migrate --force`) roda sem Redis local; manter `min_machines_running = 1` e `kill_signal = "SIGTERM"`/`kill_timeout = "30s"`; usar `chunkById()`/`lazyById()` em lotes e enviar futuros uploads para object storage (S3/R2/Tigris), nunca para o disco efêmero.
+
 ## Diretrizes de Interface & Dashboard
 
 Consulte as regras completas em [docs/DIRETRIZES_DASHBOARD.md](docs/DIRETRIZES_DASHBOARD.md) e na skill `.agents/skills/mobile-first-layout/SKILL.md`:

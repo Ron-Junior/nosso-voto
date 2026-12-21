@@ -1,14 +1,14 @@
 # Spec 20 — Jobs Assíncronos, Filas (Redis DB 3) e Rotinas Agendadas
 
 - **Status:** Em planejamento (`ativas`)
-- **Dependências:** [05-inspiracoes-pinterest-extensao-chrome-e-pwa](../arquivadas/05-inspiracoes-pinterest-extensao-chrome-e-pwa.md), [06-vitrine-regional-destaque-randomico-e-banner-ciclos](../arquivadas/06-vitrine-regional-destaque-randomico-e-banner-ciclos.md), [07-fornecedor-portfolio-pago-e-sync-instagram](../arquivadas/07-fornecedor-portfolio-pago-e-sync-instagram.md), [08-lista-de-presentes-taxas-e-carteira-pix](../arquivadas/08-lista-de-presentes-taxas-e-carteira-pix.md), [12-checkout-cartao-parcelamento-e-gateway-real](../arquivadas/12-checkout-cartao-parcelamento-e-gateway-real.md), [17-fornecedor-verificado-instagram-e-checkout](../arquivadas/17-fornecedor-verificado-instagram-e-checkout.md), [19-migracao-laravel-octane-frankenphp-redis](19-migracao-laravel-octane-frankenphp-redis.md)
+- **Dependências:** [05-inspiracoes-pinterest-extensao-chrome-e-pwa](../arquivadas/05-inspiracoes-pinterest-extensao-chrome-e-pwa.md), [06-vitrine-regional-destaque-randomico-e-banner-ciclos](../arquivadas/06-vitrine-regional-destaque-randomico-e-banner-ciclos.md), [07-fornecedor-portfolio-pago-e-sync-instagram](../arquivadas/07-fornecedor-portfolio-pago-e-sync-instagram.md), [08-lista-de-presentes-taxas-e-carteira-pix](../arquivadas/08-lista-de-presentes-taxas-e-carteira-pix.md), [12-checkout-cartao-parcelamento-e-gateway-real](../arquivadas/12-checkout-cartao-parcelamento-e-gateway-real.md), [17-fornecedor-verificado-instagram-e-checkout](../arquivadas/17-fornecedor-verificado-instagram-e-checkout.md), [19-migracao-laravel-octane-frankenphp-redis](../arquivadas/19-migracao-laravel-octane-frankenphp-redis.md)
 
 ## 1. Objetivo, Metodologia de Auditoria & Critérios de Decisão
 
 Esta especificação consolida a **auditoria completa dos fluxos síncronos** do **Nosso Voto** e define a arquitetura, o padrão de engenharia e o plano faseado para migrar operações lentas ou orientadas a I/O externo para **Jobs assíncronos em fila (`Redis DB 3`)** e **rotinas agendadas (`routes/console.php`)**.
 
 ### Motivação (Complemento à Spec 19 — Laravel Octane + FrankenPHP)
-Com os workers persistentes do **Laravel Octane (FrankenPHP)** introduzidos na [Spec 19](19-migracao-laravel-octane-frankenphp-redis.md), cada requisição HTTP ou ação Livewire que aguarda uma chamada externa (Pinterest, Instagram/Meta ou Mercado Pago) **ocupa um worker inteiro em memória** até o timeout. Retirar esse I/O do caminho crítico HTTP:
+Com os workers persistentes do **Laravel Octane (FrankenPHP)** introduzidos na [Spec 19](../arquivadas/19-migracao-laravel-octane-frankenphp-redis.md), cada requisição HTTP ou ação Livewire que aguarda uma chamada externa (Pinterest, Instagram/Meta ou Mercado Pago) **ocupa um worker inteiro em memória** até o timeout. Retirar esse I/O do caminho crítico HTTP:
 - reduz latência percebida no painel, PWA, Extensão Chrome MV3 e APIs;
 - evita timeouts e reenvios em cascata de webhooks do Mercado Pago;
 - isola falhas transitórias de terceiros com retentativa exponencial controlada;
@@ -49,7 +49,7 @@ flowchart TD
 
 | Prioridade | Fluxo Atual & Arquivos / Métodos | Gargalo / Risco Atual | Destino na Spec 20 | Fila |
 | :---: | :--- | :--- | :--- | :---: |
-| **P0 — Base** | **Infraestrutura de filas** — `config/database.php`, `config/queue.php`, `docker-compose.yml`, `docker-compose.prod.yml`, `.env.example` | `after_commit` está `false` (risco de *race condition* após transações); dev não sobe worker; sem isolamento lógico de fila no Redis; job atual sem `$tries`/`$backoff`/`$timeout`/`failed()`/`ShouldBeUnique`. | Conexão Redis `queue` (DB `3`), `after_commit => true`, filas priorizadas (`payments,integrations,default`), worker Docker e contrato padrão Octane-safe. | — |
+| **P0 — Base** | **Infraestrutura de filas** — `config/database.php`, `config/queue.php`, `docker-compose.yml`, `docker-compose.prod.yml`, `.env.example`, `.env.production.example`, `docker/php/Dockerfile` (stage `fly`), `docker/php/entrypoint.sh`, `docker/fly/supervisord.conf`, `docker/fly/crontab`, `fly.toml` | `after_commit` está `false` (risco de *race condition* após transações); dev não sobe worker; sem isolamento lógico de fila no Redis; produção Fly.io ainda está no Modo 1 (`cookie`/`file`/`sync`) sem Redis local, worker ou scheduler; job atual sem `$tries`/`$backoff`/`$timeout`/`failed()`/`ShouldBeUnique`. | Conexão Redis `queue` (DB `3`), `after_commit => true`, filas priorizadas (`payments,integrations,default`), worker Docker, empacotamento **Modo 2 All-in-One no Fly.io (1 Machine de 512 MB com `supervisord`, Redis local `127.0.0.1` DB 0–3, `queue:work` e `crond`)** e contrato padrão Octane-safe. | — |
 | **P1 — Alta** | **Scraping de capa/título do Pinterest** — `PinterestMetadataResolver::resolve()` chamado em:\n- `app/Livewire/Wedding/Modals/InspirationFormModal.php` (`save()`)\n- `app/Http/Controllers/Extension/ExtensionInspirationController.php` (`store()`)\n- `app/Http/Controllers/Api/InspirationClipController.php` (`__invoke()`)\n- `app/Livewire/Wedding/PwaShareTarget.php` (`hydrateMetadataFromPinterestUrl()`, `saveInspiration()`) | Faz até 5 redirects HTTP (`4s` cada) + fallback `oembed` sincronamente na criação (pior caso >20s travando worker Octane e UX). | `App\Jobs\EnrichPinterestInspirationMetadataJob` (`ShouldBeUnique` por `inspirationId`). Salva a inspiração imediatamente e preenche metadados em background. | `integrations` |
 | **P1 — Alta** | **Webhook oficial do Mercado Pago** — `app/Http/Controllers/Api/PaymentWebhookController.php` (`handleOfficialMercadoPagoWebhook()`) | Executa `MercadoPagoPaymentGateway::fetchPaymentStatus($paymentId)` (`timeout = 15s`) dentro do POST do webhook. Risco de timeout no MP, reenvios em cascata e exaustão de workers. | `App\Jobs\ProcessMercadoPagoWebhookJob` (`ShouldBeUnique` por `paymentId`). Controller valida provedor, assinatura HMAC `x-signature`/secret e `paymentId`, enfileira e responde `202 Accepted` imediato. | `payments` |
 | **P1 — Alta** | **Sync de feed do Instagram (agendado, OAuth e botão manual)** —\n- `app/Jobs/SyncVendorInstagramPortfoliosJob.php` (`handle()`)\n- `app/Http/Controllers/Vendor/InstagramOAuthController.php` (`callback()`)\n- `app/Livewire/Vendor/VendorPortfolioTab.php` (`syncInstagramFeed()`) | Callback OAuth já faz 3 chamadas HTTP à Meta e ainda roda `syncProfile()` síncrono (`timeout = 10s` + upsert de até 25 itens); botão manual trava o worker Livewire; batch agendado processa todos os perfis em série no mesmo job (risco de estourar `retry_after`). | Refatorar `SyncVendorInstagramPortfoliosJob` para **dispatcher de fan-out** que enfileira 1 `App\Jobs\SyncVendorInstagramPortfolioJob` por perfil (`ShouldBeUnique`, rate-limited), reutilizado no callback OAuth e no botão manual. | `integrations` |
@@ -70,11 +70,11 @@ flowchart TD
 
 ---
 
-## 3. Fundação de Filas: Redis DB 3, `after_commit` e Ambiente Docker
+## 3. Fundação de Filas: Redis DB 3, `after_commit`, Docker e Produção Fly.io (Modo 2 All-in-One)
 
 ### 3.1. Alinhamento com os Bancos Lógicos Redis da Spec 19
 
-A Spec 20 tem a [Spec 19](19-migracao-laravel-octane-frankenphp-redis.md) como **dependência obrigatória** e estende a segregação lógica do Redis com um banco exclusivo para filas:
+A Spec 20 tem a [Spec 19](../arquivadas/19-migracao-laravel-octane-frankenphp-redis.md) como **dependência obrigatória** e estende a segregação lógica do Redis com um banco exclusivo para filas:
 
 | Conexão Redis (`config/database.php`) | Variável de DB | Default | Uso |
 | :--- | :--- | :---: | :--- |
@@ -141,7 +141,7 @@ Adicionar a conexão `'queue'` dentro de `'redis'`, espelhando `'cache'` e `'ses
 
 > **Invariante obrigatória (`retry_after > timeout`):** `REDIS_QUEUE_RETRY_AFTER=120` deve permanecer estritamente maior que o `--timeout=90` do worker (e que o `$timeout` individual de qualquer Job), impedindo que um job ainda em execução seja reentregue em paralelo a outro worker.
 
-> **Nota operacional sobre memória no Redis:** a Spec 19 configura `--maxmemory 256mb --maxmemory-policy volatile-lru`. Como chaves de fila Redis não possuem TTL, elas não sofrem *eviction* prematura sob `volatile-lru`; ainda assim, é obrigatório monitorar a ocupação de memória e, ao escalar o volume, separar uma instância Redis exclusiva para filas com política `noeviction`.
+> **Nota operacional sobre memória no Redis:** a arquitetura opera com dois perfis de `--maxmemory` — `256mb` no Docker Compose (dev/VPS) e `48mb` no **Fly.io Modo 2** (Machine de 512 MB, ver Seção 3.6) — ambos com `--maxmemory-policy volatile-lru`. Como chaves de fila Redis (DB `3`) não possuem TTL, elas não sofrem *eviction* prematura sob `volatile-lru`, enquanto chaves de cache e sessão com TTL (DBs `1` e `2`) são descartadas primeiro sob pressão de memória. Ainda assim, é obrigatório monitorar a ocupação de memória e, ao escalar o volume, separar uma instância Redis exclusiva para filas com política `noeviction`.
 
 > **Testes (`phpunit.xml`):** manter `QUEUE_CONNECTION=sync` para testes rápidos e determinísticos, utilizando `Queue::fake()` para validar despachos e executando `->handle(...)` diretamente para testar lógica, retries e idempotência.
 
@@ -180,13 +180,227 @@ REDIS_QUEUE_BLOCK_FOR=5
 
   *(Em dev, o scheduler pode ser acionado sob demanda com `docker compose exec -T app php artisan schedule:run` ou `schedule:work` em serviço opcional.)*
 
-- **`docker-compose.prod.yml` (produção — alinhado à Spec 19):** atualizar o `command` do serviço `queue` para consumir explicitamente a conexão `redis` e respeitar a ordem de prioridade das filas:
+- **`docker-compose.prod.yml` (produção multi-container / VPS — alinhado à Spec 19):** mantém o `target: prod` (imagem enxuta sem `supervisor` nem `redis-server`, com containers separados para `app`, `queue`, `scheduler`, `redis` e `db`). Atualizar o `command` do serviço `queue` para consumir explicitamente a conexão `redis` e respeitar a ordem de prioridade das filas:
 
 ```yaml
     command: php artisan queue:work redis --queue=payments,integrations,default --sleep=1 --tries=3 --timeout=90 --max-time=3600
 ```
 
-### 3.6. Arquitetura Alvo
+  *(No **Fly.io**, utiliza-se o stage dedicado `target: fly` All-in-One em 1 Machine de 512 MB descrito na Seção 3.6 abaixo.)*
+
+### 3.6. Produção no Fly.io: Modo 2 — Completo com Spec 20 (All-in-One em 1 Machine de 512 MB)
+
+No **Fly.io**, a cobrança é feita pela **Machine**, e não pela quantidade de processos dentro dela. Para rodar toda a Spec 20 (**Redis DB 0–3 + `queue:work` + scheduler**) dentro do plano gratuito/enxuto, todos os processos devem ser executados na mesma Machine de **512 MB** usando `supervisord` — garantindo zero queries no Neon quando a fila está vazia e paridade total dos DBs Redis `0`–`3` após o merge.
+
+#### 3.6.1. Orçamento de Processos e Memória (`shared-cpu-1x`, 512 MB RAM + 512 MB swap)
+
+| Processo dentro da Machine (512 MB) | RAM média | Papel & Benefício |
+| :--- | :---: | :--- |
+| **FrankenPHP / Octane (`--workers=2`, OPcache `96M`)** | `~240 MB` | Atende requisições HTTP/Livewire com alta vazão (50–100 req/s em 1 vCPU). |
+| **Redis local (`127.0.0.1`) (`--maxmemory 48mb`)** | `~20–48 MB` | Latência `< 0,1ms`, comandos ilimitados, DBs `0`, `1`, `2` e `3` idênticos às Specs 19 e 20, custo `$0`. |
+| **`queue:work redis` (`--queue=payments,integrations,default --sleep=2`)** | `~45 MB` | Faz polling apenas no Redis local — zero queries no Neon quando a fila está vazia. |
+| **`crond` do Alpine (`schedule:run` a cada 1 min)** | `~2 MB` | Muito mais leve que `php artisan schedule:work` (`~30 MB`). |
+| **Total estimado** | **`~310–340 MB`** | **`~170–200 MB` livres (`+ 512 MB` de swap gratuito como proteção anti-OOM).** |
+
+> **`docker/php/php.prod.ini`:** já define `opcache.memory_consumption = 96` e `memory_limit = 128M`, alinhados ao orçamento acima — deve ser preservado sem alterações.
+
+#### 3.6.2. Stage `fly` em `docker/php/Dockerfile` (`FROM prod AS fly`)
+
+Manter o stage `prod` enxuto (sem `supervisor` nem `redis`) para `docker-compose.prod.yml` e adicionar um stage final dedicado para o Fly.io (`busybox crond` já vem nativamente no Alpine):
+
+```dockerfile
+# Stage 5: Produção All-in-One para Fly.io (1 Machine 512 MB com supervisord)
+FROM prod AS fly
+
+RUN apk add --no-cache \
+    supervisor \
+    redis \
+    && mkdir -p /data/redis
+
+COPY docker/fly/supervisord.conf /etc/supervisord.conf
+COPY docker/fly/crontab /etc/crontabs/root
+
+RUN chmod 0600 /etc/crontabs/root
+
+CMD ["/usr/bin/supervisord", "-c", "/etc/supervisord.conf"]
+```
+
+#### 3.6.3. Ajustes em `docker/php/entrypoint.sh`
+
+1. Garantir a criação de `/data/redis` (`mkdir -p ... /data/redis`), funcionando tanto em armazenamento efêmero quanto quando houver um Fly Volume montado.
+2. Ampliar o `case "$*"` de aquecimento de caches de produção (`config:cache`, `route:cache`, `view:cache`, `event:cache`) para incluir `*supervisord*` além de `*octane:frankenphp*|*octane:start*`. Gerar `bootstrap/cache/config.php` antes de `exec supervisord` também garante que o `php artisan schedule:run` disparado pelo `busybox crond` enxergue todas as variáveis e secrets do Fly.io.
+
+```sh
+mkdir -p \
+    storage/framework/sessions \
+    storage/framework/views \
+    storage/framework/cache \
+    storage/framework/cache/data \
+    storage/framework/testing \
+    storage/logs \
+    bootstrap/cache \
+    /data/redis
+
+if [ "${APP_ENV:-production}" = "production" ]; then
+    case "$*" in
+        *octane:frankenphp*|*octane:start*|*supervisord*)
+            php artisan config:cache
+            php artisan route:cache
+            php artisan view:cache
+            php artisan event:cache
+            ;;
+    esac
+fi
+
+exec "$@"
+```
+
+> **Salvaguarda do `release_command`:** no Fly.io, `release_command = "php artisan migrate --force"` executa em uma Machine efêmera **sem** `supervisord` e **sem** `redis-server` local. Como o comando não casa com o `case "$*"` acima, ele não aquece caches desnecessariamente — e o comando de migração não deve depender de Redis (evitar flags como `--isolated` apoiadas em lock Redis).
+
+#### 3.6.4. Arquivos `docker/fly/supervisord.conf` e `docker/fly/crontab`
+
+**`docker/fly/supervisord.conf`** (logs enviados para `stdout`/`stderr` sem rotação em disco para consumo direto pelo `fly logs`):
+
+```ini
+[supervisord]
+nodaemon=true
+user=root
+logfile=/dev/null
+logfile_maxbytes=0
+pidfile=/tmp/supervisord.pid
+
+[unix_http_server]
+file=/tmp/supervisor.sock
+
+[supervisorctl]
+serverurl=unix:///tmp/supervisor.sock
+
+[rpcinterface:supervisor]
+supervisor.rpcinterface_factory = supervisor.rpcinterface:make_main_rpcinterface
+
+[program:redis]
+command=/usr/bin/redis-server --bind 127.0.0.1 --protected-mode yes --port 6379 --dir /data/redis --appendonly yes --appendfsync everysec --auto-aof-rewrite-percentage 100 --auto-aof-rewrite-min-size 16mb --save "" --maxmemory 48mb --maxmemory-policy volatile-lru
+priority=10
+autostart=true
+autorestart=true
+stopwaitsecs=10
+stdout_logfile=/dev/stdout
+stdout_logfile_maxbytes=0
+stderr_logfile=/dev/stderr
+stderr_logfile_maxbytes=0
+
+[program:octane]
+command=/bin/sh -c 'until redis-cli -h 127.0.0.1 -p 6379 ping >/dev/null 2>&1; do sleep 0.2; done; exec php artisan octane:frankenphp --host=0.0.0.0 --port=8000 --workers=%(ENV_OCTANE_WORKERS)s --max-requests=%(ENV_OCTANE_MAX_REQUESTS)s'
+priority=20
+autostart=true
+autorestart=true
+stopasgroup=true
+killasgroup=true
+stopwaitsecs=20
+stdout_logfile=/dev/stdout
+stdout_logfile_maxbytes=0
+stderr_logfile=/dev/stderr
+stderr_logfile_maxbytes=0
+
+[program:queue]
+command=/bin/sh -c 'until redis-cli -h 127.0.0.1 -p 6379 ping >/dev/null 2>&1; do sleep 0.2; done; exec php artisan queue:work redis --queue=payments,integrations,default --sleep=2 --tries=3 --timeout=90 --max-time=3600 --memory=96'
+priority=30
+autostart=true
+autorestart=true
+stopasgroup=true
+killasgroup=true
+stopwaitsecs=25
+stdout_logfile=/dev/stdout
+stdout_logfile_maxbytes=0
+stderr_logfile=/dev/stderr
+stderr_logfile_maxbytes=0
+
+[program:crond]
+command=/usr/sbin/crond -f -l 8
+priority=40
+autostart=true
+autorestart=true
+stopwaitsecs=5
+stdout_logfile=/dev/stdout
+stdout_logfile_maxbytes=0
+stderr_logfile=/dev/stderr
+stderr_logfile_maxbytes=0
+```
+
+> **Detalhes importantes dessa configuração:**
+> - `--save ""` desativa snapshots RDB (`fork()`), evitando picos de memória que poderiam disparar OOM em uma Machine de 512 MB; a durabilidade fica com `--appendonly yes --appendfsync everysec` e rewrite controlado (`--auto-aof-rewrite-min-size 16mb`).
+> - Os programas `octane` e `queue` aguardam `redis-cli -h 127.0.0.1 -p 6379 ping` para eliminar *race conditions* enquanto o Redis carrega o `appendonly.aof` no boot.
+> - `--memory=96` no `queue:work` força reciclagem graciosa preventiva anti-OOM; combinado com `REDIS_QUEUE_BLOCK_FOR=5` e `--sleep=2`, mantém zero queries no Neon quando a fila está ociosa.
+> - Caso `OCTANE_WORKERS`/`OCTANE_MAX_REQUESTS` não estejam definidas no ambiente, usar fallback `${OCTANE_WORKERS:-2}` e `${OCTANE_MAX_REQUESTS:-500}` diretamente no `/bin/sh -c` em vez de `%(ENV_...)s` (que falha se a variável estiver ausente).
+
+**`docker/fly/crontab`:**
+
+```cron
+* * * * * cd /var/www/html && /usr/local/bin/php artisan schedule:run >> /proc/1/fd/1 2>> /proc/1/fd/2
+```
+
+#### 3.6.5. Migração de `fly.toml` e `.env.production.example` (Modo 1 → Modo 2)
+
+No **`fly.toml`**:
+- Definir `kill_signal = "SIGTERM"` e `kill_timeout = "30s"` (dá tempo ao `supervisord` para drenar HTTP, finalizar o job em andamento e concluir o flush do `appendonly.aof` em restarts/deploys).
+- Em `[build]`, trocar `build-target = "prod"` por `build-target = "fly"`.
+- Em `[env]`, substituir o bloco do Modo 1 (`SESSION_DRIVER="cookie"`, `CACHE_STORE="file"`, `QUEUE_CONNECTION="sync"`) pelo bloco do Modo 2:
+
+```toml
+  # --- Modo 2: Completo com Spec 20 (Redis local 127.0.0.1 DB 0–3) ---
+  SESSION_DRIVER = "redis"
+  SESSION_CONNECTION = "session"
+  SESSION_LIFETIME = "120"
+  SESSION_ENCRYPT = "false"
+  SESSION_SECURE_COOKIE = "true"
+  SESSION_HTTP_ONLY = "true"
+  SESSION_SAME_SITE = "lax"
+
+  CACHE_STORE = "redis"
+  REDIS_CACHE_CONNECTION = "cache"
+  REDIS_CACHE_LOCK_CONNECTION = "default"
+
+  QUEUE_CONNECTION = "redis"
+  REDIS_QUEUE_CONNECTION = "queue"
+  REDIS_QUEUE = "default"
+  REDIS_QUEUE_RETRY_AFTER = "120"
+  REDIS_QUEUE_BLOCK_FOR = "5"
+
+  REDIS_CLIENT = "phpredis"
+  REDIS_HOST = "127.0.0.1"
+  REDIS_PORT = "6379"
+  REDIS_DB = "0"
+  REDIS_CACHE_DB = "1"
+  REDIS_SESSION_DB = "2"
+  REDIS_QUEUE_DB = "3"
+```
+
+> **Atenção:** **não** declarar `REDIS_PASSWORD = "null"` no `fly.toml`. Omitir a variável garante que `env('REDIS_PASSWORD')` avalie nativamente como `null` no PHP, evitando que o cliente `phpredis` tente enviar `AUTH "null"` para o Redis local sem senha.
+
+- Manter `[http_service]` com `min_machines_running = 1` (obrigatório para que `crond` e `queue:work` permaneçam ativos sem hibernar) e `[[vm]]` com `size = "shared-cpu-1x"`, `memory = "512mb"`, `swap_size_mb = 512`.
+- Incluir o bloco `[[mounts]]` comentado para o volume opcional (Seção 3.6.6).
+
+No **`.env.production.example`**:
+- Promover o bloco do **Modo 2 (Spec 20 All-in-One com Redis local `127.0.0.1`)** como configuração ativa padrão e manter o bloco do **Modo 1** comentado como fallback emergencial.
+
+#### 3.6.6. Volume Opcional para Persistência do Redis AOF entre Deploys
+
+- **Sem volume (custo `$0`):** `/data/redis` usa o disco efêmero da Machine — sessões, cache e jobs ainda em fila são reiniciados a cada deploy/recriação da Machine.
+- **Com volume opcional (`+$0,15/mês`):** crie 1 Volume de **1 GB** montado em `/data/redis` para persistir o arquivo `appendonly.aof` do Redis entre restarts/deploys. Em `iad`, o custo total estimado fica em **`~$3,84/mês`** (ainda dentro dos `$5` gratuitos):
+
+```bash
+fly volumes create redis_data --region iad --size 1
+```
+
+Descomentar no `fly.toml`:
+
+```toml
+[[mounts]]
+  source = "redis_data"
+  destination = "/data/redis"
+```
+
+### 3.7. Arquitetura Alvo
 
 ```mermaid
 flowchart LR
@@ -223,7 +437,18 @@ Todo Job novo ou refatorado em `app/Jobs/` deve cumprir integralmente o checklis
 
 ## 5. Especificação Detalhada por Fase de Entrega
 
-### Fase 1 — Infraestrutura de Filas + Instagram Fan-Out, OAuth Callback e Botão Manual
+### Fase 1 — Infraestrutura de Filas, Fly.io Modo 2 + Instagram Fan-Out, OAuth Callback e Botão Manual
+
+#### 1.0. Fundação de Filas, Docker e Produção Fly.io (Modo 2 All-in-One)
+- Entregar toda a fundação descrita na Seção 3:
+  - `config/database.php`: conexão Redis `'queue'` (`REDIS_QUEUE_DB=3`).
+  - `config/queue.php`: default `'redis'`, `REDIS_QUEUE_CONNECTION=queue`, `after_commit => true` (`redis` e `database`), `retry_after=120` (`> timeout=90`), `block_for=5`.
+  - `.env.example` e `docker-compose.yml`: novas variáveis e serviço `queue` (`target: dev`).
+  - `docker-compose.prod.yml`: serviço `queue` atualizado para `queue:work redis --queue=payments,integrations,default --sleep=1 --tries=3 --timeout=90 --max-time=3600`, mantendo `target: prod` enxuto (multi-container).
+  - `docker/php/Dockerfile`: stage `FROM prod AS fly` com `supervisor`, `redis`, `/data/redis`, `supervisord.conf` e `crontab`.
+  - `docker/php/entrypoint.sh`: `mkdir -p /data/redis` e aquecimento de caches para `*supervisord*`, mantendo `php artisan migrate --force` independente de Redis.
+  - `docker/fly/supervisord.conf` e `docker/fly/crontab`: orquestração dos 4 processos (FrankenPHP `--workers=2`, Redis local `127.0.0.1 --maxmemory 48mb --save ""`, `queue:work redis --sleep=2 --memory=96` e `crond -f`).
+  - `fly.toml` e `.env.production.example`: migração Modo 1 → Modo 2 (`build-target = "fly"`, `kill_signal = "SIGTERM"`, `kill_timeout = "30s"`, `min_machines_running = 1`, `memory = "512mb"`, `swap_size_mb = 512`, Redis DBs `0`–`3` sem `REDIS_PASSWORD="null"`, e `[[mounts]]` opcional `/data/redis` documentado).
 
 #### 1.1. `App\Jobs\SyncVendorInstagramPortfolioJob` *(novo)*
 - **Fila:** `integrations`
@@ -426,15 +651,49 @@ docker compose exec -T app php artisan queue:work redis --queue=payments,integra
 docker compose exec -T redis redis-cli -n 3 DBSIZE
 docker compose exec -T app php artisan cache:clear
 docker compose exec -T redis redis-cli -n 3 DBSIZE
+
+# 5. Smoke test da imagem Fly.io Modo 2 (All-in-One 512 MB com supervisord)
+docker build --target fly -f docker/php/Dockerfile -t nossovoto:fly-test .
+docker run -d --name nossovoto_fly_smoke --memory=512m --memory-swap=1g -p 8080:8000 \
+    -e APP_KEY="base64:$(openssl rand -base64 32)" \
+    -e APP_ENV=production \
+    -e DB_CONNECTION=sqlite \
+    -e DB_DATABASE=:memory: \
+    -e OCTANE_WORKERS=2 \
+    -e OCTANE_MAX_REQUESTS=500 \
+    -e SESSION_DRIVER=redis \
+    -e SESSION_CONNECTION=session \
+    -e CACHE_STORE=redis \
+    -e REDIS_CACHE_CONNECTION=cache \
+    -e REDIS_CACHE_LOCK_CONNECTION=default \
+    -e QUEUE_CONNECTION=redis \
+    -e REDIS_QUEUE_CONNECTION=queue \
+    -e REDIS_HOST=127.0.0.1 \
+    -e REDIS_PORT=6379 \
+    -e REDIS_DB=0 -e REDIS_CACHE_DB=1 -e REDIS_SESSION_DB=2 -e REDIS_QUEUE_DB=3 \
+    nossovoto:fly-test
+docker exec nossovoto_fly_smoke supervisorctl status
+docker exec nossovoto_fly_smoke redis-cli -h 127.0.0.1 -p 6379 ping
+docker exec nossovoto_fly_smoke crontab -l
+curl -fsS http://127.0.0.1:8080/up
+docker rm -f nossovoto_fly_smoke
+# Simular release_command do Fly.io (Machine efêmera sem redis-server local)
+docker run --rm -e APP_ENV=production -e DB_CONNECTION=sqlite -e DB_DATABASE=/tmp/smoke.sqlite \
+    nossovoto:fly-test php artisan migrate --force
 ```
 
 ---
 
 ## 7. Critérios de Aceite
 
-- [ ] [Spec 19](19-migracao-laravel-octane-frankenphp-redis.md) concluída e Redis 7 operacional com DBs segregados (`0` default/locks, `1` cache, `2` session, `3` queue).
+- [ ] [Spec 19](../arquivadas/19-migracao-laravel-octane-frankenphp-redis.md) concluída e Redis 7 operacional com DBs segregados (`0` default/locks, `1` cache, `2` session, `3` queue).
 - [ ] `config/database.php` define conexão `redis.queue` (`REDIS_QUEUE_DB=3`) e `config/queue.php` define `default => env('QUEUE_CONNECTION', 'redis')`, `REDIS_QUEUE_CONNECTION=queue`, `after_commit => true` (`redis` e `database`) e `retry_after (120) > timeout (90)`.
-- [ ] `docker-compose.yml` (dev) e `docker-compose.prod.yml` (prod) executam `queue:work redis --queue=payments,integrations,default --sleep=1 --tries=3 --timeout=90 --max-time=3600` e `.env.example` documenta as novas variáveis.
+- [ ] `docker-compose.yml` (dev) e `docker-compose.prod.yml` (multi-container, `target: prod`) executam `queue:work redis --queue=payments,integrations,default --sleep=1 --tries=3 --timeout=90 --max-time=3600` e `.env.example` documenta as novas variáveis.
+- [ ] Stage `fly` (`FROM prod AS fly`) no `docker/php/Dockerfile` instala `supervisor` e `redis`, cria `/data/redis` e configura `docker/fly/supervisord.conf` e `docker/fly/crontab` (`crond` executando `schedule:run` a cada 1 min), preservando `target: prod` enxuto para `docker-compose.prod.yml`.
+- [ ] `docker/php/entrypoint.sh` cria `/data/redis`, aquece caches de produção para `*supervisord*` e mantém `release_command` (`php artisan migrate --force`) independente de Redis local.
+- [ ] `docker/fly/supervisord.conf` gerencia os 4 processos dentro do orçamento de 512 MB (FrankenPHP `--workers=2` com OPcache `96M`, Redis local `127.0.0.1` `--maxmemory 48mb --maxmemory-policy volatile-lru --appendonly yes --dir /data/redis --save ""`, `queue:work redis --queue=payments,integrations,default --sleep=2 --tries=3 --timeout=90 --max-time=3600 --memory=96` e `crond -f -l 8`).
+- [ ] `fly.toml` configurado para o **Modo 2 All-in-One** (`build-target = "fly"`, `kill_signal = "SIGTERM"`, `kill_timeout = "30s"`, `min_machines_running = 1`, `memory = "512mb"`, `swap_size_mb = 512`, `SESSION_DRIVER="redis"`, `CACHE_STORE="redis"`, `QUEUE_CONNECTION="redis"`, `REDIS_HOST="127.0.0.1"`, DBs `0`–`3`, sem `REDIS_PASSWORD="null"`, e bloco `[[mounts]]` opcional em `/data/redis` documentado) e `.env.production.example` promovido para Modo 2 como padrão.
+- [ ] Smoke test da imagem `target: fly` (limite `512m` + `memory-swap=1g`) sobe com os 4 processos ativos no `supervisorctl status`, `redis-cli ping` e `/up` saudáveis, `crontab -l` configurado e `php artisan migrate --force` executando sem Redis local.
 - [ ] Todos os Jobs implementam o contrato Octane-safe da Seção 4 (payload mínimo, `$tries`, `backoff()`, `$timeout`, `failed()` sem segredos/PII, idempotência, `ShouldBeUnique` onde aplicável e zero propriedades estáticas mutáveis).
 - [ ] `SyncVendorInstagramPortfoliosJob` opera como fan-out leve despachando `SyncVendorInstagramPortfolioJob` individual; `InstagramOAuthController::callback()` e `VendorPortfolioTab::syncInstagramFeed()` enfileiram o sync (com toast de andamento, trava anti-duplicação e polling temporário apenas enquanto pendente).
 - [ ] Os 4 pontos de entrada do Pinterest não chamam `PinterestMetadataResolver::resolve()` no request HTTP; `EnrichPinterestInspirationMetadataJob` preenche capa em background sem sobrescrever título customizado pelo casal e com placeholder Terracota & Areia na UI.
