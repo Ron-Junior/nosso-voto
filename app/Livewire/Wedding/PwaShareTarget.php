@@ -2,9 +2,9 @@
 
 namespace App\Livewire\Wedding;
 
+use App\Jobs\EnrichPinterestInspirationMetadataJob;
 use App\Models\PinterestInspiration;
 use App\Models\User;
-use App\Services\PinterestMetadataResolver;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
@@ -38,9 +38,6 @@ class PwaShareTarget extends Component
     #[Locked]
     public ?int $savedInspirationId = null;
 
-    #[Locked]
-    public string $resolvedMetadataForUrl = '';
-
     public function mount(?string $title = null, ?string $text = null, ?string $url = null, ?string $image_url = null): void
     {
         $this->authorizeCoupleAccess();
@@ -57,23 +54,14 @@ class PwaShareTarget extends Component
         $this->syncUrlFromIncomingShare();
     }
 
-    public function resolveIncomingMetadata(): void
-    {
-        $this->authorizeCoupleAccess();
-
-        if (blank($this->image_url) && filled($this->pinterest_url)) {
-            $this->hydrateMetadataFromPinterestUrl();
-        }
-    }
-
     public function updatedUrl(): void
     {
-        $this->syncUrlFromIncomingShare(resolveMetadata: true);
+        $this->syncUrlFromIncomingShare();
     }
 
     public function updatedText(): void
     {
-        $this->syncUrlFromIncomingShare(resolveMetadata: true);
+        $this->syncUrlFromIncomingShare();
     }
 
     public function updatedPinterestUrl(string $value): void
@@ -82,11 +70,6 @@ class PwaShareTarget extends Component
 
         if ($trimmed !== '') {
             $this->type = PinterestInspiration::inferTypeFromUrl($trimmed);
-
-            if ($trimmed !== $this->resolvedMetadataForUrl) {
-                $this->image_url = null;
-                $this->hydrateMetadataFromPinterestUrl();
-            }
         }
     }
 
@@ -116,8 +99,6 @@ class PwaShareTarget extends Component
 
         if (blank($this->pinterest_url)) {
             $this->syncUrlFromIncomingShare();
-        } elseif (blank($this->image_url) && trim($this->pinterest_url) !== $this->resolvedMetadataForUrl) {
-            $this->hydrateMetadataFromPinterestUrl();
         }
 
         $this->categories = PinterestInspiration::normalizeCategoriesInput($this->categories);
@@ -143,21 +124,33 @@ class PwaShareTarget extends Component
 
         $selectedCategories = PinterestInspiration::sanitizeCategories($validated['categories']);
         $wedding = $user->resolveOrCreateWedding();
+        $pinterestUrl = trim($validated['pinterest_url']);
+        $imageUrl = filled($validated['image_url'] ?? null) ? trim((string) $validated['image_url']) : null;
+        $rawTitle = trim((string) ($validated['title'] ?? ''));
+        $hasManualTitle = $rawTitle !== '' && $rawTitle !== $pinterestUrl;
 
         $inspiration = $wedding->pinterestInspirations()->create([
             'category' => $selectedCategories[0],
             'categories' => $selectedCategories,
             'type' => $validated['type'],
             'title' => PinterestInspiration::fallbackTitle(
-                $validated['title'] ?? null,
+                $hasManualTitle ? $rawTitle : null,
                 $selectedCategories,
                 $validated['type'],
             ),
-            'pinterest_url' => trim($validated['pinterest_url']),
-            'image_url' => filled($validated['image_url'] ?? null) ? trim((string) $validated['image_url']) : null,
+            'pinterest_url' => $pinterestUrl,
+            'image_url' => $imageUrl,
             'bride_notes' => filled($validated['bride_notes'] ?? null) ? trim((string) $validated['bride_notes']) : null,
             'source' => PinterestInspiration::SOURCE_PWA_SHARE,
         ]);
+
+        if ($imageUrl === null) {
+            EnrichPinterestInspirationMetadataJob::dispatch(
+                $inspiration->id,
+                allowTitleOverride: ! $hasManualTitle,
+                allowTypeOverride: true,
+            );
+        }
 
         $this->savedInspirationId = $inspiration->id;
         unset($this->savedInspiration);
@@ -200,7 +193,7 @@ class PwaShareTarget extends Component
         return $user;
     }
 
-    private function syncUrlFromIncomingShare(bool $resolveMetadata = false): void
+    private function syncUrlFromIncomingShare(): void
     {
         $extracted = PinterestInspiration::extractFirstUrl($this->url, $this->text, $this->title);
 
@@ -214,34 +207,6 @@ class PwaShareTarget extends Component
             if ($embeddedImage !== null) {
                 $this->image_url = $embeddedImage;
             }
-        }
-
-        if ($resolveMetadata && blank($this->image_url) && filled($this->pinterest_url)) {
-            $this->hydrateMetadataFromPinterestUrl();
-        }
-    }
-
-    private function hydrateMetadataFromPinterestUrl(): void
-    {
-        $targetUrl = trim($this->pinterest_url);
-
-        if ($targetUrl === '' || $this->resolvedMetadataForUrl === $targetUrl) {
-            return;
-        }
-
-        $metadata = app(PinterestMetadataResolver::class)->resolve($targetUrl);
-        $this->resolvedMetadataForUrl = $targetUrl;
-
-        if (blank($this->image_url) && filled($metadata['image_url'])) {
-            $this->image_url = $metadata['image_url'];
-        }
-
-        if ((blank($this->title) || trim($this->title) === $targetUrl) && filled($metadata['title'])) {
-            $this->title = $metadata['title'];
-        }
-
-        if (filled($metadata['canonical_url'])) {
-            $this->type = PinterestInspiration::inferTypeFromUrl($metadata['canonical_url']);
         }
     }
 }

@@ -2,13 +2,12 @@
 
 namespace App\Livewire\Wedding\Modals;
 
+use App\Jobs\EnrichPinterestInspirationMetadataJob;
 use App\Models\PinterestInspiration;
 use App\Models\User;
 use App\Models\Wedding;
-use App\Services\PinterestMetadataResolver;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
@@ -100,15 +99,6 @@ class InspirationFormModal extends Component
         $imageUrl = filled($validated['image_url'] ?? null) ? trim((string) $validated['image_url']) : null;
         $rawTitle = $validated['title'] ?? null;
 
-        if ($imageUrl === null) {
-            $resolvedMeta = app(PinterestMetadataResolver::class)->resolve($pinterestUrl);
-            $imageUrl = $resolvedMeta['image_url'];
-
-            if (blank($rawTitle) && filled($resolvedMeta['title'])) {
-                $rawTitle = Str::limit($resolvedMeta['title'], 255, '');
-            }
-        }
-
         $payload = [
             'category' => $selectedCategories[0],
             'categories' => $selectedCategories,
@@ -128,11 +118,18 @@ class InspirationFormModal extends Component
             $inspiration->update($payload);
             $message = 'Inspiração atualizada com sucesso.';
         } else {
-            $wedding->pinterestInspirations()->create([
+            $inspiration = $wedding->pinterestInspirations()->create([
                 ...$payload,
                 'source' => PinterestInspiration::SOURCE_WEB,
             ]);
             $message = 'Inspiração salva no moodboard com sucesso.';
+        }
+
+        if ($imageUrl === null) {
+            EnrichPinterestInspirationMetadataJob::dispatch(
+                $inspiration->id,
+                allowTitleOverride: blank($rawTitle),
+            );
         }
 
         $this->dispatch('inspirations-updated', weddingAutoCreated: ! $hadWedding);

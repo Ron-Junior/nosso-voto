@@ -1,10 +1,12 @@
 # Se "nosso-voto" já estiver em uso ao rodar `fly apps create`, troque o nome aqui e em `APP_URL`.
 app = "nosso-voto"
 primary_region = "iad"
+kill_signal = "SIGTERM"
+kill_timeout = "30s"
 
 [build]
   dockerfile = "docker/php/Dockerfile"
-  build-target = "prod"
+  build-target = "fly"
 
 [deploy]
   release_command = "php artisan migrate --force"
@@ -38,15 +40,32 @@ primary_region = "iad"
   DB_PERSISTENT = "false"
   DB_EMULATE_PREPARES = "true"
 
-  # --- Modo 1: MVP Enxuto (sem Redis / zero polling no Neon) ---
-  SESSION_DRIVER = "cookie"
+  # --- Modo 2: Completo com Spec 20 (Redis local 127.0.0.1 DB 0–3) ---
+  SESSION_DRIVER = "redis"
+  SESSION_CONNECTION = "session"
   SESSION_LIFETIME = "120"
-  SESSION_ENCRYPT = "true"
+  SESSION_ENCRYPT = "false"
   SESSION_SECURE_COOKIE = "true"
   SESSION_HTTP_ONLY = "true"
   SESSION_SAME_SITE = "lax"
-  CACHE_STORE = "file"
-  QUEUE_CONNECTION = "sync"
+
+  CACHE_STORE = "redis"
+  REDIS_CACHE_CONNECTION = "cache"
+  REDIS_CACHE_LOCK_CONNECTION = "default"
+
+  QUEUE_CONNECTION = "redis"
+  REDIS_QUEUE_CONNECTION = "queue"
+  REDIS_QUEUE = "default"
+  REDIS_QUEUE_RETRY_AFTER = "120"
+  REDIS_QUEUE_BLOCK_FOR = "5"
+
+  REDIS_CLIENT = "phpredis"
+  REDIS_HOST = "127.0.0.1"
+  REDIS_PORT = "6379"
+  REDIS_DB = "0"
+  REDIS_CACHE_DB = "1"
+  REDIS_SESSION_DB = "2"
+  REDIS_QUEUE_DB = "3"
 
   # --- Módulos, Drivers & Feature Flags ---
   PENNANT_STORE = "database"
@@ -88,3 +107,9 @@ primary_region = "iad"
   size = "shared-cpu-1x"
   memory = "512mb"
   swap_size_mb = 512
+
+# Volume opcional (+$0,15/mês) para persistir appendonly.aof do Redis entre deploys:
+#   fly volumes create redis_data --region iad --size 1
+# [[mounts]]
+#   source = "redis_data"
+#   destination = "/data/redis"

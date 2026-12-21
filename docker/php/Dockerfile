@@ -76,3 +76,18 @@ HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 CMD ["sh", "-c", "exec php artisan octane:frankenphp --host=0.0.0.0 --port=8000 --workers=${OCTANE_WORKERS:-auto} --max-requests=${OCTANE_MAX_REQUESTS:-500}"]
+
+# Stage 5: Produção All-in-One para Fly.io (1 Machine 512 MB com supervisord)
+FROM prod AS fly
+
+RUN apk add --no-cache \
+    supervisor \
+    redis \
+    && mkdir -p /data/redis
+
+COPY docker/fly/supervisord.conf /etc/supervisord.conf
+COPY docker/fly/crontab /etc/crontabs/root
+
+RUN chmod 0600 /etc/crontabs/root
+
+CMD ["/usr/bin/supervisord", "-c", "/etc/supervisord.conf"]

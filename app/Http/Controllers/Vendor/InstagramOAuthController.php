@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Vendor;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\SyncVendorInstagramPortfolioJob;
 use App\Services\InstagramSyncService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -97,15 +99,19 @@ class InstagramOAuthController extends Controller
                 ->with('status', $exception->getMessage() ?: 'Falha ao autenticar com o Instagram.');
         }
 
-        try {
-            $result = $instagramSyncService->syncProfile($connectedProfile);
-            $message = "Instagram conectado com sucesso! {$result['synced']} mídias sincronizadas no seu portfólio.";
-        } catch (Throwable) {
-            $message = 'Instagram conectado com sucesso! Clique em "Sincronizar Feed Agora" para importar suas fotos.';
-        }
+        Cache::put(
+            SyncVendorInstagramPortfolioJob::pendingCacheKey($connectedProfile->id),
+            [
+                'started_at' => now()->toIso8601String(),
+                'previous_synced_at' => $connectedProfile->instagram_last_synced_at?->toIso8601String(),
+            ],
+            SyncVendorInstagramPortfolioJob::PENDING_TTL_SECONDS,
+        );
+
+        SyncVendorInstagramPortfolioJob::dispatch($connectedProfile->id);
 
         return redirect()
             ->route('vendor.dashboard', ['aba' => 'portfolio'])
-            ->with('status', $message);
+            ->with('status', 'Instagram conectado com sucesso! Seu portfólio está sendo sincronizado em segundo plano.');
     }
 }

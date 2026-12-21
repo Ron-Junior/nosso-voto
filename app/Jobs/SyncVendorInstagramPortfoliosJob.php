@@ -3,7 +3,6 @@
 namespace App\Jobs;
 
 use App\Models\VendorProfile;
-use App\Services\InstagramSyncService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
@@ -13,19 +12,34 @@ class SyncVendorInstagramPortfoliosJob implements ShouldQueue
 {
     use Queueable;
 
+    public int $tries = 2;
+
+    public int $timeout = 30;
+
     public function __construct(
         public readonly ?int $vendorProfileId = null,
-    ) {}
+    ) {
+        $this->onQueue('integrations');
+    }
 
-    public function handle(InstagramSyncService $instagramSyncService): void
+    /**
+     * @return list<int>
+     */
+    public function backoff(): array
+    {
+        return [30, 120];
+    }
+
+    public function handle(): void
     {
         if ($this->vendorProfileId !== null) {
-            $profile = VendorProfile::query()
+            $isEligible = VendorProfile::query()
                 ->eligibleForInstagramAutoSync()
-                ->find($this->vendorProfileId);
+                ->whereKey($this->vendorProfileId)
+                ->exists();
 
-            if ($profile !== null) {
-                $this->syncSingleProfile($profile, $instagramSyncService);
+            if ($isEligible) {
+                SyncVendorInstagramPortfolioJob::dispatch($this->vendorProfileId);
             }
 
             return;
@@ -33,23 +47,20 @@ class SyncVendorInstagramPortfoliosJob implements ShouldQueue
 
         VendorProfile::query()
             ->eligibleForInstagramAutoSync()
-            ->orderBy('id')
-            ->chunkById(50, function ($profiles) use ($instagramSyncService): void {
+            ->select(['vendor_profiles.id'])
+            ->orderBy('vendor_profiles.id')
+            ->chunkById(100, function ($profiles): void {
                 foreach ($profiles as $profile) {
-                    $this->syncSingleProfile($profile, $instagramSyncService);
+                    SyncVendorInstagramPortfolioJob::dispatch((int) $profile->id);
                 }
-            });
+            }, 'vendor_profiles.id', 'id');
     }
 
-    private function syncSingleProfile(VendorProfile $profile, InstagramSyncService $instagramSyncService): void
+    public function failed(?Throwable $exception): void
     {
-        try {
-            $instagramSyncService->syncProfile($profile);
-        } catch (Throwable $exception) {
-            Log::warning('Falha na sincronização agendada do portfólio Instagram do fornecedor.', [
-                'vendor_profile_id' => $profile->id,
-                'error' => $exception->getMessage(),
-            ]);
-        }
+        Log::warning('Falha no dispatcher de sincronização de portfólios Instagram.', [
+            'vendor_profile_id' => $this->vendorProfileId,
+            'error' => $exception?->getMessage(),
+        ]);
     }
 }

@@ -19,6 +19,24 @@ services:
         condition: service_healthy
     command: php artisan octane:frankenphp --host=0.0.0.0 --port=8000 --workers=2 --max-requests=500 --watch --poll
 
+  queue:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+      target: dev
+    container_name: nossovoto_queue
+    working_dir: /var/www/html
+    volumes:
+      - .:/var/www/html
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: php artisan queue:work redis --queue=payments,integrations,default --sleep=1 --tries=3 --timeout=90 --max-time=3600
+    healthcheck:
+      disable: true
+
   redis:
     image: redis:7-alpine
     container_name: nossovoto_redis

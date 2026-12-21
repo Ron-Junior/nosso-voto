@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Vendor;
 
+use App\Jobs\RefreshInstagramTokensJob;
+use App\Jobs\SyncVendorInstagramPortfolioJob;
 use App\Jobs\SyncVendorInstagramPortfoliosJob;
 use App\Livewire\Dashboard\UserPanel;
 use App\Livewire\Vendor\VendorPortfolioTab;
@@ -16,9 +18,12 @@ use App\Services\VendorVerificationService;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
 use RuntimeException;
 use Tests\TestCase;
@@ -204,7 +209,7 @@ class VendorPortfolioTest extends TestCase
             ->call('movePortfolioItemUp', $fourthItem->id)
             ->call('syncInstagramFeed')
             ->assertHasNoErrors()
-            ->assertDispatched('toast', message: 'Feed do Instagram sincronizado! 4 mídias processadas (0 novas, 4 atualizadas).')
+            ->assertDispatched('toast', message: 'Sincronização do Instagram iniciada em segundo plano. Suas fotos aparecerão em instantes.')
             ->call('syncInstagramFeed')
             ->assertHasNoErrors();
 
@@ -501,7 +506,7 @@ class VendorPortfolioTest extends TestCase
                 'portfolio_expires_at' => null,
             ]);
 
-        (new SyncVendorInstagramPortfoliosJob)->handle(app(InstagramSyncService::class));
+        (new SyncVendorInstagramPortfoliosJob)->handle();
 
         $this->assertNotNull($activeProfile->fresh()->instagram_last_synced_at);
         $this->assertSame(4, $activeProfile->portfolioItems()->count());
@@ -518,6 +523,280 @@ class VendorPortfolioTest extends TestCase
         $this->assertTrue(
             $events->contains(fn ($event): bool => str_contains((string) ($event->description ?? ''), 'vendor-instagram-portfolio-sync'))
         );
+    }
+
+    public function test_instagram_fan_out_dispatches_individual_jobs_and_handles_failure_cleanly(): void
+    {
+        $activeA = VendorProfile::factory()
+            ->paidPortfolio(now()->addDays(20))
+            ->withInstagramConnected('ig_fan_1', 'tok_fan_1')
+            ->create();
+
+        $activeB = VendorProfile::factory()
+            ->paidPortfolio(now()->addDays(20))
+            ->withInstagramConnected('ig_fan_2', 'tok_fan_2')
+            ->create();
+
+        $expired = VendorProfile::factory()
+            ->expiredPortfolio(now()->subDay())
+            ->withInstagramConnected('ig_fan_exp', 'tok_fan_exp')
+            ->create();
+
+        $free = VendorProfile::factory()
+            ->withInstagramConnected('ig_fan_free', 'tok_fan_free')
+            ->create([
+                'has_paid_portfolio' => false,
+                'portfolio_expires_at' => null,
+            ]);
+
+        Queue::fake();
+
+        (new SyncVendorInstagramPortfoliosJob)->handle();
+
+        Queue::assertPushedOn('integrations', SyncVendorInstagramPortfolioJob::class, fn (SyncVendorInstagramPortfolioJob $job): bool => $job->vendorProfileId === $activeA->id);
+        Queue::assertPushedOn('integrations', SyncVendorInstagramPortfolioJob::class, fn (SyncVendorInstagramPortfolioJob $job): bool => $job->vendorProfileId === $activeB->id);
+        Queue::assertNotPushed(SyncVendorInstagramPortfolioJob::class, fn (SyncVendorInstagramPortfolioJob $job): bool => $job->vendorProfileId === $expired->id);
+        Queue::assertNotPushed(SyncVendorInstagramPortfolioJob::class, fn (SyncVendorInstagramPortfolioJob $job): bool => $job->vendorProfileId === $free->id);
+
+        // Single job execution is idempotent, ignores ineligible profile, and clears pending marker on success and failure
+        $pendingKey = SyncVendorInstagramPortfolioJob::pendingCacheKey($activeA->id);
+        Cache::put($pendingKey, ['started_at' => now()->toIso8601String()], 120);
+
+        $job = new SyncVendorInstagramPortfolioJob($activeA->id);
+        $job->handle(app(InstagramSyncService::class));
+
+        $this->assertFalse(Cache::has($pendingKey));
+        $this->assertSame(4, $activeA->portfolioItems()->count());
+
+        // Second run stays idempotent
+        (new SyncVendorInstagramPortfolioJob($activeA->id))->handle(app(InstagramSyncService::class));
+        $this->assertSame(4, $activeA->portfolioItems()->count());
+
+        // Ineligible profile finishes quietly and clears marker
+        $expiredPendingKey = SyncVendorInstagramPortfolioJob::pendingCacheKey($expired->id);
+        Cache::put($expiredPendingKey, ['started_at' => now()->toIso8601String()], 120);
+        (new SyncVendorInstagramPortfolioJob($expired->id))->handle(app(InstagramSyncService::class));
+        $this->assertFalse(Cache::has($expiredPendingKey));
+        $this->assertNull($expired->fresh()->instagram_last_synced_at);
+
+        // failed() logs warning and clears marker without leaking token
+        Cache::put($pendingKey, ['started_at' => now()->toIso8601String()], 120);
+        Log::spy();
+        $job->failed(new RuntimeException('Meta API timeout'));
+        $this->assertFalse(Cache::has($pendingKey));
+        Log::shouldHaveReceived('warning')->once();
+    }
+
+    public function test_oauth_callback_connects_synchronously_and_queues_portfolio_sync_without_media_http_call(): void
+    {
+        config([
+            'services.instagram.driver' => 'meta',
+            'services.instagram.client_id' => 'meta-client-id',
+            'services.instagram.client_secret' => 'meta-client-secret',
+            'services.instagram.redirect_uri' => 'https://nossovoto.test/vendor/instagram/callback',
+            'services.instagram.api_base_url' => 'https://api.instagram.com',
+            'services.instagram.graph_base_url' => 'https://graph.instagram.com',
+            'services.instagram.graph_version' => 'v21.0',
+        ]);
+
+        Http::fake([
+            'https://api.instagram.com/oauth/access_token' => Http::response([
+                'access_token' => 'short-token-cb',
+                'user_id' => '8877665544',
+            ], 200),
+            'https://graph.instagram.com/access_token*' => Http::response([
+                'access_token' => 'long-token-cb',
+                'expires_in' => 5184000,
+            ], 200),
+            'https://graph.instagram.com/v21.0/me*' => Http::response([
+                'id' => '8877665544',
+                'username' => 'atelier_oauth_async',
+            ], 200),
+        ]);
+
+        Queue::fake();
+
+        $vendorUser = User::factory()->vendor()->create();
+        $profile = VendorProfile::factory()->paidPortfolio()->create([
+            'user_id' => $vendorUser->id,
+        ]);
+
+        $this->actingAs($vendorUser)
+            ->withSession(['instagram_oauth_state' => 'state-ok-123'])
+            ->get(route('vendor.instagram.callback', [
+                'code' => 'oauth-code-xyz',
+                'state' => 'state-ok-123',
+            ]))
+            ->assertRedirect(route('vendor.dashboard', ['aba' => 'portfolio']))
+            ->assertSessionHas('status', 'Instagram conectado com sucesso! Seu portfólio está sendo sincronizado em segundo plano.');
+
+        $profile->refresh();
+        $this->assertTrue($profile->hasVerifiedInstagram());
+        $this->assertSame('@atelier_oauth_async', $profile->instagram_verified_username);
+        $this->assertTrue(Cache::has(SyncVendorInstagramPortfolioJob::pendingCacheKey($profile->id)));
+
+        Queue::assertPushedOn(
+            'integrations',
+            SyncVendorInstagramPortfolioJob::class,
+            fn (SyncVendorInstagramPortfolioJob $job): bool => $job->vendorProfileId === $profile->id,
+        );
+
+        Http::assertNotSent(fn ($request): bool => str_contains($request->url(), '/me/media'));
+    }
+
+    public function test_manual_sync_button_queues_job_prevents_double_click_and_polls_only_while_pending(): void
+    {
+        $vendorUser = User::factory()->vendor()->create();
+        $profile = VendorProfile::factory()
+            ->verified(now()->addDays(20), '17841455550001', '@atelier_poll')
+            ->create([
+                'user_id' => $vendorUser->id,
+                'instagram_last_synced_at' => now()->subHour(),
+            ]);
+
+        $this->actingAs($vendorUser);
+        Cache::forget(SyncVendorInstagramPortfolioJob::pendingCacheKey($profile->id));
+
+        // Idle state: zero polling attribute and zero cache marker
+        $component = Livewire::test(VendorPortfolioTab::class)
+            ->assertSet('instagramSyncPending', false)
+            ->assertDontSeeHtml('wire:poll');
+
+        Queue::fake();
+
+        $component
+            ->call('syncInstagramFeed')
+            ->assertHasNoErrors()
+            ->assertSet('instagramSyncPending', true)
+            ->assertSeeHtml('wire:poll.3s="checkInstagramSyncStatus"')
+            ->assertSee('Sincronizando em segundo plano...')
+            ->assertDispatched('toast', message: 'Sincronização do Instagram iniciada em segundo plano. Suas fotos aparecerão em instantes.');
+
+        // Double click while pending must NOT enqueue duplicate job
+        $component
+            ->call('syncInstagramFeed')
+            ->assertDispatched('toast', message: 'Uma sincronização do Instagram já está em andamento. Aguarde alguns instantes.');
+
+        Queue::assertPushed(SyncVendorInstagramPortfolioJob::class, 1);
+
+        // Once job clears cache marker, polling check completes and disables polling
+        Cache::forget(SyncVendorInstagramPortfolioJob::pendingCacheKey($profile->id));
+        $profile->forceFill(['instagram_last_synced_at' => now()])->save();
+
+        $component
+            ->call('checkInstagramSyncStatus')
+            ->assertSet('instagramSyncPending', false)
+            ->assertDontSeeHtml('wire:poll')
+            ->assertDispatched('portfolio-items-updated')
+            ->assertDispatched('toast', message: 'Feed do Instagram atualizado com sucesso!');
+
+        // Re-render when idle does not emit wire:poll or extra portfolio queries
+        $queries = [];
+        DB::listen(static function ($query) use (&$queries): void {
+            $queries[] = strtolower($query->sql);
+        });
+
+        Livewire::test(VendorPortfolioTab::class)
+            ->assertSet('instagramSyncPending', false)
+            ->assertDontSeeHtml('wire:poll');
+
+        $unrelatedQueries = array_filter(
+            $queries,
+            static fn (string $sql): bool => str_contains($sql, 'banner_cycles')
+                || str_contains($sql, 'banner_submissions')
+                || str_contains($sql, 'wedding_vendors'),
+        );
+        $this->assertCount(0, $unrelatedQueries);
+    }
+
+    public function test_refresh_instagram_tokens_job_renews_only_expiring_active_profiles_and_isolates_failures(): void
+    {
+        $expiringActive = VendorProfile::factory()
+            ->verified(now()->addDays(25), 'ig_ref_1', '@expirando')
+            ->create([
+                'instagram_access_token' => 'old_token_1',
+                'instagram_token_expires_at' => now()->addDays(5),
+            ]);
+
+        $failingActive = VendorProfile::factory()
+            ->verified(now()->addDays(25), 'ig_ref_fail', '@falha_refresh')
+            ->create([
+                'instagram_access_token' => 'failing_token',
+                'instagram_token_expires_at' => now()->addDays(3),
+            ]);
+
+        $healthyActive = VendorProfile::factory()
+            ->verified(now()->addDays(25), 'ig_ref_ok', '@saudavel')
+            ->create([
+                'instagram_access_token' => 'healthy_token',
+                'instagram_token_expires_at' => now()->addDays(30),
+            ]);
+
+        $alreadyExpired = VendorProfile::factory()
+            ->verified(now()->addDays(25), 'ig_ref_dead', '@expirado')
+            ->create([
+                'instagram_access_token' => 'dead_token',
+                'instagram_token_expires_at' => now()->subDay(),
+            ]);
+
+        $expiredSub = VendorProfile::factory()
+            ->expiredPortfolio(now()->subDay())
+            ->withInstagramConnected('ig_ref_sub', 'sub_expired_token')
+            ->create([
+                'instagram_token_expires_at' => now()->addDays(4),
+            ]);
+
+        config([
+            'services.instagram.driver' => 'meta',
+            'services.instagram.graph_base_url' => 'https://graph.instagram.com',
+        ]);
+
+        Http::fake([
+            'https://graph.instagram.com/refresh_access_token*' => function ($request) {
+                $token = (string) ($request->data()['access_token'] ?? '');
+
+                if ($token === 'failing_token') {
+                    return Http::response(['error' => 'Invalid token'], 400);
+                }
+
+                return Http::response([
+                    'access_token' => 'new_refreshed_token_1',
+                    'token_type' => 'bearer',
+                    'expires_in' => 5184000,
+                ], 200);
+            },
+        ]);
+
+        Log::spy();
+
+        (new RefreshInstagramTokensJob)->handle(app(InstagramSyncService::class));
+
+        $this->assertSame('new_refreshed_token_1', $expiringActive->fresh()->instagram_access_token);
+        $this->assertTrue($expiringActive->fresh()->instagram_token_expires_at->greaterThan(now()->addDays(50)));
+
+        // Failed profile keeps verified badge and old token without halting the batch
+        $this->assertSame('failing_token', $failingActive->fresh()->instagram_access_token);
+        $this->assertTrue($failingActive->fresh()->isVerified());
+        Log::shouldHaveReceived('warning')->once();
+
+        // Untouched profiles
+        $this->assertSame('healthy_token', $healthyActive->fresh()->instagram_access_token);
+        $this->assertSame('dead_token', $alreadyExpired->fresh()->instagram_access_token);
+        $this->assertSame('sub_expired_token', $expiredSub->fresh()->instagram_access_token);
+
+        Http::assertSentCount(2);
+
+        // Simulated mode extends expiry by +60 days without HTTP
+        config(['services.instagram.driver' => 'simulated']);
+        $simProfile = VendorProfile::factory()
+            ->verified(now()->addDays(25), 'ig_ref_sim', '@sim_refresh')
+            ->create([
+                'instagram_access_token' => 'sim_token_initial',
+                'instagram_token_expires_at' => now()->addDays(2),
+            ]);
+
+        (new RefreshInstagramTokensJob)->handle(app(InstagramSyncService::class));
+        $this->assertTrue($simProfile->fresh()->instagram_token_expires_at->greaterThan(now()->addDays(55)));
     }
 
     public function test_user_panel_overview_counts_portfolio_only_and_portfolio_tab_skips_overview_queries(): void

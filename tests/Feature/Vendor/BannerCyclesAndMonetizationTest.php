@@ -4,6 +4,7 @@ namespace Tests\Feature\Vendor;
 
 use App\Exceptions\BannerCycleFullException;
 use App\Features\BetaShowcaseHighlights;
+use App\Jobs\ExpireBannerCyclesJob;
 use App\Livewire\Admin\BannerCyclesManager;
 use App\Livewire\Admin\PlatformSettings;
 use App\Livewire\Dashboard\UserPanel;
@@ -538,5 +539,39 @@ class BannerCyclesAndMonetizationTest extends TestCase
         Livewire::test(BannerCyclesManager::class)
             ->assertSee('Banner Isento Campinas')
             ->assertSee('Isento de taxa');
+    }
+
+    public function test_expire_banner_cycles_job_deactivates_only_past_cycles(): void
+    {
+        $pastCycle = BannerCycle::factory()->create([
+            'is_active' => true,
+            'starts_at' => now()->subMonths(3),
+            'ends_at' => now()->subMinute(),
+        ]);
+
+        $runningCycle = BannerCycle::factory()->create([
+            'is_active' => true,
+            'starts_at' => now()->subDays(5),
+            'ends_at' => now()->addDays(25),
+        ]);
+
+        $futureCycle = BannerCycle::factory()->create([
+            'is_active' => true,
+            'starts_at' => now()->addDays(10),
+            'ends_at' => now()->addDays(70),
+        ]);
+
+        $alreadyInactive = BannerCycle::factory()->create([
+            'is_active' => false,
+            'starts_at' => now()->subMonths(4),
+            'ends_at' => now()->subMonths(2),
+        ]);
+
+        (new ExpireBannerCyclesJob)->handle();
+
+        $this->assertFalse($pastCycle->fresh()->is_active);
+        $this->assertTrue($runningCycle->fresh()->is_active);
+        $this->assertTrue($futureCycle->fresh()->is_active);
+        $this->assertFalse($alreadyInactive->fresh()->is_active);
     }
 }

@@ -11,6 +11,7 @@ use App\Models\Wedding;
 use App\Models\WeddingVendor;
 use App\Services\InviteTokenAccessResolver;
 use App\Support\RequestTiming;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
@@ -226,5 +227,50 @@ class OctaneIsolationTest extends TestCase
             TrustProxies::flushState();
             Request::setTrustedProxies([], -1);
         }
+    }
+
+    public function test_queue_redis_isolation_after_commit_retry_after_and_scheduler_invariants(): void
+    {
+        $defaultDb = (string) config('database.redis.default.database');
+        $cacheDb = (string) config('database.redis.cache.database');
+        $sessionDb = (string) config('database.redis.session.database');
+        $queueDb = (string) config('database.redis.queue.database');
+
+        $this->assertSame('0', $defaultDb);
+        $this->assertSame('1', $cacheDb);
+        $this->assertSame('2', $sessionDb);
+        $this->assertSame('3', $queueDb);
+        $this->assertCount(4, array_unique([$defaultDb, $cacheDb, $sessionDb, $queueDb]));
+
+        $this->assertSame('queue', config('queue.connections.redis.connection'));
+        $this->assertTrue((bool) config('queue.connections.redis.after_commit'));
+        $this->assertTrue((bool) config('queue.connections.database.after_commit'));
+        $this->assertGreaterThan(90, (int) config('queue.connections.redis.retry_after'));
+        $this->assertGreaterThan(90, (int) config('queue.connections.database.retry_after'));
+
+        $events = collect(app(Schedule::class)->events());
+        $descriptions = $events->map(fn ($event): string => (string) ($event->description ?? ''));
+        $commands = $events->map(fn ($event): string => (string) ($event->command ?? ''));
+
+        foreach ([
+            'vendor-instagram-portfolio-sync',
+            'payments-reconcile-pending',
+            'vendor-instagram-token-refresh',
+            'banner-cycles-expire',
+        ] as $expectedName) {
+            $this->assertTrue(
+                $descriptions->contains(fn (string $description): bool => str_contains($description, $expectedName)),
+                "Expected scheduled job '{$expectedName}' to be registered.",
+            );
+        }
+
+        $this->assertTrue(
+            $commands->contains(fn (string $command): bool => str_contains($command, 'queue:prune-failed --hours=168')),
+            'Expected queue:prune-failed --hours=168 to be scheduled.',
+        );
+        $this->assertTrue(
+            $commands->contains(fn (string $command): bool => str_contains($command, 'queue:prune-batches --hours=48')),
+            'Expected queue:prune-batches --hours=48 to be scheduled.',
+        );
     }
 }

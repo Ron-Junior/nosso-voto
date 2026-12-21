@@ -3,13 +3,12 @@
 namespace App\Http\Controllers\Extension;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\EnrichPinterestInspirationMetadataJob;
 use App\Models\PinterestInspiration;
 use App\Models\User;
-use App\Services\PinterestMetadataResolver;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class ExtensionInspirationController extends Controller
@@ -159,15 +158,6 @@ class ExtensionInspirationController extends Controller
         $imageUrl = filled($validated['image_url'] ?? null) ? trim((string) $validated['image_url']) : null;
         $rawTitle = $validated['title'] ?? null;
 
-        if ($imageUrl === null) {
-            $resolvedMeta = app(PinterestMetadataResolver::class)->resolve($pinterestUrl);
-            $imageUrl = $resolvedMeta['image_url'];
-
-            if (blank($rawTitle) && filled($resolvedMeta['title'])) {
-                $rawTitle = Str::limit($resolvedMeta['title'], 255, '');
-            }
-        }
-
         $inspiration = $wedding->pinterestInspirations()->create([
             'category' => $selectedCategories[0],
             'categories' => $selectedCategories,
@@ -182,6 +172,13 @@ class ExtensionInspirationController extends Controller
             'bride_notes' => filled($validated['bride_notes'] ?? null) ? trim((string) $validated['bride_notes']) : null,
             'source' => PinterestInspiration::SOURCE_CHROME_EXTENSION,
         ]);
+
+        if ($imageUrl === null) {
+            EnrichPinterestInspirationMetadataJob::dispatch(
+                $inspiration->id,
+                allowTitleOverride: blank($rawTitle),
+            );
+        }
 
         return $this->noStoreJson([
             'already_saved' => false,

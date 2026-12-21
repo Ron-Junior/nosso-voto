@@ -2,6 +2,9 @@
 
 namespace Tests\Feature\Gifts;
 
+use App\Exceptions\PaymentGatewayException;
+use App\Jobs\ProcessMercadoPagoWebhookJob;
+use App\Jobs\ReconcilePendingPaymentsJob;
 use App\Livewire\Gifts\CoupleGiftsWallet;
 use App\Livewire\Gifts\GiftCheckoutModal;
 use App\Livewire\Gifts\PublicWeddingGifts;
@@ -12,10 +15,14 @@ use App\Models\User;
 use App\Models\Wedding;
 use App\Services\GiftWalletService;
 use App\Services\Payments\InstallmentCalculator;
+use App\Services\Payments\MercadoPagoPaymentGateway;
+use App\Services\VendorVerificationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpClientRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -631,7 +638,7 @@ class PublicGiftCheckoutTest extends TestCase
             'x-signature' => "ts={$ts},v1=deadbeef",
         ])->assertUnauthorized();
 
-        // Valid x-signature fetches GET /v1/payments/99887702 and confirms idempotently
+        // Valid x-signature queues job and returns 202 Accepted (under sync test queue, job executes idempotently)
         $this->postJson('/api/v1/webhooks/payments/mercadopago?data.id=99887702', [
             'action' => 'payment.updated',
             'data' => ['id' => '99887702'],
@@ -639,9 +646,9 @@ class PublicGiftCheckoutTest extends TestCase
             'x-request-id' => $requestId,
             'x-signature' => "ts={$ts},v1={$validHmac}",
         ])
-            ->assertOk()
-            ->assertJsonPath('data.status', 'paid')
-            ->assertJsonPath('data.quota_sold', 2);
+            ->assertStatus(202)
+            ->assertJsonPath('data.payment_id', '99887702')
+            ->assertJsonPath('data.queued', true);
 
         // Idempotent replay does not double-credit
         $this->postJson('/api/v1/webhooks/payments/mercadopago?data.id=99887702', [
@@ -650,7 +657,7 @@ class PublicGiftCheckoutTest extends TestCase
         ], [
             'x-request-id' => $requestId,
             'x-signature' => "ts={$ts},v1={$validHmac}",
-        ])->assertOk();
+        ])->assertStatus(202);
 
         $this->assertSame(2, $gift->fresh()->quota_sold);
         $this->assertSame('570.00', (string) $wedding->fresh()->wallet_balance_available);
@@ -923,5 +930,151 @@ class PublicGiftCheckoutTest extends TestCase
         );
 
         $this->assertCount(0, $fullCatalogQueries);
+    }
+
+    public function test_official_mercadopago_webhook_enqueues_job_and_handles_gateway_errors_and_quota_exhaustion(): void
+    {
+        config([
+            'services.payments.mercadopago.access_token' => 'TEST-token-async',
+            'services.payments.mercadopago.webhook_secret' => 'mp_async_secret',
+            'services.payments.mercadopago.base_url' => 'https://api.mercadopago.com',
+        ]);
+
+        Http::fake([
+            'https://api.mercadopago.com/v1/payments/500999' => Http::response(['message' => 'Internal error'], 500),
+            'https://api.mercadopago.com/v1/payments/600999' => Http::response([
+                'id' => 600999,
+                'status' => 'approved',
+                'status_detail' => 'accredited',
+                'transaction_amount' => 100.00,
+                'external_reference' => '99999999',
+            ], 200),
+        ]);
+        Queue::fake();
+
+        $ts = '1733930500';
+        $requestId = 'req-async-mp-1';
+        $hmac = hash_hmac('sha256', "id:445566;request-id:{$requestId};ts:{$ts};", 'mp_async_secret');
+
+        $this->postJson('/api/v1/webhooks/payments/mercadopago?data.id=445566', [
+            'data' => ['id' => '445566'],
+        ], [
+            'x-request-id' => $requestId,
+            'x-signature' => "ts={$ts},v1={$hmac}",
+        ])
+            ->assertStatus(202)
+            ->assertJsonPath('data.payment_id', '445566')
+            ->assertJsonPath('data.queued', true);
+
+        Http::assertNothingSent();
+        Queue::assertPushedOn(
+            'payments',
+            ProcessMercadoPagoWebhookJob::class,
+            fn (ProcessMercadoPagoWebhookJob $job): bool => $job->paymentId === '445566',
+        );
+
+        // Transient gateway 500 error MUST propagate so queue worker retries with backoff
+        $thrown = false;
+        try {
+            (new ProcessMercadoPagoWebhookJob('500999'))->handle(
+                app(MercadoPagoPaymentGateway::class),
+                app(GiftWalletService::class),
+                app(VendorVerificationService::class),
+            );
+        } catch (PaymentGatewayException) {
+            $thrown = true;
+        }
+        $this->assertTrue($thrown, 'PaymentGatewayException must bubble up for job retry.');
+
+        // Exhausted quota is a domain-final conflict: logged as warning and NOT rethrown
+        $wedding = Wedding::factory()->create(['wallet_balance_available' => 0]);
+        $soldOutGift = GiftItem::factory()->create([
+            'wedding_id' => $wedding->id,
+            'base_price' => 100.00,
+            'quota_total' => 1,
+            'quota_sold' => 1,
+        ]);
+        GiftPurchase::factory()->create([
+            'wedding_id' => $wedding->id,
+            'gift_item_id' => $soldOutGift->id,
+            'gateway_provider' => GiftPurchase::PROVIDER_MERCADOPAGO,
+            'gateway_transaction_id' => '600999',
+            'status' => GiftPurchase::STATUS_PENDING,
+        ]);
+
+        Log::spy();
+
+        (new ProcessMercadoPagoWebhookJob('600999'))->handle(
+            app(MercadoPagoPaymentGateway::class),
+            app(GiftWalletService::class),
+            app(VendorVerificationService::class),
+        );
+
+        Log::shouldHaveReceived('warning')->once();
+        $this->assertSame('0.00', (string) $wedding->fresh()->wallet_balance_available);
+    }
+
+    public function test_reconcile_pending_payments_job_reconciles_gift_purchases_and_expires_old_pix(): void
+    {
+        config([
+            'services.payments.mercadopago.access_token' => 'TEST-token-rec-gift',
+            'services.payments.mercadopago.base_url' => 'https://api.mercadopago.com',
+        ]);
+
+        $wedding = Wedding::factory()->create(['wallet_balance_available' => 0, 'wallet_total_received' => 0]);
+        $gift = GiftItem::factory()->create([
+            'wedding_id' => $wedding->id,
+            'base_price' => 200.00,
+            'quota_total' => 5,
+            'quota_sold' => 0,
+        ]);
+
+        $pendingApproved = GiftPurchase::factory()->create([
+            'wedding_id' => $wedding->id,
+            'gift_item_id' => $gift->id,
+            'payment_method' => GiftPurchase::METHOD_CREDIT_CARD,
+            'gateway_provider' => GiftPurchase::PROVIDER_MERCADOPAGO,
+            'gateway_transaction_id' => 'mp_rec_gift_ok',
+            'gross_amount' => 200.00,
+            'platform_fee_amount' => 10.00,
+            'net_couple_amount' => 190.00,
+            'status' => GiftPurchase::STATUS_PENDING,
+            'created_at' => now()->subMinutes(20),
+        ]);
+
+        $expiredPix = GiftPurchase::factory()->create([
+            'wedding_id' => $wedding->id,
+            'gift_item_id' => $gift->id,
+            'payment_method' => GiftPurchase::METHOD_PIX,
+            'gateway_provider' => GiftPurchase::PROVIDER_SIMULATED,
+            'gateway_transaction_id' => 'sim_pix_old',
+            'status' => GiftPurchase::STATUS_PENDING,
+            'created_at' => now()->subHours(26),
+        ]);
+
+        Http::fake([
+            'https://api.mercadopago.com/v1/payments/mp_rec_gift_ok' => Http::response([
+                'id' => 'mp_rec_gift_ok',
+                'status' => 'approved',
+                'status_detail' => 'accredited',
+                'transaction_amount' => 200.00,
+                'external_reference' => (string) $pendingApproved->id,
+            ], 200),
+        ]);
+
+        (new ReconcilePendingPaymentsJob)->handle(
+            app(MercadoPagoPaymentGateway::class),
+            app(GiftWalletService::class),
+            app(VendorVerificationService::class),
+        );
+
+        $this->assertTrue($pendingApproved->fresh()->isPaid());
+        $this->assertSame('190.00', (string) $wedding->fresh()->wallet_balance_available);
+        $this->assertSame(1, $gift->fresh()->quota_sold);
+
+        $expiredPix->refresh();
+        $this->assertTrue($expiredPix->isFailed());
+        $this->assertSame('expired', $expiredPix->gateway_status);
+        $this->assertSame('pix_expired', $expiredPix->gateway_status_detail);
     }
 }

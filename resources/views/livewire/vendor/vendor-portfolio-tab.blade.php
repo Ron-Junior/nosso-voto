@@ -231,6 +231,13 @@
                         @endif
                     </div>
 
+                    @if ($instagramSyncPending)
+                        <div wire:poll.3s="checkInstagramSyncStatus"
+                             class="rounded-xl border border-[#C25E38]/30 bg-[#F9EBE6]/70 px-4 py-3 text-xs font-medium text-[#C25E38]">
+                            Sincronizando seu feed do Instagram em segundo plano. Suas fotos aparecerão automaticamente em instantes.
+                        </div>
+                    @endif
+
                     @error('instagram_sync')
                         <div class="rounded-xl border border-[#C25E38] bg-[#F9EBE6] px-4 py-3 text-xs font-medium text-[#C25E38]">
                             {{ $message }}
@@ -245,10 +252,14 @@
                                     wire:click="syncInstagramFeed"
                                     wire:loading.attr="disabled"
                                     wire:target="syncInstagramFeed"
-                                    @disabled(! $subscriptionActive)
+                                    @disabled(! $subscriptionActive || $instagramSyncPending)
                                     class="flex-1 inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-5 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed">
-                                <span wire:loading.remove wire:target="syncInstagramFeed">Sincronizar Feed Agora</span>
-                                <span wire:loading wire:target="syncInstagramFeed">Sincronizando...</span>
+                                @if ($instagramSyncPending)
+                                    <span>Sincronizando em segundo plano...</span>
+                                @else
+                                    <span wire:loading.remove wire:target="syncInstagramFeed">Sincronizar Feed Agora</span>
+                                    <span wire:loading wire:target="syncInstagramFeed">Sincronizando...</span>
+                                @endif
                             </button>
                         @endif
 

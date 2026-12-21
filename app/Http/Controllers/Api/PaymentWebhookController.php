@@ -3,8 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Exceptions\GiftQuotaExhaustedException;
-use App\Exceptions\PaymentGatewayException;
 use App\Http\Controllers\Controller;
+use App\Jobs\ProcessMercadoPagoWebhookJob;
 use App\Models\GiftPurchase;
 use App\Models\VendorVerificationOrder;
 use App\Services\GiftWalletService;
@@ -21,7 +21,6 @@ class PaymentWebhookController extends Controller
         string $provider,
         GiftWalletService $giftWalletService,
         VendorVerificationService $vendorVerificationService,
-        MercadoPagoPaymentGateway $mercadoPagoGateway,
     ): JsonResponse {
         $normalizedProvider = Str::lower(trim($provider));
 
@@ -41,12 +40,7 @@ class PaymentWebhookController extends Controller
             $normalizedProvider === GiftPurchase::PROVIDER_MERCADOPAGO
             && filled(config('services.payments.mercadopago.access_token'))
         ) {
-            return $this->handleOfficialMercadoPagoWebhook(
-                $request,
-                $giftWalletService,
-                $vendorVerificationService,
-                $mercadoPagoGateway,
-            );
+            return $this->handleOfficialMercadoPagoWebhook($request);
         }
 
         $verificationOrder = $this->resolveVerificationOrder($request);
@@ -120,12 +114,8 @@ class PaymentWebhookController extends Controller
         ], 200);
     }
 
-    private function handleOfficialMercadoPagoWebhook(
-        Request $request,
-        GiftWalletService $giftWalletService,
-        VendorVerificationService $vendorVerificationService,
-        MercadoPagoPaymentGateway $mercadoPagoGateway,
-    ): JsonResponse {
+    private function handleOfficialMercadoPagoWebhook(Request $request): JsonResponse
+    {
         $paymentId = trim((string) (
             $request->input('data.id')
             ?? $request->query('data_id')
@@ -140,113 +130,13 @@ class PaymentWebhookController extends Controller
             ], 400);
         }
 
-        try {
-            $result = $mercadoPagoGateway->fetchPaymentStatus($paymentId);
-        } catch (PaymentGatewayException $exception) {
-            return response()->json([
-                'message' => $exception->getMessage(),
-            ], 502);
-        }
-
-        $verificationOrder = null;
-        $verificationOrderId = VendorVerificationService::parseExternalReference($result->externalReference);
-
-        if ($verificationOrderId !== null) {
-            $verificationOrder = VendorVerificationOrder::query()->find($verificationOrderId);
-        }
-
-        if ($verificationOrder === null) {
-            $verificationOrder = VendorVerificationOrder::query()
-                ->where('gateway_transaction_id', $result->transactionId)
-                ->first();
-        }
-
-        if ($verificationOrder !== null) {
-            $updatedOrder = $vendorVerificationService->applyPaymentResult($verificationOrder, $result);
-
-            if ($updatedOrder->isPaid()) {
-                return response()->json([
-                    'message' => 'Assinatura do Perfil Verificado confirmada com sucesso.',
-                    'data' => [
-                        'order_id' => $updatedOrder->id,
-                        'status' => $updatedOrder->status,
-                        'period_ends_at' => $updatedOrder->period_ends_at?->toIso8601String(),
-                    ],
-                ], 200);
-            }
-
-            if ($updatedOrder->isFailed()) {
-                return response()->json([
-                    'message' => 'Pagamento recusado pelo provedor.',
-                    'data' => [
-                        'order_id' => $updatedOrder->id,
-                        'status' => $updatedOrder->status,
-                        'gateway_status' => $updatedOrder->gateway_status,
-                    ],
-                ], 200);
-            }
-
-            return response()->json([
-                'message' => 'Evento recebido aguardando aprovação.',
-                'data' => [
-                    'order_id' => $updatedOrder->id,
-                    'status' => $updatedOrder->status,
-                    'gateway_status' => $updatedOrder->gateway_status,
-                ],
-            ], 202);
-        }
-
-        $purchase = GiftPurchase::query()
-            ->where('gateway_transaction_id', $result->transactionId)
-            ->first();
-
-        if ($purchase === null && is_numeric($result->externalReference)) {
-            $purchase = GiftPurchase::query()->find((int) $result->externalReference);
-        }
-
-        if ($purchase === null) {
-            return response()->json([
-                'message' => 'Transação de presente não encontrada.',
-            ], 404);
-        }
-
-        try {
-            $updated = $giftWalletService->applyPaymentResult($purchase, $result);
-        } catch (GiftQuotaExhaustedException $exception) {
-            return response()->json([
-                'message' => $exception->getMessage(),
-            ], 409);
-        }
-
-        if ($updated->isPaid()) {
-            return response()->json([
-                'message' => 'Pagamento confirmado com sucesso.',
-                'data' => [
-                    'purchase_id' => $updated->id,
-                    'status' => $updated->status,
-                    'quota_sold' => $updated->giftItem?->quota_sold,
-                    'wallet_balance_available' => (float) ($updated->wedding?->wallet_balance_available ?? 0),
-                ],
-            ], 200);
-        }
-
-        if ($updated->isFailed()) {
-            return response()->json([
-                'message' => 'Pagamento recusado pelo provedor.',
-                'data' => [
-                    'purchase_id' => $updated->id,
-                    'status' => $updated->status,
-                    'gateway_status' => $updated->gateway_status,
-                ],
-            ], 200);
-        }
+        ProcessMercadoPagoWebhookJob::dispatch($paymentId);
 
         return response()->json([
-            'message' => 'Evento recebido aguardando aprovação.',
+            'message' => 'Evento recebido e enfileirado para processamento.',
             'data' => [
-                'purchase_id' => $updated->id,
-                'status' => $updated->status,
-                'gateway_status' => $updated->gateway_status,
+                'payment_id' => $paymentId,
+                'queued' => true,
             ],
         ], 202);
     }

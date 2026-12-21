@@ -352,6 +352,53 @@ class InstagramSyncService
         });
     }
 
+    public function refreshLongLivedToken(VendorProfile $profile): VendorProfile
+    {
+        $accessToken = trim((string) $profile->instagram_access_token);
+
+        if ($accessToken === '') {
+            throw new RuntimeException('Token de acesso do Instagram não encontrado para renovação.');
+        }
+
+        if ($this->isSimulated()) {
+            $profile->forceFill([
+                'instagram_token_expires_at' => now()->addDays(60),
+            ])->save();
+
+            return $profile->fresh();
+        }
+
+        $timeout = $this->timeout();
+        $graphBaseUrl = rtrim((string) config('services.instagram.graph_base_url', 'https://graph.instagram.com'), '/');
+
+        $response = Http::connectTimeout(min(3, $timeout))
+            ->timeout($timeout)
+            ->acceptJson()
+            ->get("{$graphBaseUrl}/refresh_access_token", [
+                'grant_type' => 'ig_refresh_token',
+                'access_token' => $accessToken,
+            ]);
+
+        if (! $response->successful()) {
+            throw new RuntimeException('Não foi possível renovar o token long-lived do Instagram.');
+        }
+
+        $refreshedToken = trim((string) ($response->json('access_token') ?? ''));
+
+        if ($refreshedToken === '') {
+            throw new RuntimeException('A API do Instagram não retornou um novo token válido na renovação.');
+        }
+
+        $expiresIn = (int) ($response->json('expires_in') ?? 0);
+
+        $profile->forceFill([
+            'instagram_access_token' => $refreshedToken,
+            'instagram_token_expires_at' => $expiresIn > 0 ? now()->addSeconds($expiresIn) : now()->addDays(60),
+        ])->save();
+
+        return $profile->fresh();
+    }
+
     public function disconnectProfile(VendorProfile $profile): VendorProfile
     {
         $profile->forceFill([

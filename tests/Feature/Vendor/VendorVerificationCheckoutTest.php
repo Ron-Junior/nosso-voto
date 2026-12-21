@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Vendor;
 
+use App\Jobs\ProcessMercadoPagoWebhookJob;
+use App\Jobs\ReconcilePendingPaymentsJob;
 use App\Livewire\Ui\ModalHost;
 use App\Livewire\Vendor\Modals\VendorVerificationCheckoutModal;
 use App\Livewire\Vendor\VendorPortfolioTab;
@@ -13,10 +15,13 @@ use App\Models\VendorFeeExemption;
 use App\Models\VendorProfile;
 use App\Models\VendorVerificationOrder;
 use App\Models\Wedding;
+use App\Services\GiftWalletService;
+use App\Services\Payments\MercadoPagoPaymentGateway;
 use App\Services\VendorVerificationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use InvalidArgumentException;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -319,7 +324,7 @@ class VendorVerificationCheckoutTest extends TestCase
             ['x-signature' => 'ts=1700000000,v1=invalidhash'],
         )->assertUnauthorized();
 
-        // Valid HMAC signature confirms vendor verification order
+        // Valid HMAC signature queues job and returns 202 Accepted (under sync test queue, confirms order)
         $ts = '1700000001';
         $requestId = 'req-verif-1';
         $sig = hash_hmac('sha256', "id:555001;request-id:{$requestId};ts:{$ts};", $secret);
@@ -331,11 +336,12 @@ class VendorVerificationCheckoutTest extends TestCase
                 'x-request-id' => $requestId,
                 'x-signature' => "ts={$ts},v1={$sig}",
             ],
-        )->assertOk()
-            ->assertJsonPath('data.order_id', $order->id)
-            ->assertJsonPath('data.status', VendorVerificationOrder::STATUS_PAID);
+        )->assertStatus(202)
+            ->assertJsonPath('data.payment_id', '555001')
+            ->assertJsonPath('data.queued', true);
 
         $firstExpiry = $profile->fresh()->portfolio_expires_at->copy();
+        $this->assertTrue($order->fresh()->isPaid());
         $this->assertTrue($profile->fresh()->hasActivePaidSubscription());
         $this->assertTrue($giftPurchase->fresh()->isPending());
 
@@ -347,8 +353,8 @@ class VendorVerificationCheckoutTest extends TestCase
                 'x-request-id' => $requestId,
                 'x-signature' => "ts={$ts},v1={$sig}",
             ],
-        )->assertOk()
-            ->assertJsonPath('data.status', VendorVerificationOrder::STATUS_PAID);
+        )->assertStatus(202)
+            ->assertJsonPath('data.queued', true);
 
         $this->assertSame($firstExpiry->toDateTimeString(), $profile->fresh()->portfolio_expires_at->toDateTimeString());
 
@@ -363,9 +369,9 @@ class VendorVerificationCheckoutTest extends TestCase
                 'x-request-id' => $giftRequestId,
                 'x-signature' => "ts={$ts},v1={$giftSig}",
             ],
-        )->assertOk()
-            ->assertJsonPath('data.purchase_id', $giftPurchase->id)
-            ->assertJsonPath('data.status', GiftPurchase::STATUS_PAID);
+        )->assertStatus(202)
+            ->assertJsonPath('data.payment_id', '777001')
+            ->assertJsonPath('data.queued', true);
 
         $this->assertTrue($giftPurchase->fresh()->isPaid());
     }
@@ -484,5 +490,89 @@ class VendorVerificationCheckoutTest extends TestCase
             ->assertSee('isenção ativa');
 
         $this->assertDatabaseCount('vendor_verification_orders', 0);
+    }
+
+    public function test_vendor_verification_webhook_queues_on_payments_and_reconcile_job_handles_pending_and_expired_pix(): void
+    {
+        $secret = 'mp-verif-async-secret';
+        config([
+            'services.payments.mercadopago.access_token' => 'TEST-token-verif-async',
+            'services.payments.mercadopago.webhook_secret' => $secret,
+            'services.payments.mercadopago.base_url' => 'https://api.mercadopago.com',
+        ]);
+
+        $profile = VendorProfile::factory()->create([
+            'has_paid_portfolio' => false,
+            'portfolio_expires_at' => null,
+        ]);
+
+        $pendingOrder = VendorVerificationOrder::factory()->create([
+            'vendor_profile_id' => $profile->id,
+            'user_id' => $profile->user_id,
+            'payment_method' => VendorVerificationOrder::METHOD_PIX,
+            'gateway_provider' => VendorVerificationOrder::PROVIDER_MERCADOPAGO,
+            'gateway_transaction_id' => 'mp_verif_rec_1',
+            'status' => VendorVerificationOrder::STATUS_PENDING,
+            'created_at' => now()->subMinutes(15),
+            'pix_expires_at' => now()->addMinutes(15),
+        ]);
+
+        $expiredOrder = VendorVerificationOrder::factory()->create([
+            'vendor_profile_id' => $profile->id,
+            'user_id' => $profile->user_id,
+            'payment_method' => VendorVerificationOrder::METHOD_PIX,
+            'gateway_provider' => VendorVerificationOrder::PROVIDER_SIMULATED,
+            'gateway_transaction_id' => 'sim_verif_exp_1',
+            'status' => VendorVerificationOrder::STATUS_PENDING,
+            'created_at' => now()->subHours(2),
+            'pix_expires_at' => now()->subMinute(),
+        ]);
+
+        Http::fake([
+            'https://api.mercadopago.com/v1/payments/mp_verif_rec_1' => Http::response([
+                'id' => 'mp_verif_rec_1',
+                'status' => 'approved',
+                'status_detail' => 'accredited',
+                'transaction_amount' => 39.90,
+                'external_reference' => $pendingOrder->externalReference(),
+            ], 200),
+        ]);
+        Queue::fake();
+
+        $ts = '1700001001';
+        $requestId = 'req-verif-async-1';
+        $sig = hash_hmac('sha256', "id:888001;request-id:{$requestId};ts:{$ts};", $secret);
+
+        $this->postJson(
+            route('api.webhooks.payments', ['provider' => 'mercadopago']),
+            ['data' => ['id' => '888001']],
+            [
+                'x-request-id' => $requestId,
+                'x-signature' => "ts={$ts},v1={$sig}",
+            ],
+        )->assertStatus(202)
+            ->assertJsonPath('data.payment_id', '888001')
+            ->assertJsonPath('data.queued', true);
+
+        Http::assertNothingSent();
+        Queue::assertPushedOn(
+            'payments',
+            ProcessMercadoPagoWebhookJob::class,
+            fn (ProcessMercadoPagoWebhookJob $job): bool => $job->paymentId === '888001',
+        );
+
+        (new ReconcilePendingPaymentsJob)->handle(
+            app(MercadoPagoPaymentGateway::class),
+            app(GiftWalletService::class),
+            app(VendorVerificationService::class),
+        );
+
+        $this->assertTrue($pendingOrder->fresh()->isPaid());
+        $this->assertTrue($profile->fresh()->hasActivePaidSubscription());
+
+        $expiredOrder->refresh();
+        $this->assertTrue($expiredOrder->isFailed());
+        $this->assertSame('expired', $expiredOrder->gateway_status);
+        $this->assertSame('pix_expired', $expiredOrder->gateway_status_detail);
     }
 }

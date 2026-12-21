@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Vendor;
 
+use App\Jobs\SyncVendorInstagramPortfolioJob;
 use App\Models\PlatformSetting;
 use App\Models\User;
 use App\Models\VendorPortfolioItem;
@@ -12,16 +13,44 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Pagination\LengthAwarePaginator as ConcreteLengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
 use Livewire\WithPagination;
-use Throwable;
 
 class VendorPortfolioTab extends Component
 {
     use WithPagination;
+
+    public bool $instagramSyncPending = false;
+
+    #[Locked]
+    public ?int $instagramSyncStartedAt = null;
+
+    #[Locked]
+    public ?string $instagramSyncPreviousTimestamp = null;
+
+    public function mount(): void
+    {
+        $profile = $this->vendorProfile;
+
+        if ($profile === null) {
+            return;
+        }
+
+        $pending = Cache::get(SyncVendorInstagramPortfolioJob::pendingCacheKey($profile->id));
+
+        if (is_array($pending)) {
+            $this->instagramSyncPending = true;
+            $this->instagramSyncStartedAt = now()->timestamp;
+            $this->instagramSyncPreviousTimestamp = isset($pending['previous_synced_at']) && is_string($pending['previous_synced_at'])
+                ? $pending['previous_synced_at']
+                : $profile->instagram_last_synced_at?->toIso8601String();
+        }
+    }
 
     #[On('vendor-profile-updated')]
     #[On('vendor-verification-updated')]
@@ -30,9 +59,9 @@ class VendorPortfolioTab extends Component
         unset($this->vendorProfile, $this->visiblePortfolioItemsCount, $this->recentOrders);
     }
 
-    public function syncInstagramFeed(InstagramSyncService $instagramSyncService): void
+    public function syncInstagramFeed(): void
     {
-        $user = $this->authorizeVendorAccess();
+        $this->authorizeVendorAccess();
         $profile = $this->vendorProfile;
 
         if ($profile === null) {
@@ -58,24 +87,85 @@ class VendorPortfolioTab extends Component
             return;
         }
 
-        try {
-            $result = $instagramSyncService->syncProfile($profile);
-        } catch (Throwable $exception) {
-            $this->addError('instagram_sync', $exception->getMessage() ?: 'Não foi possível sincronizar o feed do Instagram.');
+        $pendingKey = SyncVendorInstagramPortfolioJob::pendingCacheKey($profile->id);
+
+        if (Cache::has($pendingKey)) {
+            $this->instagramSyncPending = true;
+            $this->dispatch('toast', message: 'Uma sincronização do Instagram já está em andamento. Aguarde alguns instantes.');
 
             return;
         }
 
-        $user->setRelation('vendorProfile', $profile->fresh());
-        unset($this->vendorProfile, $this->portfolioItems, $this->visiblePortfolioItemsCount);
-        $this->resetPage('portfolioPage');
+        $previousSyncedAt = $profile->instagram_last_synced_at?->toIso8601String();
+
+        Cache::put(
+            $pendingKey,
+            [
+                'started_at' => now()->toIso8601String(),
+                'previous_synced_at' => $previousSyncedAt,
+            ],
+            SyncVendorInstagramPortfolioJob::PENDING_TTL_SECONDS,
+        );
+
+        SyncVendorInstagramPortfolioJob::dispatch($profile->id);
+
+        if (Cache::has($pendingKey)) {
+            $this->instagramSyncPending = true;
+            $this->instagramSyncStartedAt = now()->timestamp;
+            $this->instagramSyncPreviousTimestamp = $previousSyncedAt;
+        } else {
+            $this->instagramSyncPending = false;
+            $this->instagramSyncStartedAt = null;
+            $this->instagramSyncPreviousTimestamp = null;
+            unset($this->vendorProfile, $this->portfolioItems, $this->visiblePortfolioItemsCount);
+            $this->resetPage('portfolioPage');
+            $this->dispatch('portfolio-items-updated');
+        }
+
         $this->resetErrorBag('instagram_sync');
-        $this->dispatch('portfolio-items-updated');
 
         $this->dispatch(
             'toast',
-            message: "Feed do Instagram sincronizado! {$result['synced']} mídias processadas ({$result['created']} novas, {$result['updated']} atualizadas).",
+            message: 'Sincronização do Instagram iniciada em segundo plano. Suas fotos aparecerão em instantes.',
         );
+    }
+
+    public function checkInstagramSyncStatus(): void
+    {
+        $this->authorizeVendorAccess();
+        unset($this->vendorProfile);
+        $profile = $this->vendorProfile;
+
+        if ($profile === null) {
+            $this->instagramSyncPending = false;
+            $this->instagramSyncStartedAt = null;
+            $this->instagramSyncPreviousTimestamp = null;
+
+            return;
+        }
+
+        $pendingKey = SyncVendorInstagramPortfolioJob::pendingCacheKey($profile->id);
+        $syncedAtAdvanced = $profile->instagram_last_synced_at !== null
+            && $profile->instagram_last_synced_at->toIso8601String() !== $this->instagramSyncPreviousTimestamp;
+
+        if (! Cache::has($pendingKey) || $syncedAtAdvanced) {
+            $this->instagramSyncPending = false;
+            $this->instagramSyncStartedAt = null;
+            $this->instagramSyncPreviousTimestamp = null;
+            unset($this->vendorProfile, $this->portfolioItems, $this->visiblePortfolioItemsCount);
+            $this->resetPage('portfolioPage');
+            $this->dispatch('portfolio-items-updated');
+            $this->dispatch('toast', message: 'Feed do Instagram atualizado com sucesso!');
+
+            return;
+        }
+
+        if ($this->instagramSyncStartedAt !== null && (now()->timestamp - $this->instagramSyncStartedAt) >= 30) {
+            $this->instagramSyncPending = false;
+            $this->instagramSyncStartedAt = null;
+            $this->instagramSyncPreviousTimestamp = null;
+            unset($this->vendorProfile, $this->portfolioItems, $this->visiblePortfolioItemsCount);
+        }
     }
 
     public function disconnectInstagram(InstagramSyncService $instagramSyncService): void

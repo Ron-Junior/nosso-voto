@@ -1,4 +1,4 @@
-<div class="max-w-xl mx-auto space-y-6" wire:init="resolveIncomingMetadata">
+<div class="max-w-xl mx-auto space-y-6">
     <section class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-sm space-y-5">
         <div class="space-y-1.5">
             <p class="text-xs font-semibold uppercase tracking-wider text-[#C25E38]">
@@ -145,7 +145,7 @@
 
             <div>
                 <label for="pwa_image_url" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                    URL da Imagem de Capa (preenchida automaticamente)
+                    URL da Imagem de Capa (opcional — preenchida em segundo plano)
                 </label>
                 <input id="pwa_image_url"
                        type="url"
@@ -199,6 +199,12 @@
                              alt="{{ $savedInspiration->title }}"
                              referrerpolicy="no-referrer"
                              class="h-12 w-12 rounded-xl object-cover border border-[#5A8F7B]/30 shrink-0">
+                    @else
+                        <div class="flex h-12 w-12 items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#F9EBE6] text-[#C25E38] shrink-0" aria-hidden="true">
+                            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" />
+                            </svg>
+                        </div>
                     @endif
                     <div class="space-y-0.5 min-w-0">
                         <p class="text-xs font-semibold uppercase tracking-wider text-[#5A8F7B]">
@@ -207,6 +213,9 @@
                         <p class="text-sm font-semibold text-[#2C2523] truncate">
                             {{ $savedInspiration->title }}
                         </p>
+                        @if (blank($savedInspiration->image_url))
+                            <p class="text-[11px] font-medium text-[#6E625F]">Capa sendo carregada...</p>
+                        @endif
                     </div>
                 </div>
 

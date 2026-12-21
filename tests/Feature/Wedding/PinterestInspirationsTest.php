@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Wedding;
 
+use App\Jobs\EnrichPinterestInspirationMetadataJob;
 use App\Livewire\Admin\PlatformSettings;
 use App\Livewire\Wedding\Access\CerimonialistaVendorsTab;
 use App\Livewire\Wedding\Access\VendorPinterestTab;
@@ -20,6 +21,7 @@ use App\Services\PinterestMetadataResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -961,7 +963,7 @@ class PinterestInspirationsTest extends TestCase
         $this->assertLessThanOrEqual(3, count($queries));
     }
 
-    public function test_pwa_share_target_automatically_resolves_and_saves_image_url_from_pin_it_redirect_and_opengraph(): void
+    public function test_pwa_share_target_and_all_entrypoints_queue_pinterest_metadata_enrichment_without_sync_http(): void
     {
         config()->set('services.pinterest.fetch_metadata', true);
 
@@ -982,19 +984,39 @@ class PinterestInspirationsTest extends TestCase
         $wedding = Wedding::factory()->create(['user_id' => $couple->id]);
         $this->actingAs($couple);
 
+        Queue::fake();
+
         Livewire::withQueryParams([
             'text' => 'Olha esse pin https://pin.it/terracota42',
         ])->test(PwaShareTarget::class)
-            ->call('resolveIncomingMetadata')
             ->assertSet('pinterest_url', 'https://pin.it/terracota42')
-            ->assertSet('image_url', 'https://i.pinimg.com/736x/ab/cd/ef/decor-terracota.jpg')
-            ->assertSet('title', 'Arco Floral Terracota')
-            ->assertSeeHtml('src="https://i.pinimg.com/736x/ab/cd/ef/decor-terracota.jpg"')
+            ->assertSet('image_url', null)
             ->call('quickSave', PinterestInspiration::CATEGORY_DECORACAO)
             ->assertHasNoErrors()
+            ->assertSee('Capa sendo carregada...')
             ->assertDispatched('toast', message: 'Inspiração salva em Decoração com sucesso!');
 
+        Http::assertNothingSent();
+
+        $pwaInspiration = PinterestInspiration::query()
+            ->where('wedding_id', $wedding->id)
+            ->where('pinterest_url', 'https://pin.it/terracota42')
+            ->firstOrFail();
+
+        Queue::assertPushedOn(
+            'integrations',
+            EnrichPinterestInspirationMetadataJob::class,
+            fn (EnrichPinterestInspirationMetadataJob $job): bool => $job->inspirationId === $pwaInspiration->id
+                && $job->allowTitleOverride === true
+                && $job->allowTypeOverride === true,
+        );
+
+        // Execute the queued job to enrich cover image and fallback title
+        (new EnrichPinterestInspirationMetadataJob($pwaInspiration->id, true, true))
+            ->handle(app(PinterestMetadataResolver::class));
+
         $this->assertDatabaseHas('pinterest_inspirations', [
+            'id' => $pwaInspiration->id,
             'wedding_id' => $wedding->id,
             'category' => PinterestInspiration::CATEGORY_DECORACAO,
             'title' => 'Arco Floral Terracota',
@@ -1002,6 +1024,33 @@ class PinterestInspirationsTest extends TestCase
             'image_url' => 'https://i.pinimg.com/736x/ab/cd/ef/decor-terracota.jpg',
             'source' => PinterestInspiration::SOURCE_PWA_SHARE,
         ]);
+
+        // Legacy API clip also saves immediately without sync HTTP and enqueues enrichment
+        Queue::fake();
+        $this->postJson('/api/v1/inspirations/clip', [
+            'category' => PinterestInspiration::CATEGORY_BUQUE_FLORES,
+            'pinterest_url' => 'https://br.pinterest.com/pin/clip-async-001/',
+            'title' => 'Título Customizado Pelo Casal',
+        ], [
+            'Authorization' => 'Bearer '.$couple->api_token,
+        ])->assertCreated()
+            ->assertJsonPath('data.image_url', null);
+
+        $clipInspiration = PinterestInspiration::query()
+            ->where('pinterest_url', 'https://br.pinterest.com/pin/clip-async-001/')
+            ->firstOrFail();
+
+        Queue::assertPushedOn(
+            'integrations',
+            EnrichPinterestInspirationMetadataJob::class,
+            fn (EnrichPinterestInspirationMetadataJob $job): bool => $job->inspirationId === $clipInspiration->id
+                && $job->allowTitleOverride === false,
+        );
+
+        // Moodboard renders Terracota & Areia placeholder while image_url is null
+        Livewire::test(PinterestBoard::class)
+            ->assertSee('Título Customizado Pelo Casal')
+            ->assertSee('Capa sendo carregada...');
     }
 
     public function test_pinterest_metadata_resolver_falls_back_to_oembed_and_handles_failures(): void
@@ -1027,15 +1076,16 @@ class PinterestInspirationsTest extends TestCase
                 '<html><head><meta name="twitter:image" content="https://i.pinimg.com/736x/99/88/77/board-auto.jpg"></head></html>',
                 200,
             ),
+            'https://br.pinterest.com/pin/custom-title-999/' => Http::response(
+                '<html><head><meta property="og:title" content="Título do Pinterest"><meta property="og:image" content="https://i.pinimg.com/736x/12/34/56/custom.jpg"></head></html>',
+                200,
+            ),
         ]);
 
-        // 1. Generic s.pinimg.com logo is rejected and triggers oEmbed fallback
+        // 1. Generic s.pinimg.com logo is rejected and triggers oEmbed fallback via job
         Livewire::withQueryParams([
             'url' => 'https://br.pinterest.com/pin/555444333/',
         ])->test(PwaShareTarget::class)
-            ->call('resolveIncomingMetadata')
-            ->assertSet('image_url', 'https://i.pinimg.com/236x/11/22/33/oembed-make.jpg')
-            ->assertSet('title', 'Make Noiva Clássica')
             ->call('quickSave', PinterestInspiration::CATEGORY_MAQUIAGEM)
             ->assertHasNoErrors();
 
@@ -1043,6 +1093,7 @@ class PinterestInspirationsTest extends TestCase
             'wedding_id' => $wedding->id,
             'pinterest_url' => 'https://br.pinterest.com/pin/555444333/',
             'image_url' => 'https://i.pinimg.com/236x/11/22/33/oembed-make.jpg',
+            'title' => 'Make Noiva Clássica',
         ]);
 
         // 2. Pinterest 500 error never blocks saving the pin
@@ -1050,8 +1101,6 @@ class PinterestInspirationsTest extends TestCase
             'title' => 'Penteado Resiliente',
             'url' => 'https://br.pinterest.com/pin/666777888/',
         ])->test(PwaShareTarget::class)
-            ->call('resolveIncomingMetadata')
-            ->assertSet('image_url', null)
             ->call('quickSave', PinterestInspiration::CATEGORY_PENTEADO)
             ->assertHasNoErrors();
 
@@ -1061,7 +1110,8 @@ class PinterestInspirationsTest extends TestCase
             'image_url' => null,
         ]);
 
-        // 3. Direct image_url query param is preserved without hitting HTTP
+        // 3. Direct image_url query param is preserved without hitting HTTP or queuing job
+        Queue::fake();
         Livewire::withQueryParams([
             'url' => 'https://br.pinterest.com/pin/777111222/',
             'image_url' => 'https://i.pinimg.com/564x/aa/bb/cc/direct-query.jpg',
@@ -1070,7 +1120,9 @@ class PinterestInspirationsTest extends TestCase
             ->call('quickSave', PinterestInspiration::CATEGORY_DECORACAO)
             ->assertHasNoErrors();
 
-        // 4. InspirationFormModal resolves image_url automatically when omitted
+        Queue::assertNotPushed(EnrichPinterestInspirationMetadataJob::class);
+
+        // 4. InspirationFormModal queues enrichment when image_url omitted (and never hits HTTP synchronously)
         Livewire::test(InspirationFormModal::class)
             ->set('categories', [PinterestInspiration::CATEGORY_DECORACAO])
             ->set('type', PinterestInspiration::TYPE_PIN)
@@ -1078,11 +1130,47 @@ class PinterestInspirationsTest extends TestCase
             ->call('save')
             ->assertHasNoErrors();
 
+        $modalInspiration = PinterestInspiration::query()
+            ->where('wedding_id', $wedding->id)
+            ->where('pinterest_url', 'https://br.pinterest.com/pin/888111222/')
+            ->firstOrFail();
+
+        Queue::assertPushedOn(
+            'integrations',
+            EnrichPinterestInspirationMetadataJob::class,
+            fn (EnrichPinterestInspirationMetadataJob $job): bool => $job->inspirationId === $modalInspiration->id
+                && $job->allowTitleOverride === true,
+        );
+
+        (new EnrichPinterestInspirationMetadataJob($modalInspiration->id, true))
+            ->handle(app(PinterestMetadataResolver::class));
+
         $this->assertDatabaseHas('pinterest_inspirations', [
-            'wedding_id' => $wedding->id,
-            'pinterest_url' => 'https://br.pinterest.com/pin/888111222/',
+            'id' => $modalInspiration->id,
             'image_url' => 'https://i.pinimg.com/736x/99/88/77/board-auto.jpg',
         ]);
+
+        // 5. Job never overrides a couple-customized title and skips HTTP when image_url already set
+        $customPin = PinterestInspiration::factory()->create([
+            'wedding_id' => $wedding->id,
+            'category' => PinterestInspiration::CATEGORY_DECORACAO,
+            'title' => 'Meu Título Especial',
+            'pinterest_url' => 'https://br.pinterest.com/pin/custom-title-999/',
+            'image_url' => null,
+        ]);
+
+        (new EnrichPinterestInspirationMetadataJob($customPin->id, allowTitleOverride: true))
+            ->handle(app(PinterestMetadataResolver::class));
+
+        $customPin->refresh();
+        $this->assertSame('Meu Título Especial', $customPin->title);
+        $this->assertSame('https://i.pinimg.com/736x/12/34/56/custom.jpg', $customPin->image_url);
+
+        Http::assertNotSent(fn ($request): bool => str_contains($request->url(), '777111222'));
+        $sentCountBefore = count(Http::recorded());
+        (new EnrichPinterestInspirationMetadataJob($customPin->id, allowTitleOverride: true))
+            ->handle(app(PinterestMetadataResolver::class));
+        $this->assertCount($sentCountBefore, Http::recorded());
     }
 
     public function test_pinterest_metadata_resolver_blocks_non_pinterest_hosts_and_unsafe_redirects(): void
@@ -1260,7 +1348,8 @@ class PinterestInspirationsTest extends TestCase
                 'pinterest_url' => 'https://br.pinterest.com/pin/987654321/',
             ])->assertForbidden();
 
-        // Couple saves pin with metadata resolution
+        // Couple saves pin: persisted immediately and enrichment job is queued (sync HTTP never called)
+        Queue::fake();
         $couple = User::factory()->couple()->create(['name' => 'Julia & Pedro']);
         $this->actingAs($couple);
 
@@ -1272,10 +1361,28 @@ class PinterestInspirationsTest extends TestCase
             ->assertJsonPath('already_saved', false)
             ->assertJsonPath('data.key', 'pin:987654321')
             ->assertJsonPath('data.source', PinterestInspiration::SOURCE_CHROME_EXTENSION)
-            ->assertJsonPath('data.title', 'Buquê Outonal Terracota')
-            ->assertJsonPath('data.image_url', 'https://i.pinimg.com/736x/aa/bb/cc/buque.jpg');
+            ->assertJsonPath('data.image_url', null);
+
+        Http::assertNothingSent();
 
         $createdId = $created->json('data.id');
+
+        Queue::assertPushedOn(
+            'integrations',
+            EnrichPinterestInspirationMetadataJob::class,
+            fn (EnrichPinterestInspirationMetadataJob $job): bool => $job->inspirationId === $createdId
+                && $job->allowTitleOverride === true,
+        );
+
+        // Execute enrichment job to verify metadata resolution populates title and cover image
+        (new EnrichPinterestInspirationMetadataJob($createdId, true))
+            ->handle(app(PinterestMetadataResolver::class));
+
+        $this->assertDatabaseHas('pinterest_inspirations', [
+            'id' => $createdId,
+            'title' => 'Buquê Outonal Terracota',
+            'image_url' => 'https://i.pinimg.com/736x/aa/bb/cc/buque.jpg',
+        ]);
 
         // Saving same pin with different subdomain/query params is idempotent (200 already_saved: true)
         $this->postJson('/api/extension/inspirations', [

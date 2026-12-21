@@ -8,11 +8,12 @@ mkdir -p \
     storage/framework/cache/data \
     storage/framework/testing \
     storage/logs \
-    bootstrap/cache
+    bootstrap/cache \
+    /data/redis
 
 if [ "${APP_ENV:-production}" = "production" ]; then
     case "$*" in
-        *octane:frankenphp*|*octane:start*)
+        *octane:frankenphp*|*octane:start*|*supervisord*)
             php artisan config:cache
             php artisan route:cache
             php artisan view:cache
