@@ -51,7 +51,7 @@ class VendorFeeExemption extends Model
             self::TYPE_VERIFIED_PORTFOLIO => 'Perfil Verificado & Portfólio',
             self::TYPE_REGIONAL_HIGHLIGHT => 'Destaque Regional',
             self::TYPE_BANNER_CYCLE => 'Banner Principal',
-            self::TYPE_PINTEREST_PAYWALL => 'Paywall Pinterest',
+            self::TYPE_PINTEREST_PAYWALL => 'Acesso às Inspirações do Pinterest',
         ];
     }
 

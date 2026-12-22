@@ -19,7 +19,7 @@
             <button type="button"
                     wire:click="confirmSimulatedPayment"
                     class="w-full inline-flex items-center justify-center rounded-xl bg-[#5A8F7B] px-5 py-3 min-h-[48px] text-sm font-semibold text-white hover:bg-[#4b7a68] transition-colors cursor-pointer">
-                Simular Aprovação via Webhook
+                Simular confirmação de pagamento
             </button>
         @endif
 

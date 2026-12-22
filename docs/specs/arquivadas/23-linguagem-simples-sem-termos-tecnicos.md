@@ -1,6 +1,6 @@
 # Spec 23 — Linguagem Simples: Zero Termos Técnicos para o Usuário
 
-- **Status:** Pendente (`ativas`)
+- **Status:** Implementada (`arquivadas`)
 - **Dependências:** [01-autenticacao-perfis-e-design-system](../arquivadas/01-autenticacao-perfis-e-design-system.md), [05-inspiracoes-pinterest-extensao-chrome-e-pwa](../arquivadas/05-inspiracoes-pinterest-extensao-chrome-e-pwa.md), [06-vitrine-regional-destaque-randomico-e-banner-ciclos](../arquivadas/06-vitrine-regional-destaque-randomico-e-banner-ciclos.md), [07-fornecedor-portfolio-pago-e-sync-instagram](../arquivadas/07-fornecedor-portfolio-pago-e-sync-instagram.md), [08-lista-de-presentes-taxas-e-carteira-pix](../arquivadas/08-lista-de-presentes-taxas-e-carteira-pix.md), [12-checkout-cartao-parcelamento-e-gateway-real](../arquivadas/12-checkout-cartao-parcelamento-e-gateway-real.md), [13-extensao-chrome-autenticacao-sessao-persistencia-e-remocao](../arquivadas/13-extensao-chrome-autenticacao-sessao-persistencia-e-remocao.md), [14-vitrine-por-regioes-multiplas-e-destaque-por-praca](../arquivadas/14-vitrine-por-regioes-multiplas-e-destaque-por-praca.md), [15-inspiracoes-pinterest-multiplas-categorias](../arquivadas/15-inspiracoes-pinterest-multiplas-categorias.md), [16-feature-flag-beta-banner-e-destaque-vitrine](../arquivadas/16-feature-flag-beta-banner-e-destaque-vitrine.md), [17-fornecedor-verificado-instagram-e-checkout](../arquivadas/17-fornecedor-verificado-instagram-e-checkout.md), [18-isencao-taxas-fornecedores-admin](../arquivadas/18-isencao-taxas-fornecedores-admin.md), [20-jobs-assincronos-filas-e-rotinas-agendadas](../arquivadas/20-jobs-assincronos-filas-e-rotinas-agendadas.md), [21-contato-direto-sem-preco-whatsapp-instagram-e-leads](../arquivadas/21-contato-direto-sem-preco-whatsapp-instagram-e-leads.md), [22-isolamento-modulo-admin-e-navegacao](../arquivadas/22-isolamento-modulo-admin-e-navegacao.md)
 
 ## 1. Objetivo & Filosofia de Produto
@@ -159,13 +159,13 @@ Garantir que **nenhum texto lido pelo usuário final** no **Nosso Voto** contenh
 
 ## 6. Critérios de Aceite
 
-- [ ] Painel Admin (`/admin/configuracoes`, `/admin/fornecedores` e modais) livre de `feature flag`, `paywall`, `beta`, `OAuth`, `moodboard`, `Modal de Detalhes` e `Landing Page`.
-- [ ] Área do Fornecedor (incluindo aba de portfólio, checkout de verificação, perfil, ciclos de banner e controller do Instagram) livre de termos técnicos e sem vazamento de `$exception->getMessage()`.
-- [ ] Telas de Noivos, Presentes, Acesso Colaborativo e `ApiTokenCard` livres de `PWA`, `moodboard`, `paywall`, `webhook`, `token`, `tokenizado`, `URL` e `em segundo plano`.
-- [ ] Página inicial (`welcome.blade.php`) livre de `PWA`.
-- [ ] Extensão do Chrome (`chrome-extension/`) livre de `Clipper`, `Moodboard`, `Offline`, `Service Worker`, `sessão web` e códigos `HTTP`.
-- [ ] Varredura complementar concluída em `resources/views/`, `app/Livewire/`, `app/Http/Controllers/`, `app/Models/` e `lang/`.
-- [ ] `tests/Feature/Ui/UserFacingLanguageTest.php` criado e passando.
-- [ ] Testes existentes impactados pela mudança de texto atualizados.
-- [ ] `docker compose exec -T app php artisan test` e `docker compose exec -T app ./vendor/bin/pint --test` passando sem falhas.
-- [ ] Spec movida de `docs/specs/ativas/` para `docs/specs/arquivadas/`.
+- [x] Painel Admin (`/admin/configuracoes`, `/admin/fornecedores` e modais) livre de `feature flag`, `paywall`, `beta`, `OAuth`, `moodboard`, `Modal de Detalhes` e `Landing Page`.
+- [x] Área do Fornecedor (incluindo aba de portfólio, checkout de verificação, perfil, ciclos de banner e controller do Instagram) livre de termos técnicos e sem vazamento de `$exception->getMessage()`.
+- [x] Telas de Noivos, Presentes, Acesso Colaborativo e `ApiTokenCard` livres de `PWA`, `moodboard`, `paywall`, `webhook`, `token`, `tokenizado`, `URL` e `em segundo plano`.
+- [x] Página inicial (`welcome.blade.php`) livre de `PWA`.
+- [x] Extensão do Chrome (`chrome-extension/`) livre de `Clipper`, `Moodboard`, `Offline`, `Service Worker`, `sessão web` e códigos `HTTP`.
+- [x] Varredura complementar concluída em `resources/views/`, `app/Livewire/`, `app/Http/Controllers/`, `app/Models/` e `lang/`.
+- [x] `tests/Feature/Ui/UserFacingLanguageTest.php` criado e passando.
+- [x] Testes existentes impactados pela mudança de texto atualizados.
+- [x] `docker compose exec -T app php artisan test` e `docker compose exec -T app ./vendor/bin/pint --test` passando sem falhas.
+- [x] Spec movida de `docs/specs/ativas/` para `docs/specs/arquivadas/`.

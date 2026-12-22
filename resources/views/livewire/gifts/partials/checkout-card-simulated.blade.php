@@ -50,10 +50,10 @@
      }">
     <div class="flex items-center justify-between gap-2">
         <p class="text-sm font-semibold text-[#2C2523]">
-            Dados do Cartão (Simulação Segura)
+            Dados do Cartão (Modo de teste)
         </p>
         <span class="inline-flex items-center rounded-lg bg-[#EBF3F0] px-2.5 py-0.5 text-[11px] font-semibold text-[#5A8F7B]">
-            Tokenizado no navegador
+            Dados protegidos no envio
         </span>
     </div>
 
@@ -132,14 +132,14 @@
 
         <div class="rounded-xl border border-[#5A8F7B]/30 bg-[#EBF3F0]/50 p-3 space-y-1.5">
             <label for="simulated_scenario_select" class="block text-xs font-medium text-[#2C2523]">
-                Cenário de Demonstração
+                Cenário de teste
             </label>
             <select id="simulated_scenario_select"
                     wire:model="simulated_scenario"
                     class="w-full rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-3 py-2 min-h-[44px] text-xs font-medium text-[#2C2523] focus:border-[#C25E38] focus:outline-none">
                 <option value="approved">Aprovar pagamento na hora</option>
-                <option value="in_process">Deixar em análise (in_process)</option>
-                <option value="rejected">Simular cartão recusado (rejected)</option>
+                <option value="in_process">Deixar em análise</option>
+                <option value="rejected">Simular cartão recusado</option>
             </select>
         </div>
     </div>

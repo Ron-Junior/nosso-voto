@@ -69,14 +69,14 @@
                             @endif
                         @elseif ($subscriptionActive && ! $instagramVerified)
                             @if ($hasVerifiedExemption && ! $hasOwnPaidSubscription)
-                                Seu perfil está isento de cobrança mensal (<strong class="tabular-nums">{{ $exemptionValidityLabel }}</strong>). Conecte sua conta do Instagram via OAuth abaixo para exibir o selo Verificado e liberar seu portfólio na Vitrine.
+                                Seu perfil está isento de cobrança mensal (<strong class="tabular-nums">{{ $exemptionValidityLabel }}</strong>). Conecte sua conta oficial do Instagram abaixo para exibir o selo Verificado e liberar seu portfólio na Vitrine.
                             @else
-                                Sua assinatura está ativa até <strong class="tabular-nums">{{ $vendorProfile->portfolio_expires_at?->format('d/m/Y') }}</strong>. Conecte sua conta do Instagram via OAuth abaixo para exibir o selo Verificado e liberar seu portfólio na Vitrine.
+                                Sua assinatura está ativa até <strong class="tabular-nums">{{ $vendorProfile->portfolio_expires_at?->format('d/m/Y') }}</strong>. Conecte sua conta oficial do Instagram abaixo para exibir o selo Verificado e liberar seu portfólio na Vitrine.
                             @endif
                         @elseif ($subscriptionExpired && $instagramVerified)
-                            Seu vínculo oficial ({{ $officialHandle ?? 'Instagram' }}) e as fotos sincronizadas estão preservados. Renove a assinatura para reativar imediatamente o selo e o portfólio.
+                            Sua conexão oficial ({{ $officialHandle ?? 'Instagram' }}) e as fotos importadas estão preservados. Renove a assinatura para reativar imediatamente o selo e o portfólio.
                         @else
-                            Conclua os 2 passos abaixo (assinatura mensal + Instagram OAuth) para exibir o selo <strong>Verificado</strong>, o <strong>@ oficial</strong> e a <strong>galeria exclusiva</strong> na Vitrine.
+                            Conclua os 2 passos abaixo (assinatura mensal + conexão com o Instagram) para exibir o selo <strong>Verificado</strong>, o <strong>@ oficial</strong> e a <strong>galeria exclusiva</strong> na Vitrine.
                         @endif
                     </p>
                 </div>
@@ -129,7 +129,7 @@
 
                         @if ($hasVerifiedExemption)
                             <p class="text-sm text-[#5A8F7B] font-medium tabular-nums">
-                                Isento de cobrança pelo administrador ({{ $exemptionValidityLabel }}). Basta concluir o Passo 2 (Instagram OAuth) para manter o selo Verificado e o portfólio ativos na Vitrine.
+                                Isento de cobrança pelo administrador ({{ $exemptionValidityLabel }}). Basta concluir o Passo 2 (conexão com o Instagram) para manter o selo Verificado e o portfólio ativos na Vitrine.
                             </p>
                             @if ($hasOwnPaidSubscription)
                                 <p class="text-xs text-[#6E625F] tabular-nums">
@@ -142,7 +142,7 @@
                             </p>
                         @elseif ($subscriptionExpired)
                             <p class="text-sm text-[#C25E38]">
-                                Sua assinatura expirou em <span class="tabular-nums">{{ $vendorProfile->portfolio_expires_at?->format('d/m/Y') }}</span>. Selo e galeria foram ocultados da Vitrine, mas suas fotos e vínculo OAuth permanecem salvos.
+                                Sua assinatura expirou em <span class="tabular-nums">{{ $vendorProfile->portfolio_expires_at?->format('d/m/Y') }}</span>. Selo e galeria foram ocultados da Vitrine, mas suas fotos e a conexão com o Instagram permanecem salvos.
                             </p>
                         @else
                             <p class="text-sm text-[#6E625F]">
@@ -173,24 +173,24 @@
                 @endif
             </section>
 
-            {{-- Passo 2: Verificação Instagram (OAuth) --}}
+            {{-- Passo 2: Conexão com o Instagram --}}
             <section class="lg:col-span-6 rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-sm flex flex-col justify-between space-y-4">
                 <div class="space-y-3">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div class="flex flex-wrap items-center gap-2">
                             <span class="text-xs font-semibold uppercase tracking-wider text-[#6E625F]">
-                                Passo 2 • Instagram (OAuth)
+                                Passo 2 • Conectar Instagram
                             </span>
                             @if ($instagramDriverIsSimulated)
                                 <span class="inline-flex items-center rounded-full bg-[#FBF9F7] border border-[#EAE0DA] px-2.5 py-0.5 text-[11px] font-medium text-[#6E625F]">
-                                    Modo Simulado (Dev/Testes)
+                                    Modo de teste
                                 </span>
                             @endif
                         </div>
 
                         @if ($instagramVerified && $instagramTokenExpired)
                             <span class="inline-flex items-center rounded-full bg-[#F9EBE6] px-3 py-1 text-xs font-semibold text-[#C25E38]">
-                                Token expirado
+                                Conexão expirada
                             </span>
                         @elseif ($instagramVerified)
                             <span class="inline-flex items-center rounded-full bg-[#EBF3F0] px-3 py-1 text-xs font-semibold text-[#5A8F7B]">
@@ -205,7 +205,7 @@
 
                     <div class="space-y-1">
                         <h2 class="font-serif text-xl font-semibold text-[#2C2523]">
-                            Identidade Oficial &amp; Sync do Feed
+                            Identidade Oficial &amp; Importação de Fotos
                         </h2>
 
                         @if ($instagramVerified)
@@ -215,18 +215,18 @@
                             </p>
                             @if ($instagramTokenExpired)
                                 <p class="text-xs font-medium text-[#C25E38]">
-                                    Token expirado — seu selo Verificado e portfólio continuam ativos na Vitrine até o fim da assinatura. Reconecte para disparar novas sincronizações.
+                                    Conexão expirada — seu selo Verificado e portfólio continuam ativos na Vitrine até o fim da assinatura. Reconecte para atualizar suas fotos.
                                 </p>
                             @endif
                             <p class="text-xs text-[#6E625F]">
-                                Última sincronização:
+                                Última atualização:
                                 <strong class="text-[#2C2523] tabular-nums">
-                                    {{ $vendorProfile->instagram_last_synced_at ? $vendorProfile->instagram_last_synced_at->format('d/m/Y H:i') : 'Ainda não sincronizado' }}
+                                    {{ $vendorProfile->instagram_last_synced_at ? $vendorProfile->instagram_last_synced_at->format('d/m/Y H:i') : 'Ainda não atualizado' }}
                                 </strong>
                             </p>
                         @else
                             <p class="text-sm text-[#6E625F]">
-                                Conecte via OAuth oficial (Meta Graph / Instagram) para comprovar a titularidade do seu <strong class="text-[#2C2523]">@</strong> e importar suas publicações automaticamente.
+                                Faça a conexão oficial com o Instagram para comprovar que o <strong class="text-[#2C2523]">@</strong> é seu e importar suas publicações automaticamente.
                             </p>
                         @endif
                     </div>
@@ -234,7 +234,7 @@
                     @if ($instagramSyncPending)
                         <div wire:poll.3s="checkInstagramSyncStatus"
                              class="rounded-xl border border-[#C25E38]/30 bg-[#F9EBE6]/70 px-4 py-3 text-xs font-medium text-[#C25E38]">
-                            Sincronizando seu feed do Instagram em segundo plano. Suas fotos aparecerão automaticamente em instantes.
+                            Atualizando suas fotos do Instagram automaticamente. Elas aparecerão aqui em instantes.
                         </div>
                     @endif
 
@@ -255,10 +255,10 @@
                                     @disabled(! $subscriptionActive || $instagramSyncPending)
                                     class="flex-1 inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-5 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed">
                                 @if ($instagramSyncPending)
-                                    <span>Sincronizando em segundo plano...</span>
+                                    <span>Atualizando fotos...</span>
                                 @else
-                                    <span wire:loading.remove wire:target="syncInstagramFeed">Sincronizar Feed Agora</span>
-                                    <span wire:loading wire:target="syncInstagramFeed">Sincronizando...</span>
+                                    <span wire:loading.remove wire:target="syncInstagramFeed">Atualizar Fotos Agora</span>
+                                    <span wire:loading wire:target="syncInstagramFeed">Atualizando...</span>
                                 @endif
                             </button>
                         @endif
@@ -272,7 +272,7 @@
 
                         <button type="button"
                                 wire:click="disconnectInstagram"
-                                wire:confirm="Desconectar o Instagram ocultará seu selo Verificado e o portfólio da Vitrine até reconectar. Suas fotos sincronizadas e o período pago serão preservados. Deseja continuar?"
+                                wire:confirm="Desconectar o Instagram ocultará seu selo Verificado e o portfólio da Vitrine até reconectar. Suas fotos importadas e o período pago serão preservados. Deseja continuar?"
                                 wire:loading.attr="disabled"
                                 wire:target="disconnectInstagram"
                                 class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-4 py-2.5 min-h-[44px] text-sm font-medium text-[#6E625F] hover:border-red-300 hover:text-red-700 transition-colors cursor-pointer">
@@ -285,7 +285,7 @@
                         </a>
                     @else
                         <div class="w-full rounded-xl border border-dashed border-[#EAE0DA] bg-[#FBF9F7] px-4 py-3 text-xs text-[#6E625F]">
-                            Conclua o Passo 1 (assinatura do Perfil Verificado) para liberar a conexão OAuth com o Instagram.
+                            Conclua o Passo 1 (assinatura do Perfil Verificado) para liberar a conexão oficial com o Instagram.
                         </div>
                     @endif
                 </div>
@@ -363,7 +363,7 @@
 
             @if ($portfolioItems->isEmpty())
                 <div class="rounded-xl border border-dashed border-[#EAE0DA] bg-[#FBF9F7] p-6 text-center text-sm text-[#6E625F]">
-                    Nenhum item no seu portfólio ainda. Conecte sua conta do Instagram acima e clique em "Sincronizar Feed Agora" para importar suas publicações recentes.
+                    Nenhum item no seu portfólio ainda. Conecte sua conta do Instagram acima e clique em "Atualizar Fotos Agora" para importar suas publicações recentes.
                 </div>
             @else
                 <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

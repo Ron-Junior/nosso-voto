@@ -113,7 +113,7 @@
                             </span>
                             <span class="inline-flex items-center gap-1.5">
                                 <span class="h-1.5 w-1.5 rounded-full bg-[#C25E38]"></span>
-                                Funciona no celular (PWA) e desktop
+                                Funciona como aplicativo no celular e no computador
                             </span>
                             <span class="inline-flex items-center gap-1.5">
                                 <span class="h-1.5 w-1.5 rounded-full bg-[#C25E38]"></span>
@@ -162,13 +162,13 @@
 
                             <div class="rounded-2xl border border-[#EAE0DA] bg-[#F9EBE6]/45 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                                 <div class="space-y-1">
-                                    <span class="text-xs font-semibold uppercase tracking-wider text-[#C25E38]">Moodboard Pinterest</span>
+                                    <span class="text-xs font-semibold uppercase tracking-wider text-[#C25E38]">Mural de Inspirações</span>
                                     <p class="text-sm font-medium text-[#2C2523]">
                                         32 inspirações salvas em Decoração, Maquiagem e Penteado
                                     </p>
                                 </div>
                                 <span class="inline-flex items-center justify-center rounded-xl bg-[#FFFFFF] border border-[#EAE0DA] px-3 py-2 text-xs font-semibold text-[#2C2523] shrink-0">
-                                    Extensão Chrome &amp; PWA
+                                    Extensão Chrome e Atalho no Celular
                                 </span>
                             </div>
                         </div>

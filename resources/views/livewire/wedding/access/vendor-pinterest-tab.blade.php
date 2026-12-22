@@ -9,11 +9,11 @@
             ->values();
     @endphp
 
-    <section class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-sm space-y-5" aria-label="Moodboard de inspirações do Pinterest">
+    <section class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-sm space-y-5" aria-label="Mural de inspirações do Pinterest">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div class="space-y-1">
                 <p class="text-xs font-semibold uppercase tracking-wider text-[#C25E38]">
-                    {{ $isCerimonialista ? 'Visão Consolidada • Moodboard Pinterest' : 'Moodboard Segmentado • Pinterest' }}
+                    {{ $isCerimonialista ? 'Visão Consolidada • Mural de Inspirações' : 'Mural de Inspirações • Pinterest' }}
                 </p>
                 <h2 class="font-serif text-xl font-semibold text-[#2C2523]">
                     {{ $isCerimonialista ? 'Inspirações do Casamento (Todas as Categorias)' : 'Inspirações da Noiva para '.$accessVendor->categoryLabel() }}
@@ -37,7 +37,7 @@
         @if (! $accessVendor->is_pinterest_authorized)
             <div class="rounded-2xl border border-dashed border-[#EAE0DA] bg-[#FBF9F7] p-6 text-center space-y-2">
                 <p class="font-serif text-base font-semibold text-[#2C2523]">
-                    Acesso ao moodboard não autorizado no momento
+                    Acesso às inspirações não autorizado no momento
                 </p>
                 <p class="text-sm text-[#6E625F] max-w-md mx-auto">
                     Os noivos ainda não liberaram ou pausaram temporariamente a visualização das inspirações do Pinterest para este link.
@@ -48,13 +48,13 @@
                  class="rounded-2xl border border-[#C25E38]/40 bg-[#F9EBE6]/50 p-6 space-y-4">
                 <div class="space-y-2">
                     <span class="inline-flex items-center rounded-lg bg-[#FFFFFF] border border-[#C25E38]/30 px-2.5 py-1 text-xs font-semibold text-[#C25E38]">
-                        Desbloqueio de Moodboard Ativo
+                        Desbloqueio de Inspirações Ativo
                     </span>
                     <h3 class="font-serif text-lg font-semibold text-[#2C2523]">
                         {{ $pinterestTotalCount }} {{ $pinterestTotalCount === 1 ? 'referência pronta' : 'referências prontas' }} para você visualizar
                     </h3>
                     <p class="text-sm text-[#6E625F]">
-                        A noiva salvou referências visuais e observações específicas para este casamento. Desbloqueie este moodboard para acessar os links dos pins e pastas.
+                        A noiva salvou referências visuais e observações específicas para este casamento. Desbloqueie este mural para acessar os links das referências e pastas.
                     </p>
                 </div>
 
@@ -109,7 +109,7 @@
                             Nenhuma referência salva nesta especialidade ainda
                         </p>
                         <p class="text-sm text-[#6E625F]">
-                            Assim que a noiva salvar pins ou pastas do Pinterest para este tema, eles aparecerão aqui automaticamente.
+                            Assim que a noiva salvar referências ou pastas do Pinterest para este tema, eles aparecerão aqui automaticamente.
                         </p>
                     </div>
                 @else

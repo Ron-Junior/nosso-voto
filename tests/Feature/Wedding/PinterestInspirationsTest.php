@@ -48,7 +48,10 @@ class PinterestInspirationsTest extends TestCase
             ->assertDontSee($couple->api_token)
             ->assertDontSee('Copiar Token')
             ->assertDontSee('Gerar Novo Token')
-            ->assertSee('chrome-extension/')
+            ->assertDontSee('Copiar Código')
+            ->assertDontSee('Gerar Novo Código')
+            ->assertSee('Extensão do Chrome e Captura pelo Celular')
+            ->assertDontSee('chrome-extension/')
             ->assertDontSee('100% Gratuito')
             ->assertDontSee('Sem mensalidades');
 
@@ -61,7 +64,7 @@ class PinterestInspirationsTest extends TestCase
             ->call('save')
             ->assertHasNoErrors()
             ->assertDispatched('inspirations-updated')
-            ->assertDispatched('toast', message: 'Inspiração salva no moodboard com sucesso.')
+            ->assertDispatched('toast', message: 'Inspiração salva com sucesso.')
             ->assertDispatched('close-modal')
             ->set('categories', [PinterestInspiration::CATEGORY_MAQUIAGEM])
             ->set('type', PinterestInspiration::TYPE_PIN)
@@ -152,7 +155,7 @@ class PinterestInspirationsTest extends TestCase
             ->dispatch('inspirations-updated')
             ->assertSee('Make Glow Editorial')
             ->call('deleteInspiration', $makeupPin->id)
-            ->assertDispatched('toast', message: 'Inspiração removida do moodboard.')
+            ->assertDispatched('toast', message: 'Inspiração removida com sucesso.')
             ->assertDontSee('Make Glow Editorial');
 
         $this->assertDatabaseMissing('pinterest_inspirations', ['id' => $makeupPin->id]);
@@ -400,7 +403,7 @@ class PinterestInspirationsTest extends TestCase
         // Mobile Pinterest app commonly puts the link inside the `text` parameter
         $this->get('/compartilhar-pin?title=Coque+Cl%C3%A1ssico&text=Olha+esse+penteado+lindo+https://pin.it/terracota99!')
             ->assertOk()
-            ->assertSee('Salvar Pin do Celular')
+            ->assertSee('Salvar Inspiração pelo Celular')
             ->assertSee('https://pin.it/terracota99')
             ->assertDontSee('100% Gratuito');
 
@@ -623,7 +626,7 @@ class PinterestInspirationsTest extends TestCase
         // Fotógrafo sees ONLY fotografia
         $this->get(route('vendor.wedding.access', $fotografo->invite_token))
             ->assertOk()
-            ->assertSee('Moodboard Segmentado')
+            ->assertSee('Mural de Inspirações')
             ->assertSee('Pose Golden Hour com Véu')
             ->assertSee('Luz quente de fim de tarde.')
             ->assertDontSee('Altar Minimalista Terracota')
@@ -654,7 +657,7 @@ class PinterestInspirationsTest extends TestCase
             ->assertDontSee('Altar Minimalista Terracota')
             ->assertDontSee('Pose Golden Hour com Véu')
             ->assertDontSee('Pele Glow Natural')
-            ->assertDontSee('Moodboard Segmentado');
+            ->assertDontSee('Mural de Inspirações');
 
         // Admin turns paywall ON
         $admin = User::factory()->admin()->create();
@@ -728,13 +731,13 @@ class PinterestInspirationsTest extends TestCase
 
         $this->get(route('vendor.wedding.access', $penteadista->invite_token))
             ->assertOk()
-            ->assertSee('Acesso ao moodboard não autorizado no momento')
+            ->assertSee('Acesso às inspirações não autorizado no momento')
             ->assertDontSee('Semi-Preso Ondulado')
             ->assertDontSee('Pele Glow Natural');
 
         $this->get(route('vendor.wedding.access', $fotografo->invite_token))
             ->assertOk()
-            ->assertSee('Acesso ao moodboard não autorizado no momento')
+            ->assertSee('Acesso às inspirações não autorizado no momento')
             ->assertDontSee('Pose Golden Hour com Véu');
     }
 
@@ -849,7 +852,7 @@ class PinterestInspirationsTest extends TestCase
         auth()->logout();
 
         Livewire::test(VendorPinterestTab::class, ['token' => $cerimonialista->invite_token])
-            ->assertSee('Acesso ao moodboard não autorizado no momento')
+            ->assertSee('Acesso às inspirações não autorizado no momento')
             ->assertDontSee('Ref Exclusiva Fotografia');
 
         // Non-cerimonialista cannot switch into cerimonialista sections
@@ -874,7 +877,7 @@ class PinterestInspirationsTest extends TestCase
             ->call('save')
             ->assertHasNoErrors()
             ->assertDispatched('inspirations-updated', weddingAutoCreated: true)
-            ->assertDispatched('toast', message: 'Inspiração salva no moodboard com sucesso.');
+            ->assertDispatched('toast', message: 'Inspiração salva com sucesso.');
 
         $wedding = $couple->fresh()->wedding;
         $this->assertNotNull($wedding);
@@ -921,7 +924,7 @@ class PinterestInspirationsTest extends TestCase
         Livewire::test(PwaShareTarget::class)
             ->call('saveInspiration')
             ->assertHasErrors(['pinterest_url'])
-            ->assertSee('Salvar Pin do Celular');
+            ->assertSee('Salvar Inspiração pelo Celular');
     }
 
     public function test_pinterest_board_renders_initial_load_within_three_queries(): void
@@ -1462,6 +1465,8 @@ class PinterestInspirationsTest extends TestCase
             ->assertDontSee($couple->api_token)
             ->assertDontSee('Copiar Token')
             ->assertDontSee('Gerar Novo Token')
+            ->assertDontSee('Copiar Código')
+            ->assertDontSee('Gerar Novo Código')
             ->assertDontSee('/api/v1/inspirations/clip')
             ->assertSee('Extensão do Chrome e Captura pelo Celular')
             ->assertSee('✓ Salvo • Remover');
@@ -1989,7 +1994,7 @@ class PinterestInspirationsTest extends TestCase
 
         Livewire::test(PinterestBoard::class)
             ->assertSee('Isento pelo administrador')
-            ->assertSee('Paywall ativo para desbloqueio');
+            ->assertSee('Cobrança de acesso ativa');
 
         Livewire::test(VendorPinterestTab::class, ['token' => $linkedVendor->invite_token])
             ->assertSee('Arranjo Terracota Especial');

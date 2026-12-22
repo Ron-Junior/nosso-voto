@@ -9,7 +9,7 @@
             Configurações Globais da Plataforma
         </h1>
         <p class="text-sm text-[#6E625F]">
-            Gerencie feature flags, taxa da lista de presentes, valores dos módulos de monetização e ciclos do Banner Principal.
+            Gerencie recursos opcionais, taxa da lista de presentes, valores dos planos e ciclos do Banner Principal.
         </p>
     </header>
 
@@ -19,7 +19,7 @@
             <div class="space-y-1.5">
                 <div class="flex flex-wrap items-center gap-2">
                     <h2 class="font-serif text-lg font-semibold text-[#2C2523]">
-                        Beta: Banner Principal &amp; Destaque Regional da Vitrine
+                        Banner Principal &amp; Destaque Regional da Vitrine
                     </h2>
                     @if ($beta_showcase_highlights_enabled)
                         <span class="inline-flex items-center rounded-full bg-[#EBF3F0] px-2.5 py-0.5 text-[11px] font-semibold text-[#5A8F7B]">
@@ -27,12 +27,12 @@
                         </span>
                     @else
                         <span class="inline-flex items-center rounded-full bg-[#F9EBE6] px-2.5 py-0.5 text-[11px] font-semibold text-[#C25E38]">
-                            Beta • Oculto em Produção
+                            Em preparação • Oculto no site
                         </span>
                     @endif
                 </div>
                 <p class="text-sm text-[#6E625F]">
-                    Controla globalmente a exibição do Banner Principal por ciclo e do Destaque Regional por praça na Vitrine, no Modal de Detalhes, no Painel do Fornecedor e na Landing Page.
+                    Controla globalmente a exibição do Banner Principal por ciclo e do Destaque Regional por praça na Vitrine, nos detalhes do fornecedor, no Painel do Fornecedor e na página inicial.
                 </p>
             </div>
 
@@ -42,7 +42,7 @@
                     wire:target="toggleBetaShowcaseHighlights"
                     class="inline-flex items-center justify-center rounded-xl px-5 py-2.5 min-h-[44px] text-sm font-semibold transition-colors cursor-pointer shrink-0 disabled:opacity-60 disabled:cursor-wait {{ $beta_showcase_highlights_enabled ? 'border border-[#EAE0DA] bg-[#FBF9F7] text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38]' : 'bg-[#C25E38] text-white hover:bg-[#A84D2B]' }}">
                 <span wire:loading.remove wire:target="toggleBetaShowcaseHighlights">
-                    {{ $beta_showcase_highlights_enabled ? 'Ocultar (Voltar para Beta)' : 'Liberar na Vitrine' }}
+                    {{ $beta_showcase_highlights_enabled ? 'Ocultar da Vitrine' : 'Liberar na Vitrine' }}
                 </span>
                 <span wire:loading wire:target="toggleBetaShowcaseHighlights">Atualizando...</span>
             </button>
@@ -54,10 +54,10 @@
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div class="space-y-1">
                 <h2 class="font-serif text-lg font-semibold text-[#2C2523]">
-                    Paywall das Inspirações do Pinterest
+                    Cobrança nas Inspirações do Pinterest
                 </h2>
                 <p class="text-sm text-[#6E625F]">
-                    Chave liga/desliga para exigir desbloqueio pago quando profissionais mapeados (Decoração, Maquiagem, Penteado, Fotografia, Espaço e Cerimonialista) acessam os moodboards do casal.
+                    Define se profissionais convidados (Decoração, Maquiagem, Penteado, Fotografia, Espaço e Cerimonialista) precisam pagar para desbloquear as inspirações salvas pelo casal.
                 </p>
             </div>
 
@@ -67,7 +67,7 @@
                     wire:target="togglePinterestPaywall"
                     class="inline-flex items-center justify-center rounded-xl px-5 py-2.5 min-h-[44px] text-sm font-semibold transition-colors cursor-pointer shrink-0 disabled:opacity-60 disabled:cursor-wait {{ $paywall_pinterest_inspirations_enabled ? 'bg-[#C25E38] text-white hover:bg-[#A84D2B]' : 'border border-[#EAE0DA] bg-[#FBF9F7] text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38]' }}">
                 <span wire:loading.remove wire:target="togglePinterestPaywall">
-                    {{ $paywall_pinterest_inspirations_enabled ? 'Desligar Paywall' : 'Ligar Paywall' }}
+                    {{ $paywall_pinterest_inspirations_enabled ? 'Desativar Cobrança' : 'Ativar Cobrança' }}
                 </span>
                 <span wire:loading wire:target="togglePinterestPaywall">Atualizando...</span>
             </button>
@@ -126,7 +126,7 @@
 
             <div>
                 <label for="gift_card_simulated_monthly_interest_percent" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                    Juros Mensal Simulado no Cartão (% a partir de 2x)
+                    Juros Mensal Estimado no Cartão (% a partir de 2x)
                 </label>
                 <input id="gift_card_simulated_monthly_interest_percent"
                        type="number"
@@ -145,7 +145,7 @@
                     <span>Destaque Regional Mensal (R$)</span>
                     @if (! $beta_showcase_highlights_enabled)
                         <span class="inline-flex items-center rounded-full bg-[#F9EBE6] px-2 py-0.5 text-[10px] font-semibold text-[#C25E38]">
-                            Beta (Oculto)
+                            Em preparação (Oculto)
                         </span>
                     @endif
                 </label>
@@ -183,7 +183,7 @@
                     <span>Valor do Ciclo do Banner (R$)</span>
                     @if (! $beta_showcase_highlights_enabled)
                         <span class="inline-flex items-center rounded-full bg-[#F9EBE6] px-2 py-0.5 text-[10px] font-semibold text-[#C25E38]">
-                            Beta (Oculto)
+                            Em preparação (Oculto)
                         </span>
                     @endif
                 </label>
@@ -203,7 +203,7 @@
                     <span>Duração do Ciclo do Banner (meses)</span>
                     @if (! $beta_showcase_highlights_enabled)
                         <span class="inline-flex items-center rounded-full bg-[#F9EBE6] px-2 py-0.5 text-[10px] font-semibold text-[#C25E38]">
-                            Beta (Oculto)
+                            Em preparação (Oculto)
                         </span>
                     @endif
                 </label>
@@ -223,7 +223,7 @@
                     <span>Máximo de Vagas no Banner (limite 5)</span>
                     @if (! $beta_showcase_highlights_enabled)
                         <span class="inline-flex items-center rounded-full bg-[#F9EBE6] px-2 py-0.5 text-[10px] font-semibold text-[#C25E38]">
-                            Beta (Oculto)
+                            Em preparação (Oculto)
                         </span>
                     @endif
                 </label>

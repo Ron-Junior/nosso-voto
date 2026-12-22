@@ -61,7 +61,7 @@
 
       chrome.runtime.sendMessage(message, (response) => {
         if (chrome.runtime.lastError) {
-          resolve({ ok: false, message: chrome.runtime.lastError.message });
+          resolve({ ok: false, message: 'Não foi possível falar com a extensão. Recarregue a página e tente novamente.' });
           return;
         }
         resolve(response || { ok: false, message: 'Sem resposta da extensão.' });
@@ -222,7 +222,7 @@
         lastRenderedCategoriesSignature = '';
       }
 
-      tabContextLabelEl.textContent = 'Pin ou Pasta do Pinterest detectado nesta aba.';
+      tabContextLabelEl.textContent = 'Referência ou pasta do Pinterest detectada nesta aba.';
       tabActionBtn.className = 'btn-primary';
       tabActionBtn.dataset.mode = 'save';
       delete tabActionBtn.dataset.savedId;
@@ -257,13 +257,13 @@
   }
 
   async function triggerSync(showFeedback = false) {
-    setStatus(showFeedback ? 'Sincronizando com o Nosso Voto...' : '');
+    setStatus(showFeedback ? 'Atualizando informações do Nosso Voto...' : '');
     const result = await sendRuntimeMessage({ type: MESSAGE_TYPES.SYNC_SESSION, force: true });
     await refreshFromStorage();
 
     if (showFeedback) {
       if (result.ok) {
-        setStatus('Sessão e moodboard sincronizados.');
+        setStatus('Conta e inspirações atualizadas.');
       } else {
         setStatus(result.error || 'Não foi possível conectar ao Nosso Voto.', true);
       }
@@ -315,7 +315,7 @@
 
   tabActionBtn.addEventListener('click', async () => {
     if (!activePinterestTab || !isPinterestUrl(activePinterestTab.url)) {
-      setStatus('Abra um Pin ou Pasta do Pinterest nesta aba.', true);
+      setStatus('Abra uma referência ou pasta do Pinterest nesta aba.', true);
       return;
     }
 

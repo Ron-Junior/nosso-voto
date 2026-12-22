@@ -13,7 +13,7 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
-#[Title('Salvar Pin Compartilhado — Nosso Voto')]
+#[Title('Salvar Inspiração pelo Celular — Nosso Voto')]
 class PwaShareTarget extends Component
 {
     public string $title = '';
@@ -117,9 +117,9 @@ class PwaShareTarget extends Component
             'categories.min' => 'Escolha pelo menos uma categoria para salvar a inspiração.',
             'categories.*.in' => 'Categoria inválida. Escolha entre: '.implode(', ', PinterestInspiration::categoryLabels()).'.',
             'type.in' => 'Selecione se a referência é Pin ou Pasta.',
-            'pinterest_url.required' => 'Nenhuma URL válida foi identificada no compartilhamento. Cole o link do Pinterest abaixo.',
-            'pinterest_url.url' => 'Informe uma URL válida do Pinterest.',
-            'image_url.url' => 'Informe uma URL válida de imagem.',
+            'pinterest_url.required' => 'Nenhum link válido foi encontrado no compartilhamento. Cole o link do Pinterest abaixo.',
+            'pinterest_url.url' => 'Informe um link válido do Pinterest.',
+            'image_url.url' => 'Informe um link válido de imagem.',
         ]);
 
         $selectedCategories = PinterestInspiration::sanitizeCategories($validated['categories']);

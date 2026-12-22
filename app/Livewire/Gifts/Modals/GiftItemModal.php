@@ -111,7 +111,7 @@ class GiftItemModal extends Component
         ], [
             'title.required' => 'Informe o título do presente ou cota.',
             'category.in' => 'Selecione uma categoria válida.',
-            'image_url.url' => 'Informe uma URL de imagem válida.',
+            'image_url.url' => 'Informe um link de imagem válido.',
             'base_price.required' => 'Informe o valor do presente.',
             'base_price.numeric' => 'O valor do presente deve ser numérico.',
             'base_price.min' => 'O valor mínimo do presente é de R$ 10,00.',

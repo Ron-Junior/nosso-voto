@@ -125,7 +125,7 @@
                 <div class="grid gap-3 sm:grid-cols-2">
                     <x-ui.input id="banner_image_url"
                                 type="url"
-                                label="URL da Imagem do Banner (opcional)"
+                                label="Link da Imagem do Banner (opcional)"
                                 wire:model="banner_image_url"
                                 placeholder="https://..."
                                 bg="bg-[#FFFFFF]" />

@@ -86,8 +86,8 @@ class InspirationFormModal extends Component
             'categories.*.in' => 'Selecione apenas categorias válidas ('.implode(', ', PinterestInspiration::categoryLabels()).').',
             'type.in' => 'Selecione se a referência é um Pin ou uma Pasta.',
             'pinterest_url.required' => 'Cole o link do Pin ou da Pasta do Pinterest.',
-            'pinterest_url.url' => 'Informe uma URL válida do Pinterest (ex.: https://br.pinterest.com/pin/...).',
-            'image_url.url' => 'Informe uma URL de imagem válida ou deixe em branco.',
+            'pinterest_url.url' => 'Informe um link válido do Pinterest (ex.: https://br.pinterest.com/pin/...).',
+            'image_url.url' => 'Informe um link de imagem válido ou deixe em branco.',
         ]);
 
         $selectedCategories = PinterestInspiration::sanitizeCategories($validated['categories']);
@@ -122,7 +122,7 @@ class InspirationFormModal extends Component
                 ...$payload,
                 'source' => PinterestInspiration::SOURCE_WEB,
             ]);
-            $message = 'Inspiração salva no moodboard com sucesso.';
+            $message = 'Inspiração salva com sucesso.';
         }
 
         if ($imageUrl === null) {

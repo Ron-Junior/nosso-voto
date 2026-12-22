@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\InstagramAccountAlreadyVerifiedException;
 use App\Models\VendorPortfolioItem;
 use App\Models\VendorProfile;
 use Carbon\Carbon;
@@ -293,15 +294,15 @@ class InstagramSyncService
     public function syncProfile(VendorProfile $profile, ?int $limit = null): array
     {
         if (! $profile->hasActivePaidSubscription()) {
-            throw new RuntimeException('Ative ou renove a assinatura do Perfil Verificado para sincronizar mídias do Instagram.');
+            throw new RuntimeException('Ative ou renove a assinatura do Perfil Verificado para atualizar suas fotos do Instagram.');
         }
 
         if (! $profile->hasConnectedInstagram()) {
             if ($profile->hasVerifiedInstagram()) {
-                throw new RuntimeException('O token do Instagram expirou. Reconecte sua conta para sincronizar novas mídias (seu selo Verificado permanece ativo).');
+                throw new RuntimeException('A conexão com o Instagram expirou. Reconecte sua conta para atualizar suas fotos (seu selo Verificado permanece ativo).');
             }
 
-            throw new RuntimeException('Conecte sua conta do Instagram antes de sincronizar o feed.');
+            throw new RuntimeException('Conecte sua conta do Instagram antes de atualizar suas fotos.');
         }
 
         $mediaItems = $this->fetchRecentMedia($profile, $limit);
@@ -420,7 +421,7 @@ class InstagramSyncService
             ->exists();
 
         if ($alreadyLinked) {
-            throw new RuntimeException('Esta conta do Instagram já está verificada em outro perfil profissional.');
+            throw new InstagramAccountAlreadyVerifiedException('Esta conta do Instagram já está verificada em outro perfil profissional.');
         }
     }
 
@@ -432,10 +433,10 @@ class InstagramSyncService
         try {
             $profile->forceFill($attributes)->save();
         } catch (UniqueConstraintViolationException) {
-            throw new RuntimeException('Esta conta do Instagram já está verificada em outro perfil profissional.');
+            throw new InstagramAccountAlreadyVerifiedException('Esta conta do Instagram já está verificada em outro perfil profissional.');
         } catch (QueryException $exception) {
             if ((string) $exception->getCode() === '23505') {
-                throw new RuntimeException('Esta conta do Instagram já está verificada em outro perfil profissional.');
+                throw new InstagramAccountAlreadyVerifiedException('Esta conta do Instagram já está verificada em outro perfil profissional.');
             }
 
             throw $exception;

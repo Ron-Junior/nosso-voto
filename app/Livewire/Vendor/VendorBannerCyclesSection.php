@@ -89,8 +89,8 @@ class VendorBannerCyclesSection extends Component
             'selected_banner_cycle_id.exists' => 'O ciclo de banner selecionado não foi encontrado.',
             'banner_headline.required' => 'Informe um título ou chamada de destaque para o banner.',
             'banner_headline.max' => 'A chamada do banner deve ter no máximo 160 caracteres.',
-            'banner_image_url.url' => 'Informe uma URL válida para a imagem do banner.',
-            'banner_cta_link.url' => 'Informe uma URL válida para o link de destino.',
+            'banner_image_url.url' => 'Informe um link válido para a imagem do banner.',
+            'banner_cta_link.url' => 'Informe um link válido para o link de destino.',
         ]);
 
         $cycle = BannerCycle::query()->findOrFail($validated['selected_banner_cycle_id']);

@@ -41,10 +41,10 @@
 
       chrome.runtime.sendMessage(message, (response) => {
         if (chrome.runtime.lastError) {
-          resolve({ ok: false, message: chrome.runtime.lastError.message });
+          resolve({ ok: false, message: 'Não foi possível falar com a extensão. Recarregue a página e tente novamente.' });
           return;
         }
-        resolve(response || { ok: false, message: 'Sem resposta do Service Worker.' });
+        resolve(response || { ok: false, message: 'Não foi possível falar com a extensão. Recarregue a página e tente novamente.' });
       });
     });
   }
@@ -151,7 +151,7 @@
     } else {
       button.classList.remove('is-saved');
       button.textContent = 'Salvar no Nosso Voto';
-      button.title = 'Salvar no seu moodboard do Nosso Voto';
+      button.title = 'Salvar na sua pasta de inspirações do Nosso Voto';
     }
   }
 
@@ -190,7 +190,7 @@
 
     button.textContent = previousText;
     if (response.needsAuth) {
-      showToast('Sessão desconectada. Clique em "Entrar no Nosso Voto".', true);
+      showToast('Você está desconectado. Clique em "Entrar no Nosso Voto".', true);
       openClipPopover({ pinterest_url: savedItem.pinterest_url, title: savedItem.title }, button);
       return;
     }
@@ -214,10 +214,10 @@
           <button type="button" class="nv-clip-close" aria-label="Fechar">×</button>
         </div>
         <p class="nv-clip-notice">
-          Entre na sua conta do Nosso Voto neste navegador para salvar e gerenciar pins direto no seu moodboard.
+          Entre na sua conta do Nosso Voto neste navegador para salvar e organizar referências direto nas suas inspirações.
         </p>
         <button type="button" class="nv-clip-submit" id="nv-login-cta">Entrar no Nosso Voto</button>
-        <button type="button" class="nv-clip-secondary-btn" id="nv-resync-cta">Já entrei — Sincronizar</button>
+        <button type="button" class="nv-clip-secondary-btn" id="nv-resync-cta">Já entrei — Atualizar</button>
         <div class="nv-clip-status" id="nv-clip-status"></div>
       `;
 
@@ -229,14 +229,14 @@
       popover.querySelector('#nv-resync-cta').addEventListener('click', async () => {
         const statusEl = popover.querySelector('#nv-clip-status');
         statusEl.className = 'nv-clip-status';
-        statusEl.textContent = 'Verificando sessão...';
+        statusEl.textContent = 'Verificando conta...';
         await requestSessionSync(true);
         await hydrateStateFromStorage();
         if (currentState.authState && currentState.authState.authenticated) {
           openClipPopover(pinData, sourceButton);
         } else {
           statusEl.className = 'nv-clip-status is-error';
-          statusEl.textContent = 'Sessão ainda não detectada. Conclua o login na aba aberta.';
+          statusEl.textContent = 'Conta ainda não detectada. Conclua o acesso na aba aberta.';
         }
       });
       return;

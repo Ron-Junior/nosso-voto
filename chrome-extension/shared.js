@@ -48,7 +48,7 @@
 
   function formatCategoriesLabel(item, categories = DEFAULT_CATEGORIES) {
     if (!item || typeof item !== 'object') {
-      return 'Moodboard';
+      return 'Inspirações';
     }
 
     if (typeof item.categories_label === 'string' && item.categories_label.trim() !== '') {
@@ -78,7 +78,7 @@
     }
 
     if (labels.length === 0) {
-      return 'Moodboard';
+      return 'Inspirações';
     }
 
     if (labels.length === 1) {

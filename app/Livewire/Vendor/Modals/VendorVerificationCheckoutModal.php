@@ -12,6 +12,7 @@ use App\Services\VendorVerificationService;
 use App\Support\CpfValidator;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
@@ -141,8 +142,16 @@ class VendorVerificationCheckoutModal extends Component
                 'payer_email' => $validated['payerEmail'] ?? $user->email,
                 'payer_cpf' => $validated['payerCpf'] ?? null,
             ]);
-        } catch (PaymentGatewayException|InvalidArgumentException $exception) {
+        } catch (InvalidArgumentException $exception) {
             $this->addError('checkout', $exception->getMessage() ?: 'Não foi possível gerar o Pix agora. Tente novamente.');
+
+            return;
+        } catch (PaymentGatewayException $exception) {
+            Log::warning('Vendor verification Pix creation failed', [
+                'vendor_profile_id' => $profile->id,
+                'error' => $exception->getMessage(),
+            ]);
+            $this->addError('checkout', 'Não foi possível gerar o Pix agora. Tente novamente.');
 
             return;
         }
@@ -172,7 +181,7 @@ class VendorVerificationCheckoutModal extends Component
 
         foreach (VendorVerificationService::FORBIDDEN_CARD_KEYS as $forbiddenKey) {
             if (array_key_exists($forbiddenKey, $payload)) {
-                $this->addError('cardToken', 'Por segurança, os dados do cartão devem ser tokenizados no navegador antes do envio.');
+                $this->addError('cardToken', 'Por segurança, os dados do cartão são protegidos automaticamente antes do envio.');
 
                 return;
             }
@@ -184,7 +193,7 @@ class VendorVerificationCheckoutModal extends Component
         $rawToken = trim((string) ($payload['card_token'] ?? $this->cardToken));
 
         if ($rawToken !== '' && preg_match('/^\d{13,19}$/', $rawToken) === 1) {
-            $this->addError('cardToken', 'Token de cartão inválido. Utilize a tokenização segura do navegador.');
+            $this->addError('cardToken', 'Não foi possível validar os dados do cartão. Tente novamente.');
 
             return;
         }
@@ -221,7 +230,7 @@ class VendorVerificationCheckoutModal extends Component
             'payerEmail.required' => 'Informe um e-mail válido para o pagamento no cartão.',
             'payerEmail.email' => 'Informe um e-mail válido.',
             'payerCpf.required' => 'Informe o CPF do titular ou pagador.',
-            'cardToken.required' => 'Não foi possível validar o token do cartão. Tente novamente.',
+            'cardToken.required' => 'Não foi possível validar os dados do cartão. Tente novamente.',
             'cardLastFour.regex' => 'Os últimos dígitos do cartão são inválidos.',
         ]);
 
@@ -253,10 +262,16 @@ class VendorVerificationCheckoutModal extends Component
                     ? ($validated['simulatedScenario'] ?? 'approved')
                     : null,
             ]);
-        } catch (PaymentGatewayException|InvalidArgumentException $exception) {
-            $this->failureMessage = $exception instanceof InvalidArgumentException
-                ? $exception->getMessage()
-                : 'Não foi possível processar seu cartão no momento. Tente novamente ou pague via Pix.';
+        } catch (InvalidArgumentException $exception) {
+            $this->failureMessage = $exception->getMessage();
+
+            return;
+        } catch (PaymentGatewayException $exception) {
+            Log::warning('Vendor verification card payment failed', [
+                'vendor_profile_id' => $profile->id,
+                'error' => $exception->getMessage(),
+            ]);
+            $this->failureMessage = 'Não foi possível processar seu cartão no momento. Tente novamente ou pague via Pix.';
 
             return;
         }
@@ -295,7 +310,11 @@ class VendorVerificationCheckoutModal extends Component
 
         try {
             $updated = $verificationService->refreshOrderStatus($order);
-        } catch (PaymentGatewayException) {
+        } catch (PaymentGatewayException $exception) {
+            Log::warning('Vendor verification status refresh failed', [
+                'vendor_verification_order_id' => $order->id,
+                'error' => $exception->getMessage(),
+            ]);
             $this->addError('checkout', 'Não foi possível consultar o status agora. Tente novamente em instantes.');
 
             return;
@@ -360,7 +379,7 @@ class VendorVerificationCheckoutModal extends Component
         $freshProfile = $profile->fresh();
         $message = $freshProfile !== null && $freshProfile->hasVerifiedInstagram()
             ? 'Assinatura confirmada! Seu selo Verificado e portfólio estão ativos na Vitrine.'
-            : 'Assinatura confirmada por 30 dias! Agora conecte seu Instagram via OAuth para ativar o selo Verificado.';
+            : 'Assinatura confirmada por 30 dias! Agora faça a conexão oficial com o Instagram para ativar o selo Verificado.';
 
         $this->dispatch('vendor-verification-updated');
         $this->dispatch('toast', message: $message);

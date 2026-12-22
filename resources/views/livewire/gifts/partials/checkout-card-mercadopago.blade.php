@@ -9,7 +9,7 @@
          async initBrick() {
              if (this.brickMounted) return;
              if (!this.publicKey) {
-                 this.brickError = 'Chave pública do Mercado Pago não configurada.';
+                 this.brickError = 'Pagamento no cartão indisponível no momento. Tente via Pix.';
                  return;
              }
              try {

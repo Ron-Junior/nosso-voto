@@ -98,7 +98,7 @@ async function syncSession({ force = false } = {}) {
       });
 
       if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
+        throw new Error('request_failed');
       }
 
       const data = await response.json();
@@ -135,7 +135,7 @@ async function syncSession({ force = false } = {}) {
         loginUrl: `${BASE_URL}/login`,
         inspirationsUrl: `${BASE_URL}/inspiracoes`,
         lastSyncedAt: Date.now(),
-        error: error instanceof Error ? error.message : 'Falha ao conectar com o Nosso Voto.',
+        error: 'Não foi possível conectar ao Nosso Voto. Tente novamente.',
       };
 
       await storageLocalSet({
@@ -226,7 +226,7 @@ async function saveInspiration(payload) {
     if (!response.ok) {
       return {
         ok: false,
-        message: body.message || `Erro ao salvar (HTTP ${response.status}).`,
+        message: body.message || 'Não foi possível salvar agora. Tente novamente.',
         errors: body.errors || null,
       };
     }
@@ -248,10 +248,10 @@ async function saveInspiration(payload) {
       message: body.message || 'Inspiração salva com sucesso no Nosso Voto.',
       data: item,
     };
-  } catch (error) {
+  } catch (_error) {
     return {
       ok: false,
-      message: error instanceof Error ? error.message : 'Erro de rede ao salvar inspiração.',
+      message: 'Não foi possível conectar ao Nosso Voto. Verifique sua internet e tente novamente.',
     };
   }
 }
@@ -307,7 +307,7 @@ async function updateInspiration({ id, key, categories }) {
     if (!response.ok) {
       return {
         ok: false,
-        message: body.message || `Erro ao atualizar categorias (HTTP ${response.status}).`,
+        message: body.message || 'Não foi possível atualizar as categorias agora. Tente novamente.',
         errors: body.errors || null,
       };
     }
@@ -328,10 +328,10 @@ async function updateInspiration({ id, key, categories }) {
       message: body.message || 'Categorias atualizadas com sucesso.',
       data: item,
     };
-  } catch (error) {
+  } catch (_error) {
     return {
       ok: false,
-      message: error instanceof Error ? error.message : 'Erro de rede ao atualizar categorias.',
+      message: 'Não foi possível conectar ao Nosso Voto. Verifique sua internet e tente novamente.',
     };
   }
 }
@@ -401,12 +401,12 @@ async function removeInspiration({ id, key }) {
 
     return {
       ok: false,
-      message: body.message || `Erro ao remover (HTTP ${response.status}).`,
+      message: body.message || 'Não foi possível remover agora. Tente novamente.',
     };
-  } catch (error) {
+  } catch (_error) {
     return {
       ok: false,
-      message: error instanceof Error ? error.message : 'Erro de rede ao remover inspiração.',
+      message: 'Não foi possível conectar ao Nosso Voto. Verifique sua internet e tente novamente.',
     };
   }
 }
@@ -415,7 +415,7 @@ function openExternalUrl(rawUrl) {
   try {
     const parsed = new URL(String(rawUrl || '').trim());
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      return Promise.resolve({ ok: false, message: 'URL inválida.' });
+      return Promise.resolve({ ok: false, message: 'Link inválido.' });
     }
 
     return new Promise((resolve) => {
@@ -424,7 +424,7 @@ function openExternalUrl(rawUrl) {
       });
     });
   } catch (_error) {
-    return Promise.resolve({ ok: false, message: 'URL inválida.' });
+    return Promise.resolve({ ok: false, message: 'Link inválido.' });
   }
 }
 
@@ -476,9 +476,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     }
   })()
     .then((result) => sendResponse(result))
-    .catch((error) => sendResponse({
+    .catch(() => sendResponse({
       ok: false,
-      message: error instanceof Error ? error.message : 'Erro interno na extensão.',
+      message: 'Não foi possível concluir a ação. Recarregue a página e tente novamente.',
     }));
 
   return true;

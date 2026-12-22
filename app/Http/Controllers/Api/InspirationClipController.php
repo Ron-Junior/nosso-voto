@@ -27,7 +27,7 @@ class InspirationClipController extends Controller
 
         if ($token === null) {
             return $this->jsonResponse([
-                'message' => 'Token de API não informado.',
+                'message' => 'Código de conexão não informado.',
             ], 401);
         }
 
@@ -35,7 +35,7 @@ class InspirationClipController extends Controller
 
         if ($user === null) {
             return $this->jsonResponse([
-                'message' => 'Token de API inválido.',
+                'message' => 'Código de conexão inválido.',
             ], 401);
         }
 
@@ -79,11 +79,11 @@ class InspirationClipController extends Controller
             'categories.required' => 'Informe pelo menos uma categoria para a inspiração.',
             'categories.array' => 'Informe pelo menos uma categoria válida.',
             'categories.min' => 'Informe pelo menos uma categoria para a inspiração.',
-            'categories.*.in' => 'Categoria inválida. Use uma das opções: '.implode(', ', PinterestInspiration::CATEGORIES).'.',
-            'type.in' => 'Tipo inválido. Use pin ou board.',
-            'pinterest_url.required' => 'Informe a URL do Pin ou Pasta do Pinterest.',
-            'pinterest_url.url' => 'Informe uma URL válida do Pinterest.',
-            'image_url.url' => 'Informe uma URL de imagem válida.',
+            'categories.*.in' => 'Categoria inválida. Escolha entre: '.implode(', ', PinterestInspiration::categoryLabels()).'.',
+            'type.in' => 'Tipo inválido. Escolha entre Pin ou Pasta.',
+            'pinterest_url.required' => 'Informe o link da referência ou pasta do Pinterest.',
+            'pinterest_url.url' => 'Informe um link válido do Pinterest.',
+            'image_url.url' => 'Informe um link de imagem válido.',
         ]);
 
         if ($validator->fails()) {

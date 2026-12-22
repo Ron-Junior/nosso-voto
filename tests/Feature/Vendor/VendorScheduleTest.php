@@ -31,7 +31,7 @@ class VendorScheduleTest extends TestCase
 
         $this->get(route('vendor.dashboard'))
             ->assertOk()
-            ->assertSee('Token de Integração')
+            ->assertSee('Código de Conexão')
             ->assertSee('Casamentos Vinculados à Sua Conta')
             ->assertSee('Abrir Agenda de Noivos')
             ->assertDontSee('Eventos Passados (')
@@ -43,7 +43,7 @@ class VendorScheduleTest extends TestCase
             ->assertOk()
             ->assertSee('Agenda de Próximos Noivos')
             ->assertSee('+ Novo Casamento na Agenda')
-            ->assertDontSee('Token de Integração')
+            ->assertDontSee('Código de Conexão')
             ->assertDontSee('Casamentos Vinculados à Sua Conta')
             ->assertDontSee('Destaque Regional')
             ->assertDontSee('100% Gratuito')

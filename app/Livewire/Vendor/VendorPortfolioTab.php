@@ -65,13 +65,13 @@ class VendorPortfolioTab extends Component
         $profile = $this->vendorProfile;
 
         if ($profile === null) {
-            $this->addError('instagram_sync', 'Configure seu perfil profissional antes de sincronizar o Instagram.');
+            $this->addError('instagram_sync', 'Configure seu perfil profissional antes de atualizar suas fotos do Instagram.');
 
             return;
         }
 
         if (! $profile->hasActivePaidSubscription()) {
-            $this->addError('instagram_sync', 'Ative ou renove a assinatura do Perfil Verificado para sincronizar seu feed do Instagram.');
+            $this->addError('instagram_sync', 'Ative ou renove a assinatura do Perfil Verificado para atualizar suas fotos do Instagram.');
 
             return;
         }
@@ -80,8 +80,8 @@ class VendorPortfolioTab extends Component
             $this->addError(
                 'instagram_sync',
                 $profile->hasVerifiedInstagram()
-                    ? 'O token do Instagram expirou. Reconecte sua conta para sincronizar novas mídias (seu selo Verificado permanece ativo).'
-                    : 'Conecte sua conta do Instagram antes de sincronizar o feed.',
+                    ? 'A conexão com o Instagram expirou. Reconecte sua conta para atualizar suas fotos (seu selo Verificado permanece ativo).'
+                    : 'Conecte sua conta do Instagram antes de atualizar suas fotos.',
             );
 
             return;
@@ -91,7 +91,7 @@ class VendorPortfolioTab extends Component
 
         if (Cache::has($pendingKey)) {
             $this->instagramSyncPending = true;
-            $this->dispatch('toast', message: 'Uma sincronização do Instagram já está em andamento. Aguarde alguns instantes.');
+            $this->dispatch('toast', message: 'Uma atualização do Instagram já está em andamento. Aguarde alguns instantes.');
 
             return;
         }
@@ -126,7 +126,7 @@ class VendorPortfolioTab extends Component
 
         $this->dispatch(
             'toast',
-            message: 'Sincronização do Instagram iniciada em segundo plano. Suas fotos aparecerão em instantes.',
+            message: 'Atualização das fotos do Instagram iniciada! Elas aparecerão automaticamente em instantes.',
         );
     }
 
@@ -155,7 +155,7 @@ class VendorPortfolioTab extends Component
             unset($this->vendorProfile, $this->portfolioItems, $this->visiblePortfolioItemsCount);
             $this->resetPage('portfolioPage');
             $this->dispatch('portfolio-items-updated');
-            $this->dispatch('toast', message: 'Feed do Instagram atualizado com sucesso!');
+            $this->dispatch('toast', message: 'Fotos do Instagram atualizadas com sucesso!');
 
             return;
         }

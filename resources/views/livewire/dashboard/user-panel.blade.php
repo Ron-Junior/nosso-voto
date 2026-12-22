@@ -362,7 +362,7 @@
                             </span>
                         @elseif ($overviewSubscriptionActive)
                             <span class="inline-flex items-center rounded-full bg-[#F9EBE6] px-2.5 py-0.5 text-[11px] font-semibold text-[#C25E38]">
-                                Falta conectar IG
+                                Falta conectar Instagram
                             </span>
                         @elseif ($overviewPortfolioExpired)
                             <span class="inline-flex items-center rounded-full bg-[#F9EBE6] px-2.5 py-0.5 text-[11px] font-semibold text-[#C25E38]">

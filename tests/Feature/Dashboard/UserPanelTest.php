@@ -32,7 +32,7 @@ class UserPanelTest extends TestCase
             ->assertSee('Clara & Rafael')
             ->assertDontSee('100% Gratuito')
             ->assertDontSee('Sem mensalidades')
-            ->assertSee('Gerar Novo Token')
+            ->assertSee('Gerar Novo Código')
             ->assertSee('lg:hidden')
             ->assertSee('hidden lg:flex')
             ->assertSee('Navegação móvel')
@@ -44,7 +44,7 @@ class UserPanelTest extends TestCase
             ->assertOk()
             ->assertSee('Buffet Horizonte')
             ->assertSee('Fornecedor')
-            ->assertSee('Gerar Novo Token')
+            ->assertSee('Gerar Novo Código')
             ->assertSee('lg:hidden')
             ->assertSee('hidden lg:flex');
     }
@@ -62,7 +62,7 @@ class UserPanelTest extends TestCase
         Livewire::test(ApiTokenCard::class)
             ->assertSee($coupleOriginalToken)
             ->call('regenerateToken')
-            ->assertDispatched('toast', message: 'Novo token de integração gerado com sucesso.');
+            ->assertDispatched('toast', message: 'Novo código de conexão gerado com sucesso.');
 
         $couple->refresh();
         $coupleSecondToken = $couple->api_token;
@@ -92,7 +92,7 @@ class UserPanelTest extends TestCase
         Livewire::test(ApiTokenCard::class)
             ->assertSee($vendorOriginalToken)
             ->call('regenerateToken')
-            ->assertDispatched('toast', message: 'Novo token de integração gerado com sucesso.');
+            ->assertDispatched('toast', message: 'Novo código de conexão gerado com sucesso.');
 
         $vendor->refresh();
         $this->assertNotSame($vendorOriginalToken, $vendor->api_token);

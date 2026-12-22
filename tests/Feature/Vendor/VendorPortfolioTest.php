@@ -209,7 +209,7 @@ class VendorPortfolioTest extends TestCase
             ->call('movePortfolioItemUp', $fourthItem->id)
             ->call('syncInstagramFeed')
             ->assertHasNoErrors()
-            ->assertDispatched('toast', message: 'Sincronização do Instagram iniciada em segundo plano. Suas fotos aparecerão em instantes.')
+            ->assertDispatched('toast', message: 'Atualização das fotos do Instagram iniciada! Elas aparecerão automaticamente em instantes.')
             ->call('syncInstagramFeed')
             ->assertHasNoErrors();
 
@@ -257,7 +257,7 @@ class VendorPortfolioTest extends TestCase
         $this->actingAs($vendorUser);
 
         Livewire::test(VendorPortfolioTab::class)
-            ->assertSee('Token expirado')
+            ->assertSee('Conexão expirada')
             ->assertSee('Reconectar Instagram')
             ->assertSee('Verificado')
             ->call('syncInstagramFeed')
@@ -628,7 +628,7 @@ class VendorPortfolioTest extends TestCase
                 'state' => 'state-ok-123',
             ]))
             ->assertRedirect(route('vendor.dashboard', ['aba' => 'portfolio']))
-            ->assertSessionHas('status', 'Instagram conectado com sucesso! Seu portfólio está sendo sincronizado em segundo plano.');
+            ->assertSessionHas('status', 'Instagram conectado com sucesso! Suas fotos estão sendo importadas automaticamente.');
 
         $profile->refresh();
         $this->assertTrue($profile->hasVerifiedInstagram());
@@ -669,13 +669,13 @@ class VendorPortfolioTest extends TestCase
             ->assertHasNoErrors()
             ->assertSet('instagramSyncPending', true)
             ->assertSeeHtml('wire:poll.3s="checkInstagramSyncStatus"')
-            ->assertSee('Sincronizando em segundo plano...')
-            ->assertDispatched('toast', message: 'Sincronização do Instagram iniciada em segundo plano. Suas fotos aparecerão em instantes.');
+            ->assertSee('Atualizando fotos...')
+            ->assertDispatched('toast', message: 'Atualização das fotos do Instagram iniciada! Elas aparecerão automaticamente em instantes.');
 
         // Double click while pending must NOT enqueue duplicate job
         $component
             ->call('syncInstagramFeed')
-            ->assertDispatched('toast', message: 'Uma sincronização do Instagram já está em andamento. Aguarde alguns instantes.');
+            ->assertDispatched('toast', message: 'Uma atualização do Instagram já está em andamento. Aguarde alguns instantes.');
 
         Queue::assertPushed(SyncVendorInstagramPortfolioJob::class, 1);
 
@@ -688,7 +688,7 @@ class VendorPortfolioTest extends TestCase
             ->assertSet('instagramSyncPending', false)
             ->assertDontSeeHtml('wire:poll')
             ->assertDispatched('portfolio-items-updated')
-            ->assertDispatched('toast', message: 'Feed do Instagram atualizado com sucesso!');
+            ->assertDispatched('toast', message: 'Fotos do Instagram atualizadas com sucesso!');
 
         // Re-render when idle does not emit wire:poll or extra portfolio queries
         $queries = [];

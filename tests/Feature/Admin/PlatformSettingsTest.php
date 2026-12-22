@@ -55,7 +55,7 @@ class PlatformSettingsTest extends TestCase
             ->get('/admin/configuracoes')
             ->assertOk()
             ->assertSee('Configurações Globais da Plataforma')
-            ->assertSee('Paywall das Inspirações do Pinterest');
+            ->assertSee('Cobrança nas Inspirações do Pinterest');
     }
 
     public function test_admin_can_toggle_pinterest_paywall_and_update_platform_settings(): void
@@ -67,7 +67,7 @@ class PlatformSettingsTest extends TestCase
             ->assertDontSee('Desativado (Padrão MVP)')
             ->call('togglePinterestPaywall')
             ->assertSet('paywall_pinterest_inspirations_enabled', true)
-            ->assertDispatched('toast', message: 'Paywall de inspirações do Pinterest ativado.');
+            ->assertDispatched('toast', message: 'Cobrança nas inspirações do Pinterest ativada.');
 
         $this->assertTrue(PlatformSetting::current()->paywall_pinterest_inspirations_enabled);
 
@@ -198,11 +198,11 @@ class PlatformSettingsTest extends TestCase
 
         $this->get(route('admin.settings'))
             ->assertOk()
-            ->assertSee('Beta: Banner Principal & Destaque Regional da Vitrine')
-            ->assertSee('Beta • Oculto em Produção')
+            ->assertSee('Banner Principal & Destaque Regional da Vitrine')
+            ->assertSee('Em preparação • Oculto no site')
             ->assertSee('Liberar na Vitrine')
-            ->assertSee('Beta (Oculto)')
-            ->assertSee('Beta (Oculto na Vitrine)')
+            ->assertSee('Em preparação (Oculto)')
+            ->assertSee('Em preparação (Oculto na Vitrine)')
             ->assertSeeLivewire(BannerCyclesManager::class);
 
         $settingsComponent = Livewire::test(PlatformSettings::class)
@@ -210,7 +210,7 @@ class PlatformSettingsTest extends TestCase
             ->call('toggleBetaShowcaseHighlights')
             ->assertSet('beta_showcase_highlights_enabled', true)
             ->assertSee('Ativo na Vitrine')
-            ->assertSee('Ocultar (Voltar para Beta)')
+            ->assertSee('Ocultar da Vitrine')
             ->assertDispatched('beta-showcase-highlights-toggled')
             ->assertDispatched('toast', message: 'Banner Principal e Destaque Regional liberados na Vitrine!');
 
@@ -224,22 +224,22 @@ class PlatformSettingsTest extends TestCase
 
         // BannerCyclesManager reacts to toggle event and removes beta-hidden badge
         Livewire::test(BannerCyclesManager::class)
-            ->assertDontSee('Beta (Oculto na Vitrine)')
+            ->assertDontSee('Em preparação (Oculto na Vitrine)')
             ->dispatch('beta-showcase-highlights-toggled')
-            ->assertDontSee('Beta (Oculto na Vitrine)');
+            ->assertDontSee('Em preparação (Oculto na Vitrine)');
 
         // Toggle back OFF
         $settingsComponent
             ->call('toggleBetaShowcaseHighlights')
             ->assertSet('beta_showcase_highlights_enabled', false)
-            ->assertSee('Beta • Oculto em Produção')
+            ->assertSee('Em preparação • Oculto no site')
             ->assertDispatched('beta-showcase-highlights-toggled')
-            ->assertDispatched('toast', message: 'Banner Principal e Destaque Regional ocultados (modo Beta).');
+            ->assertDispatched('toast', message: 'Banner Principal e Destaque Regional ocultados da Vitrine.');
 
         Feature::flushCache();
         $this->assertFalse(BetaShowcaseHighlights::isEnabled());
 
         Livewire::test(BannerCyclesManager::class)
-            ->assertSee('Beta (Oculto na Vitrine)');
+            ->assertSee('Em preparação (Oculto na Vitrine)');
     }
 }

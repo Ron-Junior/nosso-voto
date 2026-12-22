@@ -198,7 +198,7 @@ class VendorProfileModal extends Component
             'city.in' => 'Selecione uma cidade válida para o estado escolhido.',
             'service_regions.*.in' => 'Selecione apenas regiões de atendimento válidas.',
             'preferred_contact_channel.in' => 'Selecione um canal preferido válido.',
-            'cover_image_url.url' => 'Informe uma URL válida para a imagem de capa.',
+            'cover_image_url.url' => 'Informe um link válido para a imagem de capa.',
         ]);
 
         $sanitizedRegions = BrazilRegions::sanitizeSlugs($validated['service_regions'] ?? []);

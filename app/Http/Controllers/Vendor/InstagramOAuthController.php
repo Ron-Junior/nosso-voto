@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers\Vendor;
 
+use App\Exceptions\InstagramAccountAlreadyVerifiedException;
 use App\Http\Controllers\Controller;
 use App\Jobs\SyncVendorInstagramPortfolioJob;
 use App\Services\InstagramSyncService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -42,9 +44,14 @@ class InstagramOAuthController extends Controller
                 route('vendor.instagram.callback'),
             );
         } catch (Throwable $exception) {
+            Log::warning('Instagram authorization redirect failed', [
+                'vendor_profile_id' => $profile->id,
+                'error' => $exception->getMessage(),
+            ]);
+
             return redirect()
                 ->route('vendor.dashboard', ['aba' => 'portfolio'])
-                ->with('status', $exception->getMessage() ?: 'Não foi possível iniciar a conexão com o Instagram.');
+                ->with('status', 'Não foi possível iniciar a conexão com o Instagram agora. Tente novamente em instantes.');
         }
 
         return redirect()->away($authorizationUrl);
@@ -93,10 +100,19 @@ class InstagramOAuthController extends Controller
                 $code,
                 route('vendor.instagram.callback'),
             );
-        } catch (Throwable $exception) {
+        } catch (InstagramAccountAlreadyVerifiedException $exception) {
             return redirect()
                 ->route('vendor.dashboard', ['aba' => 'portfolio'])
-                ->with('status', $exception->getMessage() ?: 'Falha ao autenticar com o Instagram.');
+                ->with('status', $exception->getMessage());
+        } catch (Throwable $exception) {
+            Log::warning('Instagram OAuth callback failed', [
+                'vendor_profile_id' => $profile->id,
+                'error' => $exception->getMessage(),
+            ]);
+
+            return redirect()
+                ->route('vendor.dashboard', ['aba' => 'portfolio'])
+                ->with('status', 'Não foi possível conectar sua conta do Instagram agora. Tente novamente em instantes.');
         }
 
         Cache::put(
@@ -112,6 +128,6 @@ class InstagramOAuthController extends Controller
 
         return redirect()
             ->route('vendor.dashboard', ['aba' => 'portfolio'])
-            ->with('status', 'Instagram conectado com sucesso! Seu portfólio está sendo sincronizado em segundo plano.');
+            ->with('status', 'Instagram conectado com sucesso! Suas fotos estão sendo importadas automaticamente.');
     }
 }

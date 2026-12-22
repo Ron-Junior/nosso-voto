@@ -51,7 +51,7 @@
             </span>
             @if (! $showcaseHighlightsEnabled)
                 <span class="inline-flex items-center rounded-full bg-[#F9EBE6] px-2.5 py-0.5 text-[11px] font-semibold text-[#C25E38]">
-                    Beta (Oculto na Vitrine)
+                    Em preparação (Oculto na Vitrine)
                 </span>
             @endif
         </div>
@@ -63,7 +63,7 @@
         </p>
         @if (! $showcaseHighlightsEnabled)
             <p class="text-xs font-medium text-[#C25E38]">
-                Os ciclos podem ser configurados previamente, mas só serão exibidos na vitrine pública após ativar a flag Beta acima.
+                Os ciclos podem ser configurados previamente, mas só aparecerão na vitrine pública após liberar este recurso acima.
             </p>
         @endif
     </div>

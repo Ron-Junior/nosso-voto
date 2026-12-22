@@ -124,7 +124,7 @@ class VendorVerificationService
         $cardToken = trim((string) ($cardPayload['card_token'] ?? ''));
 
         if ($cardToken === '' || preg_match('/^\d{13,19}$/', $cardToken) === 1) {
-            throw new InvalidArgumentException('Token de cartão inválido. Utilize a tokenização segura do navegador.');
+            throw new InvalidArgumentException('Não foi possível validar os dados do cartão. Tente novamente.');
         }
 
         $cpfDigits = CpfValidator::digits((string) ($cardPayload['payer_cpf'] ?? ''));
@@ -369,7 +369,7 @@ class VendorVerificationService
     {
         foreach (self::FORBIDDEN_CARD_KEYS as $forbiddenKey) {
             if (array_key_exists($forbiddenKey, $payload)) {
-                throw new InvalidArgumentException('Por segurança, os dados do cartão devem ser tokenizados no navegador antes do envio.');
+                throw new InvalidArgumentException('Por segurança, os dados do cartão são protegidos automaticamente antes do envio.');
             }
         }
     }

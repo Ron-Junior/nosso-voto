@@ -120,11 +120,11 @@ class ExtensionInspirationController extends Controller
             'categories.required' => 'Escolha pelo menos uma categoria para a inspiração.',
             'categories.array' => 'Escolha pelo menos uma categoria válida.',
             'categories.min' => 'Escolha pelo menos uma categoria para a inspiração.',
-            'categories.*.in' => 'Categoria inválida. Use uma das opções: '.implode(', ', PinterestInspiration::CATEGORIES).'.',
-            'type.in' => 'Tipo inválido. Use pin ou board.',
-            'pinterest_url.required' => 'Informe a URL do Pin ou Pasta do Pinterest.',
-            'pinterest_url.url' => 'Informe uma URL válida do Pinterest.',
-            'image_url.url' => 'Informe uma URL de imagem válida.',
+            'categories.*.in' => 'Categoria inválida. Escolha entre: '.implode(', ', PinterestInspiration::categoryLabels()).'.',
+            'type.in' => 'Tipo inválido. Escolha entre Pin ou Pasta.',
+            'pinterest_url.required' => 'Informe o link da referência ou pasta do Pinterest.',
+            'pinterest_url.url' => 'Informe um link válido do Pinterest.',
+            'image_url.url' => 'Informe um link de imagem válido.',
         ]);
 
         if ($validator->fails()) {
@@ -233,7 +233,7 @@ class ExtensionInspirationController extends Controller
             'categories.required' => 'Escolha pelo menos uma categoria para a inspiração.',
             'categories.array' => 'Escolha pelo menos uma categoria válida.',
             'categories.min' => 'Escolha pelo menos uma categoria para a inspiração.',
-            'categories.*.in' => 'Categoria inválida. Use uma das opções: '.implode(', ', PinterestInspiration::CATEGORIES).'.',
+            'categories.*.in' => 'Categoria inválida. Escolha entre: '.implode(', ', PinterestInspiration::categoryLabels()).'.',
         ]);
 
         if ($validator->fails()) {

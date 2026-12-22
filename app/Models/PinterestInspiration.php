@@ -285,7 +285,7 @@ class PinterestInspiration extends Model
         return [
             self::SOURCE_WEB => 'Painel Web',
             self::SOURCE_CHROME_EXTENSION => 'Extensão Chrome',
-            self::SOURCE_PWA_SHARE => 'PWA Celular',
+            self::SOURCE_PWA_SHARE => 'Atalho no Celular',
         ];
     }
 

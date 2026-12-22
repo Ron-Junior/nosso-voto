@@ -29,7 +29,7 @@
             <x-ui.stat-card label="Perfil Verificado Isento"
                             :value="$metrics['verifiedExemptVendors']"
                             accent="terracotta"
-                            hint="OAuth IG continua obrigatório" />
+                            hint="Conexão oficial com o Instagram continua obrigatória" />
             <x-ui.stat-card label="Expirando em 7 Dias"
                             :value="$metrics['expiringSoonVendors']"
                             hint="Cortesias temporárias" />

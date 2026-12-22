@@ -39,7 +39,7 @@ class SimulatedPaymentGateway implements PaymentGatewayInterface, VendorBillingG
         $cardToken = trim((string) ($payload['card_token'] ?? ''));
 
         if ($cardToken === '' || preg_match('/^\d{13,19}$/', $cardToken) === 1) {
-            throw new InvalidArgumentException('Token de cartão inválido.');
+            throw new InvalidArgumentException('Não foi possível validar os dados do cartão. Tente novamente.');
         }
 
         $installments = max(1, (int) ($payload['installments'] ?? 1));
@@ -143,7 +143,7 @@ class SimulatedPaymentGateway implements PaymentGatewayInterface, VendorBillingG
         $cardToken = trim((string) ($payload['card_token'] ?? ''));
 
         if ($cardToken === '' || preg_match('/^\d{13,19}$/', $cardToken) === 1) {
-            throw new InvalidArgumentException('Token de cartão inválido.');
+            throw new InvalidArgumentException('Não foi possível validar os dados do cartão. Tente novamente.');
         }
 
         $cpfDigits = CpfValidator::digits((string) ($payload['payer_cpf'] ?? ''));

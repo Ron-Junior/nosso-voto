@@ -65,8 +65,8 @@ class PlatformSettings extends Component
         ]);
 
         $message = $this->paywall_pinterest_inspirations_enabled
-            ? 'Paywall de inspirações do Pinterest ativado.'
-            : 'Paywall de inspirações do Pinterest desativado (acesso livre no MVP).';
+            ? 'Cobrança nas inspirações do Pinterest ativada.'
+            : 'Cobrança nas inspirações do Pinterest desativada (acesso livre).';
 
         $this->dispatch('toast', message: $message);
     }
@@ -78,7 +78,7 @@ class PlatformSettings extends Component
         if (BetaShowcaseHighlights::isEnabled()) {
             BetaShowcaseHighlights::deactivate();
             $this->beta_showcase_highlights_enabled = false;
-            $message = 'Banner Principal e Destaque Regional ocultados (modo Beta).';
+            $message = 'Banner Principal e Destaque Regional ocultados da Vitrine.';
         } else {
             BetaShowcaseHighlights::activate();
             $this->beta_showcase_highlights_enabled = true;

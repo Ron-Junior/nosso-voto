@@ -281,7 +281,7 @@
                                            class="w-full rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-4 py-2.5 min-h-[44px] text-sm text-[#2C2523] focus:border-[#C25E38] focus:outline-none">
                                     @if ($officialInstagramHandle !== null)
                                         <p class="mt-1 text-xs text-[#5A8F7B]">
-                                            Conta verificada via OAuth: <strong>{{ $officialInstagramHandle }}</strong> (prioridade na Vitrine).
+                                            Conta oficial conectada: <strong>{{ $officialInstagramHandle }}</strong> (prioridade na Vitrine).
                                         </p>
                                     @endif
                                     @error('instagram')
@@ -323,7 +323,7 @@
 
                         <div class="sm:col-span-2">
                             <label for="profile_cover_image_url" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                                URL da Imagem de Capa (opcional)
+                                Link da Imagem de Capa (opcional)
                             </label>
                             <input id="profile_cover_image_url"
                                    type="url"

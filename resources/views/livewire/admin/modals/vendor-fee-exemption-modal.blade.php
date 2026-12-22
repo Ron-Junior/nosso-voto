@@ -59,7 +59,7 @@
                             <span class="block text-sm font-medium text-[#2C2523]">{{ $typeLabel }}</span>
                             @if ($typeKey === \App\Models\VendorFeeExemption::TYPE_VERIFIED_PORTFOLIO)
                                 <span class="block text-[11px] text-[#6E625F]">
-                                    Dispensa apenas a assinatura mensal. OAuth do Instagram continua obrigatório para selo e portfólio.
+                                    Dispensa apenas a assinatura mensal. A conexão oficial com o Instagram continua obrigatória para selo e portfólio.
                                 </span>
                             @elseif ($typeKey === \App\Models\VendorFeeExemption::TYPE_REGIONAL_HIGHLIGHT)
                                 <span class="block text-[11px] text-[#6E625F]">
@@ -71,7 +71,7 @@
                                 </span>
                             @elseif ($typeKey === \App\Models\VendorFeeExemption::TYPE_PINTEREST_PAYWALL)
                                 <span class="block text-[11px] text-[#6E625F]">
-                                    Libera moodboards vinculados a este perfil mesmo com o paywall global ligado.
+                                    Libera o mural de inspirações vinculado a este perfil mesmo com a cobrança de acesso ativada.
                                 </span>
                             @endif
                         </span>
@@ -88,7 +88,7 @@
         <div x-cloak
              x-show="selected.includes('verified_portfolio')"
              class="rounded-xl border border-[#C25E38]/30 bg-[#F9EBE6]/70 px-4 py-3 text-xs text-[#2C2523]">
-            <strong>Lembrete:</strong> A isenção de <em>Perfil Verificado &amp; Portfólio</em> substitui apenas o pagamento mensal. O fornecedor continuará precisando conectar o Instagram via OAuth oficial para exibir o selo Verificado, o @ oficial e a galeria.
+            <strong>Lembrete:</strong> A isenção de <em>Perfil Verificado &amp; Portfólio</em> substitui apenas o pagamento mensal. O fornecedor continuará precisando fazer a conexão oficial com o Instagram para exibir o selo Verificado, o @ oficial e a galeria.
         </div>
 
         {{-- Validade opcional --}}

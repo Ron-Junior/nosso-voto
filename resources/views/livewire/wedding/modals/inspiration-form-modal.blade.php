@@ -69,7 +69,7 @@
         <div class="sm:col-span-2">
             <x-ui.input id="inspiration_image_url"
                         type="url"
-                        label="URL da Imagem de Capa (opcional)"
+                        label="Link da Imagem de Capa (opcional)"
                         wire:model="image_url"
                         placeholder="https://i.pinimg.com/736x/..." />
         </div>

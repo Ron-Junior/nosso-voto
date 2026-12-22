@@ -14,6 +14,7 @@ use App\Services\Payments\PaymentGatewayInterface;
 use App\Services\Payments\PaymentStatusMessageTranslator;
 use App\Support\CpfValidator;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
@@ -272,7 +273,7 @@ class GiftCheckoutModal extends Component
 
         foreach (self::FORBIDDEN_CARD_KEYS as $forbiddenKey) {
             if (array_key_exists($forbiddenKey, $payload)) {
-                $this->addError('card_token', 'Por segurança, os dados do cartão devem ser tokenizados no navegador antes do envio.');
+                $this->addError('card_token', 'Por segurança, os dados do cartão são protegidos automaticamente antes do envio.');
 
                 return;
             }
@@ -281,7 +282,7 @@ class GiftCheckoutModal extends Component
         $rawToken = trim((string) ($payload['card_token'] ?? ''));
 
         if ($rawToken !== '' && preg_match('/^\d{13,19}$/', $rawToken) === 1) {
-            $this->addError('card_token', 'Token de cartão inválido. Utilize a tokenização segura do navegador.');
+            $this->addError('card_token', 'Não foi possível validar os dados do cartão. Tente novamente.');
 
             return;
         }
@@ -335,7 +336,7 @@ class GiftCheckoutModal extends Component
             'payer_email.required' => 'Informe um e-mail válido para o pagamento no cartão.',
             'payer_email.email' => 'Informe um e-mail válido.',
             'payer_cpf.required' => 'Informe o CPF do titular ou comprador.',
-            'card_token.required' => 'Não foi possível validar o token do cartão. Tente novamente.',
+            'card_token.required' => 'Não foi possível validar os dados do cartão. Tente novamente.',
             'installments.max' => "Este presente permite parcelamento em até {$maxInstallments}x.",
             'card_last_four.regex' => 'Os últimos dígitos do cartão são inválidos.',
         ]);
@@ -404,6 +405,10 @@ class GiftCheckoutModal extends Component
 
             $updatedPurchase = $giftWalletService->applyPaymentResult($purchase, $result);
         } catch (PaymentGatewayException|InvalidArgumentException $exception) {
+            Log::warning('Gift card payment failed', [
+                'gift_purchase_id' => $purchase->id,
+                'error' => $exception->getMessage(),
+            ]);
             $giftWalletService->markPurchaseFailed($purchase, 'error', $exception->getMessage());
             $this->failureMessage = 'Não foi possível processar seu cartão no momento. Você pode tentar novamente ou concluir via Pix.';
             $this->checkoutStep = 'failed';
@@ -533,7 +538,12 @@ class GiftCheckoutModal extends Component
             $this->addError('checkout', $exception->getMessage());
 
             return;
-        } catch (PaymentGatewayException) {
+        } catch (PaymentGatewayException $exception) {
+            Log::warning('Gift Pix creation failed', [
+                'wedding_id' => $wedding->id,
+                'gift_item_id' => $item->id,
+                'error' => $exception->getMessage(),
+            ]);
             $this->addError('checkout', 'Não foi possível gerar o código Pix agora. Tente novamente em instantes.');
 
             return;

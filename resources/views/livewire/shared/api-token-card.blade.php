@@ -12,8 +12,8 @@
         <div class="flex flex-wrap items-center gap-2 shrink-0">
             @if ($showCopyButton)
                 <x-ui.copy-button :value="$apiToken"
-                                  label="Copiar Token"
-                                  toast-message="Token de API copiado para a área de transferência." />
+                                  label="Copiar Código"
+                                  toast-message="Código copiado para a área de transferência." />
             @endif
 
             <x-ui.button type="button"
@@ -21,7 +21,7 @@
                          wire:click="regenerateToken"
                          wire:target="regenerateToken"
                          loading-text="Gerando...">
-                Gerar Novo Token
+                Gerar Novo Código
             </x-ui.button>
         </div>
     </div>

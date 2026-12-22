@@ -69,7 +69,7 @@ class PinterestBoard extends Component
         $inspiration = $wedding->pinterestInspirations()->findOrFail($inspirationId);
         $inspiration->delete();
 
-        $this->dispatch('toast', message: 'Inspiração removida do moodboard.');
+        $this->dispatch('toast', message: 'Inspiração removida com sucesso.');
     }
 
     public function toggleVendorPinterestAuthorization(int $vendorId): void

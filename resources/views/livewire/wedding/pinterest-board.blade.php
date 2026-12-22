@@ -8,7 +8,7 @@
         <div class="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
             <div class="space-y-1.5">
                 <p class="text-xs font-semibold uppercase tracking-wider text-[#C25E38]">
-                    Moodboard Segmentado • Pinterest
+                    Mural de Inspirações • Pinterest
                 </p>
                 <h1 class="font-serif text-2xl sm:text-3xl font-semibold text-[#2C2523]">
                     Inspirações do Pinterest
@@ -22,7 +22,7 @@
                 <a href="{{ route('inspirations.pwa-share') }}"
                    wire:navigate
                    class="inline-flex items-center justify-center rounded-xl border border-[#C25E38] bg-[#F9EBE6] px-4 py-2.5 min-h-[44px] text-sm font-semibold text-[#C25E38] hover:bg-[#C25E38] hover:text-white transition-colors">
-                    Captura Rápida (PWA)
+                    Atalho no Celular
                 </a>
                 <a href="{{ route('dashboard') }}"
                    wire:navigate
@@ -192,7 +192,7 @@
 
                                 <button type="button"
                                         wire:click="deleteInspiration({{ $inspiration->id }})"
-                                        wire:confirm="Remover esta inspiração do moodboard?"
+                                        wire:confirm="Remover esta inspiração do seu mural?"
                                         wire:loading.attr="disabled"
                                         wire:target="deleteInspiration({{ $inspiration->id }})"
                                         class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-3.5 py-2 min-h-[44px] text-xs font-medium text-red-700 hover:bg-red-50 hover:border-red-300 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait">
@@ -220,13 +220,13 @@
                     Compartilhamento por Especialidade
                 </h2>
                 <p class="text-sm text-[#6E625F]">
-                    Cada profissional acessa apenas as referências da sua especialidade pelo link exclusivo em <code class="font-mono text-xs text-[#2C2523]">/acesso/profissional/{token}</code>. A Cerimonialista visualiza todas as 10 categorias em uma aba dedicada.
+                    Cada profissional acessa apenas as referências da sua especialidade pelo link exclusivo de convite. A Cerimonialista visualiza todas as 10 categorias em uma aba dedicada.
                 </p>
             </div>
 
             @if ($specialtyVendors->isEmpty())
                 <div class="rounded-xl border border-dashed border-[#EAE0DA] bg-[#FBF9F7] p-5 text-sm text-[#6E625F]">
-                    Cadastre um fornecedor nas categorias <strong class="font-medium text-[#2C2523]">Decoração</strong>, <strong class="font-medium text-[#2C2523]">Maquiagem</strong>, <strong class="font-medium text-[#2C2523]">Penteado</strong>, <strong class="font-medium text-[#2C2523]">Fotografia &amp; Vídeo</strong>, <strong class="font-medium text-[#2C2523]">Espaço &amp; Recepção</strong> ou <strong class="font-medium text-[#2C2523]">Cerimonialista</strong> no <a href="{{ route('dashboard') }}" wire:navigate class="font-semibold text-[#C25E38] underline">Painel dos Noivos</a> para gerar o link exclusivo do moodboard.
+                    Cadastre um fornecedor nas categorias <strong class="font-medium text-[#2C2523]">Decoração</strong>, <strong class="font-medium text-[#2C2523]">Maquiagem</strong>, <strong class="font-medium text-[#2C2523]">Penteado</strong>, <strong class="font-medium text-[#2C2523]">Fotografia &amp; Vídeo</strong>, <strong class="font-medium text-[#2C2523]">Espaço &amp; Recepção</strong> ou <strong class="font-medium text-[#2C2523]">Cerimonialista</strong> no <a href="{{ route('dashboard') }}" wire:navigate class="font-semibold text-[#C25E38] underline">Painel dos Noivos</a> para gerar o link exclusivo das inspirações.
                 </div>
             @else
                 <div class="space-y-3">
@@ -256,7 +256,7 @@
                                             </span>
                                         @else
                                             <span class="inline-flex items-center rounded-lg bg-[#FFFFFF] border border-[#EAE0DA] px-2.5 py-1 text-xs font-medium text-[#6E625F]">
-                                                {{ $vendor->has_paid_pinterest_unlock ? 'Desbloqueio pago ativo' : 'Paywall ativo para desbloqueio' }}
+                                                {{ $vendor->has_paid_pinterest_unlock ? 'Desbloqueio pago ativo' : 'Cobrança de acesso ativa' }}
                                             </span>
                                         @endif
                                     @endif
@@ -298,42 +298,42 @@
         </section>
     @endisland
 
-    {{-- Chrome Extension MV3 & PWA Instructions --}}
+    {{-- Chrome Extension & Mobile Shortcut Instructions --}}
     <section id="extensao-chrome" class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-sm space-y-5">
         <div>
             <p class="text-xs font-semibold uppercase tracking-wider text-[#C25E38]">
-                Captura em 1 Clique • Extensão Chrome MV3 &amp; Celular PWA
+                Captura em 1 Clique • Google Chrome e Celular
             </p>
             <h2 class="font-serif text-xl font-semibold text-[#2C2523]">
                 Extensão do Chrome e Captura pelo Celular
             </h2>
             <p class="text-sm text-[#6E625F]">
-                A extensão do Google Chrome (<code class="font-mono text-xs text-[#2C2523]">chrome-extension/</code>) usa automaticamente sua sessão conectada no Nosso Voto — sem precisar copiar tokens — e mantém seus pins de <code class="font-mono text-xs text-[#2C2523]">pinterest.com</code> e <code class="font-mono text-xs text-[#2C2523]">pinterest.com.br</code> sincronizados em tempo real.
+                A extensão do Google Chrome usa automaticamente sua conta conectada no Nosso Voto e mantém suas referências do Pinterest sempre atualizadas.
             </p>
         </div>
 
         <div class="grid gap-4 md:grid-cols-2">
             <div class="rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] p-4 space-y-2">
                 <h3 class="font-serif text-base font-semibold text-[#2C2523]">
-                    Como usar a Extensão Chrome (Manifest V3)
+                    Como usar a Extensão do Google Chrome
                 </h3>
                 <ol class="list-decimal list-inside space-y-1.5 text-sm text-[#6E625F]">
-                    <li>Abra <code class="font-mono text-xs text-[#2C2523]">chrome://extensions</code> no Google Chrome e ative o <strong class="font-medium text-[#2C2523]">Modo do desenvolvedor</strong>.</li>
-                    <li>Clique em <strong class="font-medium text-[#2C2523]">Carregar sem compactação</strong> e selecione a pasta <code class="font-mono text-xs text-[#2C2523]">chrome-extension/</code>.</li>
-                    <li>Mantenha sua conta logada no <strong class="font-medium text-[#2C2523]">Nosso Voto</strong> neste navegador (<code class="font-mono text-xs text-[#2C2523]">{{ url('/') }}</code>) — a extensão reconhece e sincroniza sua sessão automaticamente.</li>
-                    <li>No Pinterest, clique em <strong class="font-medium text-[#2C2523]">&ldquo;Salvar no Nosso Voto&rdquo;</strong> para guardar um Pin ou Pasta; itens já salvos exibem <strong class="font-medium text-[#2C2523]">&ldquo;✓ Salvo • Remover&rdquo;</strong> para exclusão em 1 clique.</li>
+                    <li>Instale e ative a extensão do <strong class="font-medium text-[#2C2523]">Nosso Voto</strong> no seu Google Chrome.</li>
+                    <li>Mantenha sua conta conectada no <strong class="font-medium text-[#2C2523]">Nosso Voto</strong> neste navegador — a extensão reconhece sua conta automaticamente.</li>
+                    <li>No Pinterest, clique em <strong class="font-medium text-[#2C2523]">&ldquo;Salvar no Nosso Voto&rdquo;</strong> para guardar uma referência ou pasta.</li>
+                    <li>Itens já salvos exibem <strong class="font-medium text-[#2C2523]">&ldquo;✓ Salvo • Remover&rdquo;</strong> para você remover com 1 clique quando quiser.</li>
                 </ol>
             </div>
 
             <div class="rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] p-4 space-y-2">
                 <h3 class="font-serif text-base font-semibold text-[#2C2523]">
-                    Como salvar pelo app Pinterest no Celular (PWA)
+                    Como salvar pelo aplicativo do Pinterest no Celular
                 </h3>
                 <ol class="list-decimal list-inside space-y-1.5 text-sm text-[#6E625F]">
-                    <li>Instale o <strong class="font-medium text-[#2C2523]">Nosso Voto</strong> na tela inicial pelo navegador do celular (PWA).</li>
-                    <li>No app oficial do Pinterest, toque em <strong class="font-medium text-[#2C2523]">Compartilhar</strong> em qualquer Pin ou Pasta.</li>
-                    <li>Escolha <strong class="font-medium text-[#2C2523]">Nosso Voto</strong> para abrir <code class="font-mono text-xs text-[#2C2523]">/compartilhar-pin</code> com o link já extraído.</li>
-                    <li>Toque em qualquer uma das <strong class="font-medium text-[#2C2523]">10 categorias do casamento</strong> (de Decoração e Fotografia a Vestido, Buquê e Alianças) para salvar em 1 toque.</li>
+                    <li>Adicione o <strong class="font-medium text-[#2C2523]">Nosso Voto</strong> à tela inicial pelo navegador do celular.</li>
+                    <li>No aplicativo do Pinterest, toque em <strong class="font-medium text-[#2C2523]">Compartilhar</strong> em qualquer referência ou pasta.</li>
+                    <li>Escolha <strong class="font-medium text-[#2C2523]">Nosso Voto</strong> para abrir a tela de salvamento com o link já preenchido.</li>
+                    <li>Toque em uma ou mais das <strong class="font-medium text-[#2C2523]">10 categorias do casamento</strong> (de Decoração e Fotografia a Vestido, Buquê e Alianças) para salvar.</li>
                 </ol>
             </div>
         </div>

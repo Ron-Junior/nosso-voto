@@ -96,7 +96,7 @@ Route::middleware('auth')->group(function () {
 
         $request->user()->regenerateApiToken();
 
-        return back()->with('status', 'Novo token de integração gerado com sucesso.');
+        return back()->with('status', 'Novo código de conexão gerado com sucesso.');
     })->name('api-token.regenerate');
 
     Route::get('/admin/configuracoes', PlatformSettings::class)

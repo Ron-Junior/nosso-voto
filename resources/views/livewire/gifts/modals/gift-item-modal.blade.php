@@ -78,7 +78,7 @@
 
     <x-ui.input id="gift_image_url"
                 type="url"
-                label="URL da Foto (opcional)"
+                label="Link da Foto (opcional)"
                 wire:model="image_url"
                 placeholder="https://..." />
 

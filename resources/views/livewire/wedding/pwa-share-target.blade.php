@@ -2,13 +2,13 @@
     <section class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-6 shadow-sm space-y-5">
         <div class="space-y-1.5">
             <p class="text-xs font-semibold uppercase tracking-wider text-[#C25E38]">
-                PWA Web Share Target
+                Atalho no Celular
             </p>
             <h1 class="font-serif text-2xl font-semibold text-[#2C2523]">
-                Salvar Pin do Celular
+                Salvar Inspiração pelo Celular
             </h1>
             <p class="text-sm text-[#6E625F]">
-                Confira o link extraído do app do Pinterest, marque uma ou mais áreas do casamento e salve no seu moodboard.
+                Confira o link do Pinterest, marque uma ou mais áreas do casamento e salve no seu mural de inspirações.
             </p>
         </div>
 
@@ -145,7 +145,7 @@
 
             <div>
                 <label for="pwa_image_url" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                    URL da Imagem de Capa (opcional — preenchida em segundo plano)
+                    Link da Imagem de Capa (opcional — carregada automaticamente)
                 </label>
                 <input id="pwa_image_url"
                        type="url"
@@ -186,7 +186,7 @@
                 <a href="{{ route('inspirations.index') }}"
                    wire:navigate
                    class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-5 py-3 min-h-[48px] text-sm font-medium text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors">
-                    Ver Moodboard
+                    Ver Inspirações
                 </a>
             </div>
         </form>
@@ -208,7 +208,7 @@
                     @endif
                     <div class="space-y-0.5 min-w-0">
                         <p class="text-xs font-semibold uppercase tracking-wider text-[#5A8F7B]">
-                            Último pin salvo • {{ $savedInspiration->categoriesSummaryLabel() }}
+                            Última inspiração salva • {{ $savedInspiration->categoriesSummaryLabel() }}
                         </p>
                         <p class="text-sm font-semibold text-[#2C2523] truncate">
                             {{ $savedInspiration->title }}
@@ -222,7 +222,7 @@
                 <a href="{{ route('inspirations.index') }}"
                    wire:navigate
                    class="inline-flex items-center justify-center rounded-xl bg-[#5A8F7B] px-4 py-2 min-h-[44px] text-xs font-semibold text-white shrink-0">
-                    Abrir Moodboard
+                    Abrir Inspirações
                 </a>
             </div>
         @endif

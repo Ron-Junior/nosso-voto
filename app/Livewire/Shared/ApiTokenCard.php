@@ -10,10 +10,10 @@ use Livewire\Component;
 class ApiTokenCard extends Component
 {
     #[Locked]
-    public string $title = 'Token de Integração (Extensão Chrome & API)';
+    public string $title = 'Código de Conexão';
 
     #[Locked]
-    public string $description = 'Utilize este token exclusivo para autenticar a extensão do Chrome e integrações externas.';
+    public string $description = 'Use este código exclusivo para conectar sua conta em aplicativos autorizados.';
 
     #[Locked]
     public bool $showCopyButton = false;
@@ -26,7 +26,7 @@ class ApiTokenCard extends Component
 
         $user->regenerateApiToken();
 
-        $this->dispatch('toast', message: 'Novo token de integração gerado com sucesso.');
+        $this->dispatch('toast', message: 'Novo código de conexão gerado com sucesso.');
     }
 
     public function render(): View
