@@ -302,7 +302,7 @@ class VendorProfileModal extends Component
     {
         $user = Auth::user();
 
-        if ($user === null || ! ($user->isVendor() || $user->isAdmin())) {
+        if ($user === null || ! $user->isVendor()) {
             return null;
         }
 
@@ -311,6 +311,8 @@ class VendorProfileModal extends Component
 
     public function render(): View
     {
+        $this->authorizeVendorAccess();
+
         $selectedRegionLabels = [];
 
         if ($this->showProfileModal) {
@@ -332,7 +334,7 @@ class VendorProfileModal extends Component
     {
         $user = Auth::user();
 
-        abort_unless($user !== null && ($user->isVendor() || $user->isAdmin()), 403);
+        abort_unless($user !== null && $user->isVendor(), 403);
 
         return $user;
     }

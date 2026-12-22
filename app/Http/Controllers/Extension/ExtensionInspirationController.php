@@ -306,7 +306,7 @@ class ExtensionInspirationController extends Controller
 
     private function canUseExtension(User $user): bool
     {
-        return $user->isCouple() || $user->isAdmin();
+        return $user->isCouple();
     }
 
     /**

@@ -29,6 +29,8 @@ class UserPanel extends Component
 
     public function mount(): void
     {
+        abort_unless(Auth::user()?->isVendor(), 403);
+
         if (! in_array($this->activeTab, ['overview', 'portfolio'], true)) {
             $this->activeTab = 'overview';
         }
@@ -36,6 +38,8 @@ class UserPanel extends Component
 
     public function setActiveTab(string $tab): void
     {
+        $this->authorizeVendorAccess();
+
         if (in_array($tab, ['overview', 'portfolio'], true)) {
             $this->activeTab = $tab;
         }
@@ -188,11 +192,11 @@ class UserPanel extends Component
     public function render(): View
     {
         $user = Auth::user();
-        abort_unless($user !== null, 403);
+        abort_unless($user !== null && $user->isVendor(), 403);
 
         $isVendorArea = $this->canManageVendorArea($user);
-        $vendorProfile = $isVendorArea ? $this->vendorProfile : null;
-        $needsSettings = ! $isVendorArea || $this->activeTab === 'overview';
+        $vendorProfile = $this->vendorProfile;
+        $needsSettings = $this->activeTab === 'overview';
 
         return view('livewire.dashboard.user-panel', [
             'user' => $user,
@@ -205,7 +209,7 @@ class UserPanel extends Component
 
     protected function canManageVendorArea(User $user): bool
     {
-        return $user->isVendor() || $user->isAdmin();
+        return $user->isVendor();
     }
 
     protected function authorizeVendorAccess(): User

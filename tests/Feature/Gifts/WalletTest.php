@@ -21,7 +21,7 @@ class WalletTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_gifts_wallet_route_is_accessible_only_by_couple_and_admin(): void
+    public function test_gifts_wallet_route_is_accessible_only_by_couple(): void
     {
         $this->get('/presentes')->assertRedirect('/login');
 
@@ -38,7 +38,7 @@ class WalletTest extends TestCase
             ->assertDontSee('Sem mensalidades');
 
         $admin = User::factory()->admin()->create();
-        $this->actingAs($admin)->get('/presentes')->assertOk();
+        $this->actingAs($admin)->get('/presentes')->assertForbidden();
     }
 
     public function test_couple_must_acknowledge_automatic_fee_and_sees_live_net_simulation(): void

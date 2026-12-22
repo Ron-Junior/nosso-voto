@@ -153,7 +153,7 @@ class VendorShowcase extends Component
     public function applyCoupleRegion(): void
     {
         $user = Auth::user();
-        $wedding = $user?->wedding()->first();
+        $wedding = $this->coupleWedding;
 
         $regionState = $wedding?->state ?? $user?->state;
         $regionCity = $wedding?->city ?? $user?->city;
@@ -204,7 +204,7 @@ class VendorShowcase extends Component
     {
         $user = Auth::user();
 
-        abort_unless($user !== null && ($user->isCouple() || $user->isAdmin()), 403);
+        abort_unless($user !== null && $user->isCouple(), 403);
 
         $vendorProfile = VendorProfile::query()->findOrFail($vendorProfileId);
         $result = $linkService->linkVendorProfileToCouple($user, $vendorProfile, $this->categoryFilter);
@@ -219,7 +219,7 @@ class VendorShowcase extends Component
     {
         $user = Auth::user();
 
-        if ($user === null || ! ($user->isCouple() || $user->isAdmin())) {
+        if ($user === null || ! $user->isCouple()) {
             return null;
         }
 
@@ -349,7 +349,7 @@ class VendorShowcase extends Component
     public function render(): View
     {
         $user = Auth::user();
-        $canLinkVendors = $user !== null && ($user->isCouple() || $user->isAdmin());
+        $canLinkVendors = $user !== null && $user->isCouple();
         $coupleWedding = $this->coupleWedding;
 
         $preferredRegionState = filled($coupleWedding?->state)

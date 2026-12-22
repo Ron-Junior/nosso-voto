@@ -5,6 +5,8 @@ use App\Http\Controllers\Vendor\InstagramOAuthController;
 use App\Http\Controllers\Vendor\VendorContactRedirectController;
 use App\Http\Middleware\AddNoIndexHeader;
 use App\Http\Middleware\EnsureUserIsAdmin;
+use App\Http\Middleware\EnsureUserIsCouple;
+use App\Http\Middleware\EnsureUserIsVendor;
 use App\Livewire\Admin\PlatformSettings;
 use App\Livewire\Admin\VendorFeeExemptions;
 use App\Livewire\Auth\Login;
@@ -71,20 +73,27 @@ Route::middleware('auth')->group(function () {
         return redirect()->route('home');
     })->name('logout');
 
-    Route::get('/painel', CoupleDashboard::class)->name('dashboard');
-    Route::get('/calendario', CoupleCalendar::class)->name('calendar.index');
-    Route::get('/checklist', CoupleChecklist::class)->name('checklist.index');
-    Route::get('/presentes', CoupleGiftsWallet::class)->name('gifts.index');
-    Route::get('/inspiracoes', PinterestBoard::class)->name('inspirations.index');
-    Route::get('/compartilhar-pin', PwaShareTarget::class)->name('inspirations.pwa-share');
-    Route::get('/fornecedor/painel', UserPanel::class)->name('vendor.dashboard');
-    Route::get('/fornecedor/agenda', VendorSchedule::class)->name('vendor.schedule');
-    Route::get('/fornecedor/instagram/conectar', [InstagramOAuthController::class, 'redirect'])
-        ->name('vendor.instagram.connect');
-    Route::get('/fornecedor/instagram/callback', [InstagramOAuthController::class, 'callback'])
-        ->name('vendor.instagram.callback');
+    Route::middleware(EnsureUserIsCouple::class)->group(function () {
+        Route::get('/painel', CoupleDashboard::class)->name('dashboard');
+        Route::get('/calendario', CoupleCalendar::class)->name('calendar.index');
+        Route::get('/checklist', CoupleChecklist::class)->name('checklist.index');
+        Route::get('/presentes', CoupleGiftsWallet::class)->name('gifts.index');
+        Route::get('/inspiracoes', PinterestBoard::class)->name('inspirations.index');
+        Route::get('/compartilhar-pin', PwaShareTarget::class)->name('inspirations.pwa-share');
+    });
+
+    Route::middleware(EnsureUserIsVendor::class)->group(function () {
+        Route::get('/fornecedor/painel', UserPanel::class)->name('vendor.dashboard');
+        Route::get('/fornecedor/agenda', VendorSchedule::class)->name('vendor.schedule');
+        Route::get('/fornecedor/instagram/conectar', [InstagramOAuthController::class, 'redirect'])
+            ->name('vendor.instagram.connect');
+        Route::get('/fornecedor/instagram/callback', [InstagramOAuthController::class, 'callback'])
+            ->name('vendor.instagram.callback');
+    });
 
     Route::post('/painel/api-token', function (Request $request) {
+        abort_unless($request->user()->isCouple() || $request->user()->isVendor(), 403);
+
         $request->user()->regenerateApiToken();
 
         return back()->with('status', 'Novo token de integração gerado com sucesso.');

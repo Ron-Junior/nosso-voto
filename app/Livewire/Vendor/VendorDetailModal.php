@@ -55,7 +55,7 @@ class VendorDetailModal extends Component
     {
         $user = Auth::user();
 
-        abort_unless($user !== null && ($user->isCouple() || $user->isAdmin()), 403);
+        abort_unless($user !== null && $user->isCouple(), 403);
         abort_if($this->vendorId === null, 404);
 
         $vendorProfile = VendorProfile::query()->findOrFail($this->vendorId);
@@ -95,7 +95,7 @@ class VendorDetailModal extends Component
     {
         $user = Auth::user();
 
-        return $user !== null && ($user->isCouple() || $user->isAdmin());
+        return $user !== null && $user->isCouple();
     }
 
     #[Computed]

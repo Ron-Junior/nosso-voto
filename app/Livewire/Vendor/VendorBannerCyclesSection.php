@@ -197,7 +197,7 @@ class VendorBannerCyclesSection extends Component
 
     protected function canManageVendorArea(User $user): bool
     {
-        return $user->isVendor() || $user->isAdmin();
+        return $user->isVendor();
     }
 
     protected function authorizeVendorAccess(): User

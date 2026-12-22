@@ -122,9 +122,11 @@
     @if ($user)
         <nav class="fixed bottom-0 inset-x-0 z-40 lg:hidden bg-[#FFFFFF] border-t border-[#EAE0DA] shadow-[0_-4px_20px_rgba(44,37,35,0.06)]" aria-label="Navegação móvel">
             @php
-                $mobileNavContainerClass = ($user->isCouple() && ! $user->isAdmin())
-                    ? 'flex items-center overflow-x-auto gap-0.5 px-1.5 py-1.5'
-                    : ($user->isAdmin() ? 'grid grid-cols-5 gap-1 px-2 py-1.5' : 'grid grid-cols-4 gap-1 px-2 py-1.5');
+                $mobileNavContainerClass = match (true) {
+                    $user->isCouple() => 'flex items-center overflow-x-auto gap-0.5 px-1.5 py-1.5',
+                    $user->isAdmin() => 'grid grid-cols-3 gap-1 px-2 py-1.5',
+                    default => 'grid grid-cols-4 gap-1 px-2 py-1.5',
+                };
             @endphp
             <div class="{{ $mobileNavContainerClass }}">
                 <x-layouts.nav-items :user="$user" variant="mobile" />

@@ -39,7 +39,7 @@ class InspirationClipController extends Controller
             ], 401);
         }
 
-        if (! ($user->isCouple() || $user->isAdmin())) {
+        if (! $user->isCouple()) {
             return $this->jsonResponse([
                 'message' => 'Apenas contas de noivos podem salvar inspirações via extensão.',
             ], 403);

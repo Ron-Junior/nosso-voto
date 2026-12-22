@@ -22,7 +22,7 @@ class ApiTokenCard extends Component
     {
         $user = Auth::user();
 
-        abort_unless($user !== null, 403);
+        abort_unless($user !== null && ($user->isCouple() || $user->isVendor()), 403);
 
         $user->regenerateApiToken();
 
@@ -33,7 +33,7 @@ class ApiTokenCard extends Component
     {
         $user = Auth::user();
 
-        abort_unless($user !== null, 403);
+        abort_unless($user !== null && ($user->isCouple() || $user->isVendor()), 403);
 
         return view('livewire.shared.api-token-card', [
             'apiToken' => $user->api_token,

@@ -68,7 +68,7 @@ class ChecklistTest extends TestCase
             ->assertNotFound();
 
         $admin = User::factory()->admin()->create();
-        $this->actingAs($admin)->get('/checklist')->assertOk();
+        $this->actingAs($admin)->get('/checklist')->assertForbidden();
     }
 
     public function test_timeline_phases_highlight_recommended_phase_and_flag_overdue_essentials(): void

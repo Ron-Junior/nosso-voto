@@ -188,7 +188,7 @@
             $islandLinkedVendorProfileIds = $this->linkedVendorProfileIds;
             $islandCoupleWedding = $this->coupleWedding;
             $islandUser = \Illuminate\Support\Facades\Auth::user();
-            $islandCanLinkVendors = $islandUser !== null && ($islandUser->isCouple() || $islandUser->isAdmin());
+            $islandCanLinkVendors = $islandUser !== null && $islandUser->isCouple();
             $islandCategoryFilter = $this->categoryFilter;
             $islandRegionFilter = $this->regionFilter;
         @endphp

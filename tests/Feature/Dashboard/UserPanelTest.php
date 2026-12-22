@@ -4,6 +4,7 @@ namespace Tests\Feature\Dashboard;
 
 use App\Livewire\Dashboard\UserPanel;
 use App\Livewire\Shared\ApiTokenCard;
+use App\Livewire\Wedding\CoupleDashboard;
 use App\Models\User;
 use App\Models\VendorContactClick;
 use App\Models\VendorProfile;
@@ -50,32 +51,62 @@ class UserPanelTest extends TestCase
 
     public function test_authenticated_user_can_regenerate_api_token(): void
     {
-        $user = User::factory()->couple()->create();
-        $originalToken = $user->api_token;
+        $couple = User::factory()->couple()->create();
+        $coupleOriginalToken = $couple->api_token;
 
-        $this->actingAs($user);
+        $this->actingAs($couple);
 
-        Livewire::test(UserPanel::class)
-            ->assertSee($originalToken)
-            ->assertSeeLivewire(ApiTokenCard::class);
+        Livewire::test(CoupleDashboard::class)
+            ->assertOk();
 
         Livewire::test(ApiTokenCard::class)
-            ->assertSee($originalToken)
+            ->assertSee($coupleOriginalToken)
             ->call('regenerateToken')
             ->assertDispatched('toast', message: 'Novo token de integração gerado com sucesso.');
 
-        $user->refresh();
-        $secondToken = $user->api_token;
+        $couple->refresh();
+        $coupleSecondToken = $couple->api_token;
 
-        $this->assertNotSame($originalToken, $secondToken);
-        $this->assertGreaterThanOrEqual(40, strlen($secondToken));
+        $this->assertNotSame($coupleOriginalToken, $coupleSecondToken);
+        $this->assertGreaterThanOrEqual(40, strlen($coupleSecondToken));
 
         $this->post(route('api-token.regenerate'))
             ->assertRedirect();
 
-        $user->refresh();
-        $this->assertNotSame($secondToken, $user->api_token);
-        $this->assertGreaterThanOrEqual(40, strlen($user->api_token));
+        $couple->refresh();
+        $this->assertNotSame($coupleSecondToken, $couple->api_token);
+        $this->assertGreaterThanOrEqual(40, strlen($couple->api_token));
+
+        $this->get('/fornecedor/painel')->assertForbidden();
+        Livewire::test(UserPanel::class)->assertForbidden();
+
+        $vendor = User::factory()->vendor()->create();
+        $vendorOriginalToken = $vendor->api_token;
+
+        $this->actingAs($vendor);
+
+        Livewire::test(UserPanel::class)
+            ->assertSee($vendorOriginalToken)
+            ->assertSeeLivewire(ApiTokenCard::class);
+
+        Livewire::test(ApiTokenCard::class)
+            ->assertSee($vendorOriginalToken)
+            ->call('regenerateToken')
+            ->assertDispatched('toast', message: 'Novo token de integração gerado com sucesso.');
+
+        $vendor->refresh();
+        $this->assertNotSame($vendorOriginalToken, $vendor->api_token);
+
+        $this->post(route('api-token.regenerate'))
+            ->assertRedirect();
+
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin);
+
+        $this->get('/fornecedor/painel')->assertForbidden();
+        Livewire::test(UserPanel::class)->assertForbidden();
+        $this->post(route('api-token.regenerate'))->assertForbidden();
+        Livewire::test(ApiTokenCard::class)->assertForbidden();
     }
 
     public function test_vendor_panel_shows_contact_metrics_island_without_price_or_personal_data(): void

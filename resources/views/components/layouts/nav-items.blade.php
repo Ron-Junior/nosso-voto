@@ -7,7 +7,19 @@
     $isMobile = $variant === 'mobile';
     $items = [];
 
-    if ($isMobile && $user->isCouple() && ! $user->isAdmin()) {
+    if ($user->isAdmin()) {
+        $items = $isMobile
+            ? [
+                ['route' => 'admin.settings', 'match' => 'admin.settings', 'label' => 'Configurações', 'icon' => 'settings', 'navigate' => true],
+                ['route' => 'admin.vendors.exemptions', 'match' => 'admin.vendors.*', 'label' => 'Fornecedores', 'icon' => 'shield-check', 'navigate' => true],
+                ['route' => 'showcase.index', 'match' => 'showcase.*', 'label' => 'Vitrine', 'icon' => 'showcase', 'navigate' => true],
+            ]
+            : [
+                ['route' => 'admin.settings', 'match' => 'admin.settings', 'label' => 'Configurações Globais', 'icon' => 'settings', 'navigate' => true],
+                ['route' => 'admin.vendors.exemptions', 'match' => 'admin.vendors.*', 'label' => 'Fornecedores & Isenções', 'icon' => 'shield-check', 'navigate' => true],
+                ['route' => 'showcase.index', 'match' => 'showcase.*', 'label' => 'Vitrine Regional', 'icon' => 'showcase', 'navigate' => true],
+            ];
+    } elseif ($isMobile && $user->isCouple()) {
         $items = [
             ['route' => 'checklist.index', 'match' => 'checklist.*', 'label' => 'Checklist', 'icon' => 'checklist', 'navigate' => true],
             ['route' => 'calendar.index', 'match' => 'calendar.*', 'label' => 'Calendário', 'icon' => 'calendar', 'navigate' => true],
@@ -18,29 +30,17 @@
         ];
     } elseif ($isMobile) {
         $items[] = ['route' => 'home', 'match' => 'home', 'label' => 'Início', 'icon' => 'home', 'navigate' => false];
-
-        if ($user->isCouple() || $user->isAdmin()) {
-            $items[] = ['route' => 'dashboard', 'match' => 'dashboard', 'label' => 'Painel', 'icon' => 'dashboard', 'navigate' => true];
-        }
-
         $items[] = ['route' => 'showcase.index', 'match' => 'showcase.*', 'label' => 'Vitrine', 'icon' => 'showcase', 'navigate' => true];
 
-        if ($user->isVendor() || $user->isAdmin()) {
+        if ($user->isVendor()) {
             $items[] = ['route' => 'vendor.dashboard', 'match' => 'vendor.dashboard', 'label' => 'Fornecedor', 'icon' => 'briefcase', 'navigate' => true];
-        }
-
-        if ($user->isVendor() && ! $user->isAdmin()) {
             $items[] = ['route' => 'vendor.schedule', 'match' => 'vendor.schedule', 'label' => 'Agenda', 'icon' => 'calendar', 'navigate' => true];
-        }
-
-        if ($user->isAdmin()) {
-            $items[] = ['route' => 'admin.settings', 'match' => 'admin.*', 'label' => 'Admin', 'icon' => 'settings', 'navigate' => true];
         }
     } else {
         $items[] = ['route' => 'home', 'match' => 'home', 'label' => 'Início', 'icon' => 'home', 'navigate' => false];
         $items[] = ['route' => 'showcase.index', 'match' => 'showcase.*', 'label' => 'Vitrine Regional', 'icon' => 'showcase', 'navigate' => true];
 
-        if ($user->isCouple() || $user->isAdmin()) {
+        if ($user->isCouple()) {
             $items[] = ['route' => 'dashboard', 'match' => 'dashboard', 'label' => 'Painel dos Noivos', 'icon' => 'dashboard', 'navigate' => true];
             $items[] = ['route' => 'checklist.index', 'match' => 'checklist.*', 'label' => 'Checklist do Grande Dia', 'icon' => 'checklist', 'navigate' => true];
             $items[] = ['route' => 'calendar.index', 'match' => 'calendar.*', 'label' => 'Calendário', 'icon' => 'calendar', 'navigate' => true];
@@ -48,18 +48,13 @@
             $items[] = ['route' => 'inspirations.index', 'match' => 'inspirations.*', 'label' => 'Inspirações Pinterest', 'icon' => 'sparkles', 'navigate' => true];
         }
 
-        if ($user->isVendor() || $user->isAdmin()) {
+        if ($user->isVendor()) {
             $items[] = ['route' => 'vendor.dashboard', 'match' => 'vendor.dashboard', 'label' => 'Área do Fornecedor', 'icon' => 'briefcase', 'navigate' => true];
             $items[] = ['route' => 'vendor.schedule', 'match' => 'vendor.schedule', 'label' => 'Agenda de Noivos', 'icon' => 'calendar', 'navigate' => true];
         }
-
-        if ($user->isAdmin()) {
-            $items[] = ['route' => 'admin.settings', 'match' => 'admin.settings', 'label' => 'Configurações Globais', 'icon' => 'settings', 'navigate' => true];
-            $items[] = ['route' => 'admin.vendors.exemptions', 'match' => 'admin.vendors.*', 'label' => 'Fornecedores & Isenções', 'icon' => 'shield-check', 'navigate' => true];
-        }
     }
 
-    $mobileCoupleItemExtra = ($user->isCouple() && ! $user->isAdmin()) ? 'flex-1 min-w-[56px] text-[10px]' : 'text-[11px]';
+    $mobileCoupleItemExtra = $user->isCouple() ? 'flex-1 min-w-[56px] text-[10px]' : 'text-[11px]';
 @endphp
 
 @foreach ($items as $item)
@@ -67,7 +62,7 @@
         $isActive = request()->routeIs($item['match']);
         $linkClasses = $isMobile
             ? 'flex flex-col items-center justify-center gap-0.5 rounded-xl min-h-[48px] px-2 py-1 font-medium '
-                .($user->isCouple() && ! $user->isAdmin() ? $mobileCoupleItemExtra : 'text-[11px]')
+                .($user->isCouple() ? $mobileCoupleItemExtra : 'text-[11px]')
                 .' '.($isActive ? 'bg-[#F9EBE6] text-[#C25E38] font-semibold' : 'text-[#6E625F]')
             : 'flex items-center gap-3 rounded-xl px-3.5 py-2.5 min-h-[44px] text-sm font-medium transition-colors '
                 .($isActive ? 'bg-[#F9EBE6] text-[#C25E38] font-semibold' : 'text-[#6E625F] hover:bg-[#FBF9F7] hover:text-[#2C2523]');

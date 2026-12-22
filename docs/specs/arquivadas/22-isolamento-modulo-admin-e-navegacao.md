@@ -1,6 +1,6 @@
 # Spec 22 — Isolamento do Módulo Admin e Navegação
 
-- **Status:** Em planejamento (`ativas`)
+- **Status:** Implementada (`arquivadas`)
 - **Dependências:** [01-autenticacao-perfis-e-design-system](../arquivadas/01-autenticacao-perfis-e-design-system.md), [02-noivos-orcamento-e-contratos-autonomos](../arquivadas/02-noivos-orcamento-e-contratos-autonomos.md), [04-fornecedor-agenda-e-noivos-autonomos](../arquivadas/04-fornecedor-agenda-e-noivos-autonomos.md), [05-inspiracoes-pinterest-extensao-chrome-e-pwa](../arquivadas/05-inspiracoes-pinterest-extensao-chrome-e-pwa.md), [06-vitrine-regional-destaque-randomico-e-banner-ciclos](../arquivadas/06-vitrine-regional-destaque-randomico-e-banner-ciclos.md), [08-lista-de-presentes-taxas-e-carteira-pix](../arquivadas/08-lista-de-presentes-taxas-e-carteira-pix.md), [09-noivos-checklist-e-itens-do-grande-dia](../arquivadas/09-noivos-checklist-e-itens-do-grande-dia.md), [11-visualizacao-calendario-agenda-e-compromissos](../arquivadas/11-visualizacao-calendario-agenda-e-compromissos.md), [13-extensao-chrome-autenticacao-sessao-persistencia-e-remocao](../arquivadas/13-extensao-chrome-autenticacao-sessao-persistencia-e-remocao.md), [17-fornecedor-verificado-instagram-e-checkout](../arquivadas/17-fornecedor-verificado-instagram-e-checkout.md), [18-isencao-taxas-fornecedores-admin](../arquivadas/18-isencao-taxas-fornecedores-admin.md)
 
 ## 1. Objetivo & Filosofia de Produto
@@ -283,11 +283,11 @@ O Administrador mantém acesso visual a `/vitrine` e `/vitrine/{slug}` (inclusiv
 
 ## 9. Critérios de Aceite
 
-- [ ] Menu do Admin (sidebar desktop e bottom nav mobile `grid-cols-3`) exibe apenas `Configurações Globais`, `Fornecedores & Isenções` e `Vitrine Regional`, sem `Início` nem itens de Noivos/Fornecedor.
-- [ ] Middlewares `EnsureUserIsCouple` e `EnsureUserIsVendor` criados (stateless/Octane-safe) e aplicados em `routes/web.php`.
-- [ ] `POST /painel/api-token` e `ApiTokenCard` bloqueiam `admin` com `403`.
-- [ ] Todos os 26 arquivos listados na Seção 4 removem `isAdmin()` das permissões de Noivos e Fornecedores (incluindo remoção do botão *"Abrir Configurações Globais"* e bloco legado em `user-panel.blade.php`).
-- [ ] Vitrine Regional (`/vitrine` e `/vitrine/{slug}`) funciona em modo somente leitura para Admin, com `403` nas actions de vínculo e `0 queries` em `weddings` e `wedding_vendors`.
-- [ ] `tests/Feature/Admin/AdminIsolationTest.php` criado e os 4 testes existentes (`WalletTest`, `ChecklistTest`, `WeddingCalendarTest`, `UserPanelTest`) atualizados.
-- [ ] `docker compose exec -T app php artisan test` e `docker compose exec -T app ./vendor/bin/pint --test` passando sem falhas.
-- [ ] Spec movida de `docs/specs/ativas/` para `docs/specs/arquivadas/` ao concluir a implementação.
+- [x] Menu do Admin (sidebar desktop e bottom nav mobile `grid-cols-3`) exibe apenas `Configurações Globais`, `Fornecedores & Isenções` e `Vitrine Regional`, sem `Início` nem itens de Noivos/Fornecedor.
+- [x] Middlewares `EnsureUserIsCouple` e `EnsureUserIsVendor` criados (stateless/Octane-safe) e aplicados em `routes/web.php`.
+- [x] `POST /painel/api-token` e `ApiTokenCard` bloqueiam `admin` com `403`.
+- [x] Todos os 26 arquivos listados na Seção 4 removem `isAdmin()` das permissões de Noivos e Fornecedores (incluindo remoção do botão *"Abrir Configurações Globais"* e bloco legado em `user-panel.blade.php`).
+- [x] Vitrine Regional (`/vitrine` e `/vitrine/{slug}`) funciona em modo somente leitura para Admin, com `403` nas actions de vínculo e `0 queries` em `weddings` e `wedding_vendors`.
+- [x] `tests/Feature/Admin/AdminIsolationTest.php` criado e os 4 testes existentes (`WalletTest`, `ChecklistTest`, `WeddingCalendarTest`, `UserPanelTest`) atualizados.
+- [x] `docker compose exec -T app php artisan test` e `docker compose exec -T app ./vendor/bin/pint --test` passando sem falhas.
+- [x] Spec movida de `docs/specs/ativas/` para `docs/specs/arquivadas/` ao concluir a implementação.

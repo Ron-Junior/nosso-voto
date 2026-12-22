@@ -294,7 +294,7 @@ class VendorPortfolioTab extends Component
     {
         $user = Auth::user();
 
-        abort_unless($user !== null && ($user->isVendor() || $user->isAdmin()), 403);
+        abort_unless($user !== null && $user->isVendor(), 403);
 
         return $user;
     }

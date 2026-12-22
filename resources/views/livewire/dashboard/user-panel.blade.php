@@ -80,11 +80,7 @@
                     </p>
                 @else
                     <p class="text-sm text-[#6E625F]">
-                        @if ($isVendorArea)
-                            Configure seu perfil comercial, acompanhe casamentos vinculados por e-mail e gerencie seus módulos profissionais.
-                        @else
-                            Bem-vindo ao seu espaço de planejamento de casamento no Nosso Voto.
-                        @endif
+                        Configure seu perfil comercial, acompanhe casamentos vinculados por e-mail e gerencie seus módulos profissionais.
                     </p>
                 @endif
             </div>
@@ -101,14 +97,6 @@
                        wire:navigate
                        class="inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-5 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors">
                         Abrir Agenda de Noivos
-                    </a>
-                @endif
-
-                @if ($user->isAdmin())
-                    <a href="{{ route('admin.settings') }}"
-                       wire:navigate
-                       class="inline-flex items-center justify-center rounded-xl border border-[#C25E38] bg-[#F9EBE6] px-4 py-2.5 min-h-[44px] text-sm font-semibold text-[#C25E38] hover:bg-[#C25E38] hover:text-white transition-colors shrink-0">
-                        Abrir Configurações Globais
                     </a>
                 @endif
             </div>
@@ -436,40 +424,6 @@
             {{-- Banner Principal por Ciclo (Máx. 5 Vagas) --}}
             <livewire:vendor.vendor-banner-cycles-section key="vendor-banner-cycles-section" />
         @endif
-    @else
-        <section class="grid gap-4 sm:grid-cols-2">
-            <article class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 space-y-2">
-                <span class="text-xs font-semibold uppercase tracking-wider text-[#6E625F]">Spec 02</span>
-                <h3 class="font-serif text-lg font-semibold text-[#2C2523]">Orçamento & Contratos</h3>
-                <p class="text-sm text-[#6E625F]">
-                    Controle teto previsto, valor fechado, pagamentos e links de convite para cerimonialista e fornecedores.
-                </p>
-            </article>
-
-            <article class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 space-y-2">
-                <span class="text-xs font-semibold uppercase tracking-wider text-[#6E625F]">Spec 09</span>
-                <h3 class="font-serif text-lg font-semibold text-[#2C2523]">Checklist do Grande Dia</h3>
-                <p class="text-sm text-[#6E625F]">
-                    Organize tudo o que precisam para o casamento e marque o que está completando e o que já têm.
-                </p>
-            </article>
-
-            <article class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 space-y-2">
-                <span class="text-xs font-semibold uppercase tracking-wider text-[#6E625F]">Spec 05</span>
-                <h3 class="font-serif text-lg font-semibold text-[#2C2523]">Inspirações Pinterest</h3>
-                <p class="text-sm text-[#6E625F]">
-                    Salve referências em 10 categorias do casamento via web, extensão Chrome ou compartilhamento PWA.
-                </p>
-            </article>
-
-            <article class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 space-y-2">
-                <span class="text-xs font-semibold uppercase tracking-wider text-[#6E625F]">Spec 08</span>
-                <h3 class="font-serif text-lg font-semibold text-[#2C2523]">Lista de Presentes Pix</h3>
-                <p class="text-sm text-[#6E625F]">
-                    Taxa atual configurada na plataforma: {{ number_format((float) $settings->platform_gift_fee_percent, 2, ',', '.') }}% (opção de repassar ou absorver).
-                </p>
-            </article>
-        </section>
     @endif
     @elseif ($isVendorArea && $activeTab === 'portfolio')
         <livewire:vendor.vendor-portfolio-tab key="vendor-portfolio-tab" />

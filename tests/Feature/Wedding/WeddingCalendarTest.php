@@ -84,7 +84,7 @@ class WeddingCalendarTest extends TestCase
             ->assertNotFound();
 
         $admin = User::factory()->admin()->create();
-        $this->actingAs($admin)->get('/calendario')->assertOk();
+        $this->actingAs($admin)->get('/calendario')->assertForbidden();
     }
 
     public function test_couple_can_switch_views_jump_to_wedding_month_and_perform_full_event_crud_with_filters(): void

@@ -31,7 +31,7 @@ class VendorContactRedirectController extends Controller
         $vendor = VendorProfile::query()->where('slug', $slug)->firstOrFail();
 
         $user = $request->user();
-        $wedding = ($user !== null && ($user->isCouple() || $user->isAdmin()))
+        $wedding = ($user !== null && $user->isCouple())
             ? $user->wedding()->first()
             : null;
 

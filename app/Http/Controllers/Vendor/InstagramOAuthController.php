@@ -17,7 +17,7 @@ class InstagramOAuthController extends Controller
     {
         $user = $request->user();
 
-        abort_unless($user !== null && ($user->isVendor() || $user->isAdmin()), 403);
+        abort_unless($user !== null && $user->isVendor(), 403);
 
         $profile = $user->vendorProfile()->first();
 
@@ -54,7 +54,7 @@ class InstagramOAuthController extends Controller
     {
         $user = $request->user();
 
-        abort_unless($user !== null && ($user->isVendor() || $user->isAdmin()), 403);
+        abort_unless($user !== null && $user->isVendor(), 403);
 
         if ($request->filled('error')) {
             $request->session()->forget('instagram_oauth_state');

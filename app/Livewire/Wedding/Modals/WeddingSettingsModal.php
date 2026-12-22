@@ -168,7 +168,7 @@ class WeddingSettingsModal extends Component
     private function authorizeCoupleAccess(): User
     {
         $user = Auth::user();
-        abort_unless($user !== null && ($user->isCouple() || $user->isAdmin()), 403);
+        abort_unless($user !== null && $user->isCouple(), 403);
 
         return $user;
     }
