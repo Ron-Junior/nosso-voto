@@ -61,6 +61,24 @@
                            rel="noopener noreferrer"
                            class="font-mono text-[#C25E38] hover:underline">/casamento/{{ $wedding->slug }}</a>
                     </p>
+
+                    @if ($wedding->publicProfileUrl() !== null)
+                        <div class="flex flex-wrap items-center gap-2 text-xs text-[#6E625F]">
+                            <span>
+                                Perfil para fornecedores:
+                                <a href="{{ $wedding->publicProfileUrl() }}"
+                                   target="_blank"
+                                   rel="noopener noreferrer"
+                                   class="font-mono text-[#C25E38] hover:underline">/noivos/{{ $wedding->slug }}</a>
+                            </span>
+                            <button type="button"
+                                    x-data="{ url: @js($wedding->publicProfileUrl()) }"
+                                    @click="window.copyToClipboard(url, 'Link do perfil dos noivos copiado!')"
+                                    class="inline-flex items-center justify-center rounded-lg border border-[#EAE0DA] bg-[#FBF9F7] px-2.5 py-1 min-h-[32px] text-[11px] font-semibold text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors cursor-pointer">
+                                Copiar link
+                            </button>
+                        </div>
+                    @endif
                 </div>
 
                 <div class="flex flex-col sm:flex-row gap-2.5 shrink-0">

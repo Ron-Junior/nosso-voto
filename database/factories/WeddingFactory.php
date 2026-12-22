@@ -36,6 +36,10 @@ class WeddingFactory extends Factory
                 BrazilLocations::citiesForState((string) ($attributes['state'] ?? 'SP'))
             ),
             'venue_name' => 'Espaço Jardim '.fake()->lastName(),
+            'estimated_guests' => null,
+            'wedding_style' => null,
+            'couple_brief' => null,
+            'public_profile_enabled' => true,
             'estimated_budget' => 50000.00,
             'gift_fee_mode' => Wedding::GIFT_FEE_MODE_ABSORB,
             'gift_fee_acknowledged_at' => now(),

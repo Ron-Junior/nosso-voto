@@ -26,6 +26,14 @@ class WeddingSettingsModal extends Component
 
     public ?string $venue_name = null;
 
+    public ?string $estimated_guests = null;
+
+    public ?string $wedding_style = null;
+
+    public ?string $couple_brief = null;
+
+    public bool $public_profile_enabled = true;
+
     public string $estimated_budget = '0.00';
 
     public function mount(): void
@@ -40,6 +48,10 @@ class WeddingSettingsModal extends Component
             $this->state = $wedding->state;
             $this->city = $wedding->city;
             $this->venue_name = $wedding->venue_name;
+            $this->estimated_guests = $wedding->estimated_guests !== null ? (string) $wedding->estimated_guests : null;
+            $this->wedding_style = $wedding->wedding_style;
+            $this->couple_brief = $wedding->couple_brief;
+            $this->public_profile_enabled = (bool) $wedding->public_profile_enabled;
             $this->estimated_budget = number_format((float) $wedding->estimated_budget, 2, '.', '');
         } else {
             $parts = preg_split('/\s*(?:&|e)\s*/iu', trim($user->name), 2);
@@ -75,6 +87,9 @@ class WeddingSettingsModal extends Component
 
         $this->state = Str::upper(trim($this->state));
         $this->city = trim($this->city);
+        $this->estimated_guests = filled($this->estimated_guests) ? trim((string) $this->estimated_guests) : null;
+        $this->wedding_style = filled($this->wedding_style) ? trim((string) $this->wedding_style) : null;
+        $this->couple_brief = filled($this->couple_brief) ? trim((string) $this->couple_brief) : null;
 
         $validated = $this->validate([
             'partner_1_name' => ['required', 'string', 'max:120'],
@@ -83,6 +98,10 @@ class WeddingSettingsModal extends Component
             'state' => ['required', 'string', Rule::in(BrazilLocations::stateCodes())],
             'city' => ['required', 'string', Rule::in(BrazilLocations::citiesForState($this->state))],
             'venue_name' => ['nullable', 'string', 'max:255'],
+            'estimated_guests' => ['nullable', 'integer', 'min:1', 'max:5000'],
+            'wedding_style' => ['nullable', 'string', Rule::in(Wedding::STYLES)],
+            'couple_brief' => ['nullable', 'string', 'max:1000'],
+            'public_profile_enabled' => ['boolean'],
             'estimated_budget' => ['required', 'numeric', 'min:0'],
         ], [
             'partner_1_name.required' => 'Informe o nome do primeiro noivo(a).',
@@ -92,6 +111,11 @@ class WeddingSettingsModal extends Component
             'state.in' => 'Selecione um estado (UF) válido.',
             'city.required' => 'Selecione a cidade do casamento.',
             'city.in' => 'Selecione uma cidade válida para o estado escolhido.',
+            'estimated_guests.integer' => 'Informe um número inteiro de convidados.',
+            'estimated_guests.min' => 'Informe pelo menos 1 convidado.',
+            'estimated_guests.max' => 'A estimativa máxima é de 5.000 convidados.',
+            'wedding_style.in' => 'Selecione um estilo de casamento válido.',
+            'couple_brief.max' => 'A apresentação deve ter no máximo 1.000 caracteres.',
             'estimated_budget.required' => 'Informe o orçamento pretendido.',
             'estimated_budget.numeric' => 'O orçamento deve ser um valor numérico.',
             'estimated_budget.min' => 'O orçamento não pode ser negativo.',
@@ -104,6 +128,10 @@ class WeddingSettingsModal extends Component
             'city' => trim($validated['city']),
             'state' => Str::upper(trim($validated['state'])),
             'venue_name' => filled($validated['venue_name']) ? trim((string) $validated['venue_name']) : null,
+            'estimated_guests' => filled($validated['estimated_guests']) ? (int) $validated['estimated_guests'] : null,
+            'wedding_style' => filled($validated['wedding_style']) ? $validated['wedding_style'] : null,
+            'couple_brief' => filled($validated['couple_brief']) ? trim((string) $validated['couple_brief']) : null,
+            'public_profile_enabled' => (bool) ($validated['public_profile_enabled'] ?? false),
             'estimated_budget' => $validated['estimated_budget'],
         ];
 
@@ -132,6 +160,8 @@ class WeddingSettingsModal extends Component
         return view('livewire.wedding.modals.wedding-settings-modal', [
             'states' => BrazilLocations::states(),
             'citiesForSelectedState' => BrazilLocations::citiesForState($this->state),
+            'styleLabels' => Wedding::styleLabels(),
+            'currentWedding' => $this->wedding,
         ]);
     }
 

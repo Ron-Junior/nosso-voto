@@ -439,4 +439,44 @@ class BudgetTest extends TestCase
 
         $this->assertCount(0, $unrelatedQueries);
     }
+
+    public function test_wedding_settings_modal_saves_and_validates_couple_brief_fields(): void
+    {
+        $couple = User::factory()->couple()->create();
+        $wedding = Wedding::factory()->create([
+            'user_id' => $couple->id,
+            'state' => 'SP',
+            'city' => 'Campinas',
+        ]);
+
+        $this->actingAs($couple);
+
+        // Rejects invalid guests, style, and overly long brief
+        Livewire::test(WeddingSettingsModal::class)
+            ->set('estimated_guests', '6000')
+            ->set('wedding_style', 'estilo_inexistente')
+            ->set('couple_brief', str_repeat('a', 1005))
+            ->call('save')
+            ->assertHasErrors(['estimated_guests', 'wedding_style', 'couple_brief']);
+
+        // Saves valid briefing and toggles public profile link
+        Livewire::test(WeddingSettingsModal::class)
+            ->assertSee('/noivos/'.$wedding->slug)
+            ->assertSee('Pré-visualizar perfil')
+            ->set('estimated_guests', '140')
+            ->set('wedding_style', Wedding::STYLE_MINIMALISTA)
+            ->set('couple_brief', 'Celebração intimista ao entardecer com foco em boa gastronomia.')
+            ->set('public_profile_enabled', false)
+            ->call('save')
+            ->assertHasNoErrors()
+            ->assertDispatched('wedding-settings-saved')
+            ->assertDispatched('close-modal');
+
+        $wedding->refresh();
+        $this->assertSame(140, $wedding->estimated_guests);
+        $this->assertSame(Wedding::STYLE_MINIMALISTA, $wedding->wedding_style);
+        $this->assertSame('Celebração intimista ao entardecer com foco em boa gastronomia.', $wedding->couple_brief);
+        $this->assertFalse($wedding->public_profile_enabled);
+        $this->assertNull($wedding->publicProfileUrl());
+    }
 }

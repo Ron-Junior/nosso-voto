@@ -50,7 +50,7 @@ class WeddingVendorLinkService
             'contact_name' => $vendorProfile->user?->name ?? $vendorProfile->business_name,
             'contact_phone' => filled($vendorProfile->whatsapp) ? $vendorProfile->whatsapp : null,
             'contact_email' => $vendorProfile->user?->email,
-            'estimated_amount' => $vendorProfile->price_from ?? 0,
+            'estimated_amount' => 0,
             'contracted_amount' => 0,
             'paid_amount' => 0,
             'status' => WeddingVendor::STATUS_QUOTING,

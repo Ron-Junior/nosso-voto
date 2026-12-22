@@ -4,6 +4,7 @@ namespace App\Livewire\Vendor;
 
 use App\Features\BetaShowcaseHighlights;
 use App\Models\VendorProfile;
+use App\Models\Wedding;
 use App\Models\WeddingVendor;
 use App\Services\WeddingVendorLinkService;
 use Illuminate\Contracts\View\View;
@@ -98,13 +99,23 @@ class VendorDetailModal extends Component
     }
 
     #[Computed]
+    public function coupleWedding(): ?Wedding
+    {
+        if (! $this->canLinkVendors) {
+            return null;
+        }
+
+        return Auth::user()?->wedding()->first();
+    }
+
+    #[Computed]
     public function isLinkedToCoupleWedding(): bool
     {
         if ($this->vendorId === null || ! $this->canLinkVendors) {
             return false;
         }
 
-        $wedding = Auth::user()?->wedding()->first();
+        $wedding = $this->coupleWedding;
 
         if ($wedding === null) {
             return false;

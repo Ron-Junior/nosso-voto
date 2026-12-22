@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\User;
 use App\Models\VendorBlockedDate;
+use App\Models\VendorContactClick;
 use App\Models\VendorProfile;
 use App\Models\WeddingVendor;
 use App\Support\BrazilLocations;
@@ -244,9 +245,18 @@ class VendorScheduleService
             ? array_values(array_unique([$primaryCategory, ...$sanitizedCategories]))
             : [$primaryCategory];
 
-        $whatsapp = filled($fallback['whatsapp'] ?? null)
+        $rawWhatsapp = filled($fallback['whatsapp'] ?? null)
             ? trim((string) $fallback['whatsapp'])
-            : (filled($fallback['contact_phone'] ?? null) ? trim((string) $fallback['contact_phone']) : '(11) 99999-0000');
+            : (filled($fallback['contact_phone'] ?? null) ? trim((string) $fallback['contact_phone']) : null);
+        $instagram = VendorContactService::normalizeInstagramHandle($fallback['instagram'] ?? null);
+
+        if ($rawWhatsapp === null && $instagram === null) {
+            $rawWhatsapp = '(11) 99999-0000';
+        }
+
+        $preferredChannel = $rawWhatsapp !== null
+            ? VendorContactClick::CHANNEL_WHATSAPP
+            : VendorContactClick::CHANNEL_INSTAGRAM;
 
         $profile = VendorProfile::query()->create([
             'user_id' => $user->id,
@@ -255,11 +265,11 @@ class VendorScheduleService
             'categories' => $resolvedCategories,
             'state' => $defaultState,
             'city' => $defaultCity,
-            'whatsapp' => $whatsapp,
-            'instagram' => filled($fallback['instagram'] ?? null) ? trim((string) $fallback['instagram']) : null,
+            'whatsapp' => $rawWhatsapp,
+            'instagram' => $instagram,
+            'preferred_contact_channel' => $preferredChannel,
             'description' => filled($fallback['description'] ?? null) ? trim((string) $fallback['description']) : null,
             'cover_image_url' => filled($fallback['cover_image_url'] ?? null) ? trim((string) $fallback['cover_image_url']) : null,
-            'price_from' => filled($fallback['price_from'] ?? null) ? $fallback['price_from'] : null,
         ]);
 
         $freshProfile = $profile->fresh();

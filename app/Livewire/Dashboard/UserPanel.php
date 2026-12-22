@@ -7,6 +7,7 @@ use App\Models\PlatformSetting;
 use App\Models\User;
 use App\Models\VendorProfile;
 use App\Models\WeddingVendor;
+use App\Services\VendorContactService;
 use App\Services\VendorScheduleService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
@@ -141,6 +142,23 @@ class UserPanel extends Component
     public function scheduleSummary(): array
     {
         return app(VendorScheduleService::class)->buildSummary($this->vendorProfile);
+    }
+
+    /**
+     * @return array{
+     *     total30Days: int,
+     *     whatsapp30Days: int,
+     *     instagram30Days: int,
+     *     total7Days: int,
+     *     totalAllTime: int,
+     *     whatsappSharePercent: int,
+     *     instagramSharePercent: int,
+     * }
+     */
+    #[Computed]
+    public function contactMetrics(): array
+    {
+        return app(VendorContactService::class)->buildVendorMetrics($this->vendorProfile);
     }
 
     /**

@@ -1,9 +1,13 @@
 @php
-    $pageTitle = $title ?? 'Lista de Presentes — Nosso Voto';
+    $pageTitle = $title ?? 'Nosso Voto — Planejamento de Casamentos';
+    $isNoIndex = (bool) ($noindex ?? false);
+    $resolvedFooterText = $footerText ?? 'Nosso Voto — Planejamento acolhedor para casamentos';
+    $resolvedFooterCtaLabel = $footerCtaLabel ?? 'Conheça o Nosso Voto';
+    $resolvedFooterCtaUrl = $footerCtaUrl ?? route('home');
 @endphp
 <!DOCTYPE html>
 <html lang="pt-BR">
-<x-layouts.head :title="$pageTitle" />
+<x-layouts.head :title="$pageTitle" :noindex="$isNoIndex" />
 <body class="min-h-screen flex flex-col bg-[#FBF9F7] text-[#2C2523] font-sans antialiased selection:bg-[#F9EBE6] selection:text-[#C25E38]">
     <header class="border-b border-[#EAE0DA] bg-[#FFFFFF]/95 backdrop-blur sticky top-0 z-30">
         <div class="mx-auto flex h-16 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
@@ -42,9 +46,9 @@
 
     <footer class="border-t border-[#EAE0DA] bg-[#FFFFFF]/80 py-6">
         <div class="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#6E625F]">
-            <span>Nosso Voto — Lista de presentes acolhedora e segura</span>
-            <a href="{{ route('home') }}" class="font-medium text-[#C25E38] hover:text-[#A84D2B]">
-                Criar lista de casamento
+            <span>{{ $resolvedFooterText }}</span>
+            <a href="{{ $resolvedFooterCtaUrl }}" class="font-medium text-[#C25E38] hover:text-[#A84D2B]">
+                {{ $resolvedFooterCtaLabel }}
             </a>
         </div>
     </footer>

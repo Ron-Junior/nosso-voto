@@ -47,16 +47,22 @@
                             @endforeach
                         </div>
                     @endif
-                    <p class="text-sm text-[#6E625F]">
+                    @php
+                        $preferredChannel = $vendorProfile->resolvedPreferredContactChannel();
+                        $displayInstagram = $vendorProfile->publicInstagramHandle();
+                    @endphp
+                    <p class="text-sm text-[#6E625F] flex flex-wrap items-center gap-x-2 gap-y-1">
                         <strong class="font-semibold text-[#2C2523]">{{ $vendorProfile->business_name }}</strong>
                         @if (filled($vendorProfile->whatsapp))
-                            • WhatsApp: {{ $vendorProfile->whatsapp }}
+                            <span>• WhatsApp: {{ $vendorProfile->whatsapp }}</span>
                         @endif
-                        @if (filled($vendorProfile->instagram))
-                            • {{ $vendorProfile->instagram }}
+                        @if ($displayInstagram !== null)
+                            <span>• {{ $displayInstagram }}</span>
                         @endif
-                        @if ($vendorProfile->price_from !== null)
-                            • A partir de <span class="tabular-nums font-medium text-[#2C2523]">R$ {{ number_format((float) $vendorProfile->price_from, 2, ',', '.') }}</span>
+                        @if ($preferredChannel !== null)
+                            <span class="inline-flex items-center rounded-full bg-[#F9EBE6] px-2.5 py-0.5 text-[11px] font-semibold text-[#C25E38]">
+                                Canal preferido: {{ $preferredChannel === \App\Models\VendorContactClick::CHANNEL_INSTAGRAM ? 'Instagram' : 'WhatsApp' }}
+                            </span>
                         @endif
                     </p>
                     @if (filled($vendorProfile->description))
@@ -227,6 +233,56 @@
 
     {{-- Role Contextual Overview --}}
     @if ($isVendorArea)
+        @island(name: 'vendor-contact-metrics')
+            @php
+                $contactMetrics = $this->contactMetrics;
+            @endphp
+            <section class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 sm:p-6 shadow-sm space-y-4"
+                     aria-label="Métricas de conversas iniciadas">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                    <div class="space-y-0.5">
+                        <h2 class="font-serif text-lg font-semibold text-[#2C2523]">
+                            Conversas Iniciadas pela Vitrine
+                        </h2>
+                        <p class="text-xs text-[#6E625F]">
+                            Cliques diretos agregados nos seus canais nos últimos 30 dias (sem dados pessoais individuais dos casais).
+                        </p>
+                    </div>
+                </div>
+
+                @if ($contactMetrics['totalAllTime'] === 0)
+                    <x-ui.empty-state
+                        title="Nenhuma conversa registrada ainda"
+                        description="Assim que noivos ou visitantes clicarem em WhatsApp ou Instagram no seu perfil da Vitrine, os números aparecerão aqui.">
+                        <button type="button"
+                                @click="$dispatch('open-vendor-profile-modal')"
+                                class="inline-flex items-center justify-center rounded-xl border border-[#C25E38] bg-[#F9EBE6] px-4 py-2.5 min-h-[44px] text-xs font-semibold text-[#C25E38] hover:bg-[#C25E38] hover:text-white transition-colors cursor-pointer">
+                            Revisar canais e descrição
+                        </button>
+                    </x-ui.empty-state>
+                @else
+                    <div class="grid gap-4 sm:grid-cols-3">
+                        <x-ui.stat-card
+                            label="Conversas Iniciadas (30 dias)"
+                            :value="$contactMetrics['total30Days']"
+                            :hint="$contactMetrics['total7Days'].' nos últimos 7 dias • '.$contactMetrics['totalAllTime'].' no total'"
+                            accent="terracotta" />
+
+                        <x-ui.stat-card
+                            label="Via WhatsApp (30 dias)"
+                            :value="$contactMetrics['whatsapp30Days']"
+                            :hint="$contactMetrics['whatsappSharePercent'].'% das conversas nos últimos 30 dias'"
+                            accent="sage" />
+
+                        <x-ui.stat-card
+                            label="Via Instagram (30 dias)"
+                            :value="$contactMetrics['instagram30Days']"
+                            :hint="$contactMetrics['instagramSharePercent'].'% das conversas nos últimos 30 dias'" />
+                    </div>
+                @endif
+            </section>
+        @endisland
+
         <section class="grid gap-4 sm:grid-cols-2 {{ $showcaseHighlightsEnabled ? 'lg:grid-cols-3' : '' }}">
             <article class="rounded-2xl border border-[#EAE0DA] bg-[#FFFFFF] p-5 space-y-3 flex flex-col justify-between">
                 @php

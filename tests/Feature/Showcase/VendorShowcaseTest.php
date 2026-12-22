@@ -9,6 +9,7 @@ use App\Livewire\Vendor\VendorShowcase;
 use App\Models\BannerCycle;
 use App\Models\BannerSubmission;
 use App\Models\User;
+use App\Models\VendorContactClick;
 use App\Models\VendorFeeExemption;
 use App\Models\VendorPortfolioItem;
 use App\Models\VendorProfile;
@@ -299,7 +300,6 @@ class VendorShowcaseTest extends TestCase
             'state' => 'SP',
             'city' => 'Campinas',
             'whatsapp' => '(19) 99111-2222',
-            'price_from' => 2800.00,
         ]);
 
         $coupleUser = User::factory()->couple()->create(['name' => 'Mariana & João']);
@@ -333,7 +333,7 @@ class VendorShowcaseTest extends TestCase
             ->assertSee('Ateliê Camila Beauty')
             ->call('linkVendorToWedding', $vendorProfile->id)
             ->assertDispatched('toast', message: 'Ateliê Camila Beauty vinculado ao orçamento do seu casamento!')
-            ->assertSee('Vinculado ao Casamento')
+            ->assertSee('Em orçamento • Ver no Painel')
             // Clicking again does not create duplicate
             ->call('linkVendorToWedding', $vendorProfile->id)
             ->assertDispatched('toast', message: 'Ateliê Camila Beauty já está vinculado ao seu casamento.');
@@ -345,7 +345,8 @@ class VendorShowcaseTest extends TestCase
         $this->assertSame($vendorProfile->id, $linked->vendor_profile_id);
         $this->assertSame('Ateliê Camila Beauty', $linked->vendor_name);
         $this->assertSame('penteado', $linked->category);
-        $this->assertSame('2800.00', (string) $linked->estimated_amount);
+        $this->assertSame(WeddingVendor::STATUS_QUOTING, $linked->status);
+        $this->assertSame('0.00', (string) $linked->estimated_amount);
         $this->assertSame('camila@makeup.com.br', $linked->contact_email);
         $this->assertSame('(19) 99111-2222', $linked->contact_phone);
 
@@ -843,6 +844,7 @@ class VendorShowcaseTest extends TestCase
 
         $exemptWithoutOAuth = VendorProfile::factory()->create([
             'business_name' => 'Isento Sem OAuth',
+            'slug' => 'perfil-sem-oauth-teste',
             'state' => 'SP',
             'city' => 'São Paulo',
             'has_paid_portfolio' => false,
@@ -924,5 +926,229 @@ class VendorShowcaseTest extends TestCase
             ->assertSeeHtml('data-portfolio-gallery')
             ->assertDontSee('MOTIVO_PRIVADO_PARCEIRO_XYZ')
             ->assertDontSee('isento');
+    }
+
+    public function test_showcase_renders_direct_contact_channels_without_prices_and_respects_preferred_channel(): void
+    {
+        BetaShowcaseHighlights::activate();
+
+        $cycle = BannerCycle::factory()->forRegion('campinas-e-regiao')->create([
+            'starts_at' => now()->subDay(),
+            'ends_at' => now()->addMonths(2),
+            'is_active' => true,
+        ]);
+
+        $whatsappOnly = VendorProfile::factory()->whatsappOnly('(19) 99100-0001')->create([
+            'business_name' => 'Somente WhatsApp Studio',
+            'state' => 'SP',
+            'city' => 'Campinas',
+        ]);
+
+        $instagramOnly = VendorProfile::factory()->instagramOnly('@somente_insta')->create([
+            'business_name' => 'Somente Instagram Ateliê',
+            'state' => 'SP',
+            'city' => 'Campinas',
+        ]);
+
+        $bothPreferIg = VendorProfile::factory()->preferringChannel(VendorContactClick::CHANNEL_INSTAGRAM)->create([
+            'business_name' => 'Ambos Prefere IG',
+            'state' => 'SP',
+            'city' => 'Campinas',
+            'whatsapp' => '(19) 99100-0002',
+            'instagram' => '@ambos_pref_ig',
+        ]);
+
+        BannerSubmission::factory()->active(1)->create([
+            'banner_cycle_id' => $cycle->id,
+            'vendor_profile_id' => $bothPreferIg->id,
+            'headline' => 'Chamada Sem Preço',
+        ]);
+
+        $html = $this->get(route('showcase.index', ['regiao' => 'campinas-e-regiao']))
+            ->assertOk()
+            ->assertDontSee('A partir de')
+            ->assertDontSee('Pacotes a partir de')
+            ->assertSee('Conversar no WhatsApp')
+            ->assertSee('Conversar no Instagram')
+            ->getContent();
+
+        $this->assertStringContainsString('/vitrine/'.$whatsappOnly->slug.'/conversar/whatsapp', $html);
+        $this->assertStringNotContainsString('/vitrine/'.$whatsappOnly->slug.'/conversar/instagram', $html);
+
+        $this->assertStringContainsString('/vitrine/'.$instagramOnly->slug.'/conversar/instagram', $html);
+        $this->assertStringNotContainsString('/vitrine/'.$instagramOnly->slug.'/conversar/whatsapp', $html);
+
+        // Preferred channel (instagram) appears first with primary priority for $bothPreferIg
+        $this->assertMatchesRegularExpression(
+            '/href="[^"]*\/vitrine\/'.preg_quote($bothPreferIg->slug, '/').'\/conversar\/instagram[^"]*"[^>]*data-contact-channel="instagram"[^>]*data-contact-priority="primary"/s',
+            $html,
+        );
+
+        // Detail modal also hides prices and exposes direct contact CTAs
+        Livewire::test(VendorDetailModal::class)
+            ->dispatch('open-vendor-details', vendorProfileId: $bothPreferIg->id)
+            ->assertSee('Conversar no Instagram')
+            ->assertSee('Conversar no WhatsApp')
+            ->assertDontSee('A partir de')
+            ->assertDontSee('Pacotes a partir de');
+    }
+
+    public function test_contact_redirect_builds_safe_urls_includes_couple_profile_link_and_deduplicates_clicks(): void
+    {
+        $vendorOwner = User::factory()->vendor()->create();
+        $vendor = VendorProfile::factory()->create([
+            'user_id' => $vendorOwner->id,
+            'business_name' => 'Ateliê Solar',
+            'category' => 'decoracao',
+            'categories' => ['decoracao', 'espaco'],
+            'state' => 'SP',
+            'city' => 'Campinas',
+            'whatsapp' => '(19) 98765-4321',
+            'instagram' => '@atelie_solar',
+        ]);
+
+        $noChannelVendor = VendorProfile::factory()->create([
+            'whatsapp' => null,
+            'instagram' => null,
+            'preferred_contact_channel' => null,
+        ]);
+
+        // 1. Guest visitor redirect (no login required) with regional context
+        $guestResponse = $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.42'])
+            ->get(route('showcase.contact', [
+                'slug' => $vendor->slug,
+                'channel' => 'whatsapp',
+                'categoria' => 'espaco',
+                'regiao' => 'campinas-e-regiao',
+                'origem' => 'card',
+            ]));
+
+        $guestResponse->assertRedirect();
+        $guestLocation = (string) $guestResponse->headers->get('Location');
+        $this->assertStringStartsWith('https://wa.me/5519987654321?text=', $guestLocation);
+        $decodedGuestMessage = rawurldecode(explode('?text=', $guestLocation, 2)[1]);
+        $this->assertStringContainsString('Espaço & Recepção', $decodedGuestMessage);
+        $this->assertStringContainsString('Campinas e Região', $decodedGuestMessage);
+        $this->assertStringNotContainsString('/noivos/', $decodedGuestMessage);
+
+        $this->assertDatabaseCount('vendor_contact_clicks', 1);
+        $savedClick = VendorContactClick::query()->firstOrFail();
+        $this->assertSame('whatsapp', $savedClick->channel);
+        $this->assertSame('card', $savedClick->source);
+        $this->assertSame('espaco', $savedClick->category_context);
+        $this->assertSame('campinas-e-regiao', $savedClick->region_context);
+        $this->assertNotSame('203.0.113.42', $savedClick->visitor_hash);
+        $this->assertStringNotContainsString('203.0.113.42', json_encode($savedClick->toArray()));
+
+        $sessionCookieName = (string) config('session.cookie');
+        $guestSessionCookie = $guestResponse->getCookie($sessionCookieName, false)?->getValue();
+        $this->assertNotNull($guestSessionCookie, 'Expected guest redirect to preserve session cookie for deduplication.');
+
+        // Deduplicated within 10 minutes
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.42'])
+            ->withUnencryptedCookie($sessionCookieName, $guestSessionCookie)
+            ->get(route('showcase.contact', ['slug' => $vendor->slug, 'channel' => 'whatsapp']))
+            ->assertRedirect();
+        $this->assertDatabaseCount('vendor_contact_clicks', 1);
+
+        // Recorded again after 10 minutes
+        $this->travel(11)->minutes();
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.42'])
+            ->withUnencryptedCookie($sessionCookieName, $guestSessionCookie)
+            ->get(route('showcase.contact', ['slug' => $vendor->slug, 'channel' => 'whatsapp']))
+            ->assertRedirect();
+        $this->assertDatabaseCount('vendor_contact_clicks', 2);
+
+        // 2. Vendor owner self-click redirects (302) but is NOT recorded
+        $this->actingAs($vendorOwner)
+            ->get(route('showcase.contact', ['slug' => $vendor->slug, 'channel' => 'instagram']))
+            ->assertRedirect('https://ig.me/m/atelie_solar');
+        $this->assertDatabaseCount('vendor_contact_clicks', 2);
+
+        // 3. Authenticated couple with public_profile_enabled = true gets /noivos/{slug} link
+        $couple = User::factory()->couple()->create();
+        $wedding = Wedding::factory()->create([
+            'user_id' => $couple->id,
+            'partner_1_name' => 'Bianca',
+            'partner_2_name' => 'Mateus',
+            'state' => 'SP',
+            'city' => 'Campinas',
+            'public_profile_enabled' => true,
+        ]);
+
+        $coupleResponse = $this->actingAs($couple)
+            ->get(route('showcase.contact', [
+                'slug' => $vendor->slug,
+                'channel' => 'whatsapp',
+                'origem' => 'detail',
+            ]));
+
+        $coupleResponse->assertRedirect();
+        $coupleLocation = (string) $coupleResponse->headers->get('Location');
+        $this->assertStringStartsWith('https://wa.me/5519987654321?text=', $coupleLocation);
+        $decodedCoupleMessage = rawurldecode(explode('?text=', $coupleLocation, 2)[1]);
+        $this->assertStringContainsString('Bianca & Mateus', $decodedCoupleMessage);
+        $this->assertStringContainsString(route('couple.public-profile', ['slug' => $wedding->slug]), $decodedCoupleMessage);
+        $this->assertDatabaseCount('vendor_contact_clicks', 3);
+
+        // 4. Couple with public_profile_enabled = false omits /noivos/{slug} link
+        $wedding->update(['public_profile_enabled' => false]);
+        $this->travel(11)->minutes();
+
+        $privateCoupleResponse = $this->actingAs($couple)
+            ->get(route('showcase.contact', ['slug' => $vendor->slug, 'channel' => 'whatsapp']));
+
+        $privateLocation = (string) $privateCoupleResponse->headers->get('Location');
+        $decodedPrivateMessage = rawurldecode(explode('?text=', $privateLocation, 2)[1]);
+        $this->assertStringContainsString('Bianca & Mateus', $decodedPrivateMessage);
+        $this->assertStringNotContainsString('/noivos/', $decodedPrivateMessage);
+        $this->assertDatabaseCount('vendor_contact_clicks', 4);
+
+        // 5. Missing/unconfigured channel returns 404 and invalid channel returns 404
+        $this->get(route('showcase.contact', ['slug' => $noChannelVendor->slug, 'channel' => 'whatsapp']))
+            ->assertNotFound();
+        $this->get('/vitrine/'.$vendor->slug.'/conversar/telegram')
+            ->assertNotFound();
+
+        // 6. Anti-open-redirect: external redirect query param is ignored
+        $safeRedirect = $this->get('/vitrine/'.$vendor->slug.'/conversar/instagram?redirect=https://evil.example')
+            ->assertRedirect('https://ig.me/m/atelie_solar');
+        $this->assertSame('https://ig.me/m/atelie_solar', $safeRedirect->headers->get('Location'));
+    }
+
+    public function test_authenticated_couple_showcase_rendering_avoids_n_plus_one_for_contact_messages(): void
+    {
+        $couple = User::factory()->couple()->create();
+        Wedding::factory()->create([
+            'user_id' => $couple->id,
+            'state' => 'SP',
+            'city' => 'São Paulo',
+            'public_profile_enabled' => true,
+        ]);
+
+        VendorProfile::factory()->count(8)->create([
+            'state' => 'SP',
+            'city' => 'São Paulo',
+            'instagram' => '@fornecedor_teste',
+        ]);
+
+        $this->actingAs($couple);
+
+        $queries = [];
+        DB::listen(static function ($query) use (&$queries): void {
+            $queries[] = strtolower($query->sql);
+        });
+
+        Livewire::test(VendorShowcase::class)
+            ->call('selectRegion', 'sao-paulo-e-grande-sp')
+            ->assertSee('Conversar no WhatsApp')
+            ->assertSee('Conversar no Instagram');
+
+        $weddingQueries = array_filter(
+            $queries,
+            static fn (string $sql): bool => str_contains($sql, 'from "weddings"'),
+        );
+
+        $this->assertLessThanOrEqual(2, count($weddingQueries), 'Couple wedding must be resolved once per showcase render, not per card.');
     }
 }

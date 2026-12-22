@@ -186,6 +186,7 @@
         @php
             $activeBannerSubmissions = $this->activeBannerSubmissions;
             $islandLinkedVendorProfileIds = $this->linkedVendorProfileIds;
+            $islandCoupleWedding = $this->coupleWedding;
             $islandUser = \Illuminate\Support\Facades\Auth::user();
             $islandCanLinkVendors = $islandUser !== null && ($islandUser->isCouple() || $islandUser->isAdmin());
             $islandCategoryFilter = $this->categoryFilter;
@@ -293,26 +294,50 @@
                                     </div>
                                 </div>
 
-                                <div class="pt-2 border-t border-[#EAE0DA] flex flex-wrap gap-2">
+                                <div class="pt-2 border-t border-[#EAE0DA] space-y-2"
+                                     x-data="{ contacted: false }"
+                                     @vendor-contacted="contacted = true">
+                                    <x-vendor.contact-actions
+                                        :vendor="$bannerVendor"
+                                        :couple-wedding="$islandCoupleWedding"
+                                        :category-filter="$islandCategoryFilter"
+                                        :region-filter="$islandRegionFilter"
+                                        source="banner" />
+
                                     @if ($islandCanLinkVendors)
                                         @if ($isBannerVendorLinked)
-                                            <span class="inline-flex flex-1 items-center justify-center rounded-xl bg-[#EBF3F0] px-3 py-2 min-h-[44px] text-xs font-semibold text-[#5A8F7B]">
-                                                Vinculado ao Casamento
-                                            </span>
+                                            <a href="{{ route('dashboard') }}"
+                                               wire:navigate
+                                               class="w-full inline-flex items-center justify-center rounded-xl bg-[#EBF3F0] px-3 py-2 min-h-[44px] text-xs font-semibold text-[#5A8F7B] hover:bg-[#5A8F7B] hover:text-white transition-colors">
+                                                Em orçamento • Ver no Painel
+                                            </a>
                                         @else
-                                            <button type="button"
+                                            <div x-cloak
+                                                 x-show="contacted"
+                                                 class="rounded-xl border border-[#C25E38]/30 bg-[#F9EBE6]/70 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                                                <span class="text-xs font-medium text-[#2C2523]">Iniciou conversa?</span>
+                                                <button type="button"
+                                                        wire:click="linkVendorToWedding({{ $bannerVendor->id }})"
+                                                        wire:loading.attr="disabled"
+                                                        wire:target="linkVendorToWedding({{ $bannerVendor->id }})"
+                                                        class="inline-flex items-center justify-center rounded-lg bg-[#C25E38] px-3 py-1.5 min-h-[36px] text-xs font-semibold text-white hover:bg-[#A84D2B] transition-colors cursor-pointer disabled:opacity-60">
+                                                    Salvar em Em orçamento
+                                                </button>
+                                            </div>
+                                            <button x-show="!contacted"
+                                                    type="button"
                                                     wire:click="linkVendorToWedding({{ $bannerVendor->id }})"
                                                     wire:loading.attr="disabled"
                                                     wire:target="linkVendorToWedding({{ $bannerVendor->id }})"
-                                                    class="inline-flex flex-1 items-center justify-center rounded-xl bg-[#C25E38] px-3 py-2 min-h-[44px] text-xs font-semibold text-white hover:bg-[#A84D2B] transition-colors cursor-pointer disabled:opacity-60">
-                                                Vincular ao Meu Casamento
+                                                    class="w-full inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-3 py-2 min-h-[44px] text-xs font-medium text-[#6E625F] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors cursor-pointer disabled:opacity-60">
+                                                Salvar em Em orçamento
                                             </button>
                                         @endif
                                     @endif
 
                                     <button type="button"
                                             @click="$dispatch('open-vendor-details', { vendorProfileId: {{ $bannerVendor->id }}, preferredCategory: @js($islandCategoryFilter), activeRegionSlug: @js($islandRegionFilter) })"
-                                            class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-3.5 py-2 min-h-[44px] text-xs font-semibold text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors cursor-pointer">
+                                            class="w-full inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-3.5 py-2 min-h-[44px] text-xs font-semibold text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors cursor-pointer">
                                         Detalhes
                                     </button>
                                 </div>
@@ -373,6 +398,7 @@
                         :is-linked="in_array($vendor->id, $linkedVendorProfileIds, true)"
                         :can-link-vendors="$canLinkVendors"
                         :is-guest="$user === null"
+                        :couple-wedding="$coupleWedding"
                         :category-filter="$categoryFilter"
                         :active-region-slug="$activeRegionSlug"
                         :active-region-name="$activeRegionName"

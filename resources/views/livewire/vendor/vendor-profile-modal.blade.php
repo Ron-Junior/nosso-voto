@@ -89,7 +89,7 @@
                             @enderror
                         </div>
 
-                        <div>
+                        <div class="sm:col-span-2">
                             <label for="profile_category" class="block text-sm font-medium text-[#2C2523] mb-1.5">
                                 Área Principal (Destaque)
                             </label>
@@ -101,20 +101,6 @@
                                 @endforeach
                             </select>
                             @error('profile_category')
-                                <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
-                            @enderror
-                        </div>
-
-                        <div>
-                            <label for="profile_whatsapp" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                                WhatsApp Comercial
-                            </label>
-                            <input id="profile_whatsapp"
-                                   type="text"
-                                   wire:model="whatsapp"
-                                   placeholder="(11) 99999-8888"
-                                   class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-2.5 min-h-[44px] text-sm text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
-                            @error('whatsapp')
                                 <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
                             @enderror
                         </div>
@@ -250,34 +236,89 @@
                             @enderror
                         </div>
 
-                        <div>
-                            <label for="profile_instagram" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                                Instagram (opcional)
-                            </label>
-                            <input id="profile_instagram"
-                                   type="text"
-                                   wire:model="instagram"
-                                   placeholder="@seuatelie"
-                                   class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-2.5 min-h-[44px] text-sm text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
-                            @error('instagram')
-                                <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
-                            @enderror
-                        </div>
+                        {{-- Canais de Contato na Vitrine (Sem Preço) --}}
+                        <div class="sm:col-span-2 rounded-2xl border border-[#EAE0DA] bg-[#FBF9F7] p-4 space-y-4"
+                             x-data="{
+                                 hasOfficialIg: @js($officialInstagramHandle !== null),
+                                 bothChannelsFilled() {
+                                     const wa = String($wire.whatsapp || '').replace(/\D+/g, '');
+                                     const ig = String($wire.instagram || '').trim();
+                                     return wa.length >= 10 && (ig !== '' || this.hasOfficialIg);
+                                 }
+                             }">
+                            <div class="space-y-0.5">
+                                <span class="block text-sm font-medium text-[#2C2523]">
+                                    Canais de Contato na Vitrine <span class="text-[#C25E38]">*</span>
+                                </span>
+                                <p class="text-xs text-[#6E625F]">
+                                    Informe pelo menos um canal (WhatsApp ou Instagram). Não exibimos preços na Vitrine — o foco é gerar conversa direta com os noivos.
+                                </p>
+                            </div>
 
-                        <div>
-                            <label for="profile_price_from" class="block text-sm font-medium text-[#2C2523] mb-1.5">
-                                Pacotes a Partir de (R$, opcional)
-                            </label>
-                            <input id="profile_price_from"
-                                   type="number"
-                                   step="0.01"
-                                   min="0"
-                                   wire:model="price_from"
-                                   placeholder="3500.00"
-                                   class="w-full rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-2.5 min-h-[44px] text-sm tabular-nums text-[#2C2523] focus:border-[#C25E38] focus:bg-[#FFFFFF] focus:outline-none">
-                            @error('price_from')
-                                <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
-                            @enderror
+                            <div class="grid gap-4 sm:grid-cols-2">
+                                <div>
+                                    <label for="profile_whatsapp" class="block text-sm font-medium text-[#2C2523] mb-1.5">
+                                        WhatsApp Comercial
+                                    </label>
+                                    <input id="profile_whatsapp"
+                                           type="text"
+                                           wire:model="whatsapp"
+                                           placeholder="(11) 99999-8888"
+                                           class="w-full rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-4 py-2.5 min-h-[44px] text-sm text-[#2C2523] focus:border-[#C25E38] focus:outline-none">
+                                    @error('whatsapp')
+                                        <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
+                                    @enderror
+                                </div>
+
+                                <div>
+                                    <label for="profile_instagram" class="block text-sm font-medium text-[#2C2523] mb-1.5">
+                                        Instagram
+                                    </label>
+                                    <input id="profile_instagram"
+                                           type="text"
+                                           wire:model="instagram"
+                                           placeholder="@seuatelie"
+                                           class="w-full rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-4 py-2.5 min-h-[44px] text-sm text-[#2C2523] focus:border-[#C25E38] focus:outline-none">
+                                    @if ($officialInstagramHandle !== null)
+                                        <p class="mt-1 text-xs text-[#5A8F7B]">
+                                            Conta verificada via OAuth: <strong>{{ $officialInstagramHandle }}</strong> (prioridade na Vitrine).
+                                        </p>
+                                    @endif
+                                    @error('instagram')
+                                        <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
+                                    @enderror
+                                </div>
+                            </div>
+
+                            <div x-cloak x-show="bothChannelsFilled()" class="space-y-2 pt-2 border-t border-[#EAE0DA]">
+                                <span class="block text-xs font-semibold uppercase tracking-wider text-[#6E625F]">
+                                    Canal Preferido (Botão Principal na Vitrine)
+                                </span>
+                                <div class="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Canal preferido de contato">
+                                    <label class="relative flex cursor-pointer">
+                                        <input type="radio"
+                                               wire:model="preferred_contact_channel"
+                                               value="whatsapp"
+                                               class="peer sr-only">
+                                        <span class="w-full inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-4 py-2.5 min-h-[44px] text-sm font-medium text-[#2C2523] transition-colors peer-checked:border-[#C25E38] peer-checked:bg-[#F9EBE6] peer-checked:text-[#C25E38] peer-checked:font-semibold">
+                                            WhatsApp
+                                        </span>
+                                    </label>
+
+                                    <label class="relative flex cursor-pointer">
+                                        <input type="radio"
+                                               wire:model="preferred_contact_channel"
+                                               value="instagram"
+                                               class="peer sr-only">
+                                        <span class="w-full inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-4 py-2.5 min-h-[44px] text-sm font-medium text-[#2C2523] transition-colors peer-checked:border-[#C25E38] peer-checked:bg-[#F9EBE6] peer-checked:text-[#C25E38] peer-checked:font-semibold">
+                                            Instagram Direct
+                                        </span>
+                                    </label>
+                                </div>
+                                @error('preferred_contact_channel')
+                                    <p class="text-xs font-medium text-red-600">{{ $message }}</p>
+                                @enderror
+                            </div>
                         </div>
 
                         <div class="sm:col-span-2">

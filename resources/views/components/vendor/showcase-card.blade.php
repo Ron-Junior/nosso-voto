@@ -3,6 +3,7 @@
     'isLinked' => false,
     'canLinkVendors' => false,
     'isGuest' => false,
+    'coupleWedding' => null,
     'categoryFilter' => '',
     'activeRegionSlug' => '',
     'activeRegionName' => null,
@@ -28,7 +29,6 @@
     $displayedRegions = array_slice($regionNames, 0, 3, true);
     $extraRegionsCount = max(0, count($regionNames) - count($displayedRegions));
 
-    $whatsappUrl = $vendor->whatsappUrl();
     $isVerified = $vendor->isVerified();
     $officialHandle = $isVerified ? $vendor->officialInstagramHandle() : null;
     $previewItems = $isVerified ? ($portfolioPreviewItems ?? collect()) : collect();
@@ -74,12 +74,6 @@
                         <x-vendor.verified-badge :handle="$officialHandle" size="xs" />
                     @endif
                 </div>
-
-                @if ($vendor->price_from !== null)
-                    <p class="text-xs font-medium text-[#6E625F] tabular-nums">
-                        A partir de <strong class="text-[#2C2523]">R$ {{ number_format((float) $vendor->price_from, 2, ',', '.') }}</strong>
-                    </p>
-                @endif
             </div>
 
             {{-- All Areas / Categories --}}
@@ -141,51 +135,54 @@
         </div>
     </div>
 
-    <div class="px-5 pb-5 pt-3 border-t border-[#EAE0DA] space-y-2.5">
+    <div class="px-5 pb-5 pt-3 border-t border-[#EAE0DA] space-y-2.5"
+         x-data="{ contacted: false }"
+         @vendor-contacted="contacted = true">
+        <x-vendor.contact-actions
+            :vendor="$vendor"
+            :couple-wedding="$coupleWedding"
+            :category-filter="$categoryFilter"
+            :region-filter="$normalizedRegionSlug"
+            source="card" />
+
         @if ($canLinkVendors)
             @if ($isLinked)
-                <div class="flex items-center justify-between gap-2">
-                    <span class="inline-flex flex-1 items-center justify-center rounded-xl bg-[#EBF3F0] px-3 py-2.5 min-h-[44px] text-xs font-semibold text-[#5A8F7B]">
-                        Vinculado ao Casamento
-                    </span>
-                    <a href="{{ route('dashboard') }}"
-                       wire:navigate
-                       class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-3.5 py-2.5 min-h-[44px] text-xs font-semibold text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors">
-                        Ver no Painel
-                    </a>
-                </div>
+                <a href="{{ route('dashboard') }}"
+                   wire:navigate
+                   class="w-full inline-flex items-center justify-center rounded-xl bg-[#EBF3F0] px-3 py-2.5 min-h-[44px] text-xs font-semibold text-[#5A8F7B] hover:bg-[#5A8F7B] hover:text-white transition-colors">
+                    Em orçamento • Ver no Painel
+                </a>
             @else
-                <button type="button"
+                <div x-cloak
+                     x-show="contacted"
+                     class="rounded-xl border border-[#C25E38]/30 bg-[#F9EBE6]/70 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-xs font-medium text-[#2C2523]">Iniciou conversa?</span>
+                    <button type="button"
+                            wire:click="linkVendorToWedding({{ $vendor->id }})"
+                            wire:loading.attr="disabled"
+                            wire:target="linkVendorToWedding({{ $vendor->id }})"
+                            class="inline-flex items-center justify-center rounded-lg bg-[#C25E38] px-3 py-1.5 min-h-[36px] text-xs font-semibold text-white hover:bg-[#A84D2B] transition-colors cursor-pointer disabled:opacity-60">
+                        <span wire:loading.remove wire:target="linkVendorToWedding({{ $vendor->id }})">Salvar em Em orçamento</span>
+                        <span wire:loading wire:target="linkVendorToWedding({{ $vendor->id }})">Salvando...</span>
+                    </button>
+                </div>
+
+                <button x-show="!contacted"
+                        type="button"
                         wire:click="linkVendorToWedding({{ $vendor->id }})"
                         wire:loading.attr="disabled"
                         wire:target="linkVendorToWedding({{ $vendor->id }})"
-                        class="w-full inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-4 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait">
-                    <span wire:loading.remove wire:target="linkVendorToWedding({{ $vendor->id }})">Vincular ao Meu Casamento</span>
-                    <span wire:loading wire:target="linkVendorToWedding({{ $vendor->id }})">Vinculando...</span>
+                        class="w-full inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-3.5 py-2 min-h-[44px] text-xs font-medium text-[#6E625F] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait">
+                    <span wire:loading.remove wire:target="linkVendorToWedding({{ $vendor->id }})">Salvar em Em orçamento</span>
+                    <span wire:loading wire:target="linkVendorToWedding({{ $vendor->id }})">Salvando...</span>
                 </button>
             @endif
-        @elseif ($isGuest)
-            <a href="{{ route('login') }}"
-               class="w-full inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-4 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors">
-                Entrar para Vincular
-            </a>
         @endif
 
-        <div class="flex flex-wrap gap-2">
-            <button type="button"
-                    @click="$dispatch('open-vendor-details', { vendorProfileId: {{ $vendor->id }}, preferredCategory: @js($categoryFilter), activeRegionSlug: @js($normalizedRegionSlug) })"
-                    class="flex-1 inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-3.5 py-2 min-h-[44px] text-xs font-semibold text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors cursor-pointer">
-                {{ $isVerified && $resolvedPortfolioCount > 0 ? 'Ver Perfil e Portfólio' : 'Ver Perfil' }}
-            </button>
-
-            @if ($whatsappUrl !== null)
-                <a href="{{ $whatsappUrl }}"
-                   target="_blank"
-                   rel="noopener noreferrer"
-                   class="inline-flex items-center justify-center rounded-xl border border-[#5A8F7B]/30 bg-[#EBF3F0] px-3.5 py-2 min-h-[44px] text-xs font-semibold text-[#5A8F7B] hover:bg-[#5A8F7B] hover:text-white transition-colors">
-                    WhatsApp
-                </a>
-            @endif
-        </div>
+        <button type="button"
+                @click="$dispatch('open-vendor-details', { vendorProfileId: {{ $vendor->id }}, preferredCategory: @js($categoryFilter), activeRegionSlug: @js($normalizedRegionSlug) })"
+                class="w-full inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-3.5 py-2 min-h-[44px] text-xs font-semibold text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors cursor-pointer">
+            {{ $isVerified && $resolvedPortfolioCount > 0 ? 'Ver Perfil e Portfólio' : 'Ver Perfil' }}
+        </button>
     </div>
 </article>

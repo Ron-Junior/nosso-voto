@@ -3,8 +3,10 @@
 namespace App\Livewire\Vendor;
 
 use App\Models\User;
+use App\Models\VendorContactClick;
 use App\Models\VendorProfile;
 use App\Models\WeddingVendor;
+use App\Services\VendorContactService;
 use App\Support\BrazilLocations;
 use App\Support\BrazilRegions;
 use Illuminate\Contracts\View\View;
@@ -40,15 +42,15 @@ class VendorProfileModal extends Component
 
     public bool $serves_nationwide = false;
 
-    public string $whatsapp = '';
+    public ?string $whatsapp = null;
 
     public ?string $instagram = null;
+
+    public ?string $preferred_contact_channel = null;
 
     public ?string $description = null;
 
     public ?string $cover_image_url = null;
-
-    public ?string $price_from = null;
 
     #[On('open-vendor-profile-modal')]
     public function openProfileModal(): void
@@ -163,6 +165,11 @@ class VendorProfileModal extends Component
         $this->state = Str::upper(trim($this->state));
         $this->city = trim($this->city);
         $this->service_regions = BrazilRegions::sanitizeSlugs($this->service_regions);
+        $this->whatsapp = filled($this->whatsapp) ? trim((string) $this->whatsapp) : null;
+        $this->instagram = filled($this->instagram) ? trim((string) $this->instagram) : null;
+        $this->preferred_contact_channel = filled($this->preferred_contact_channel)
+            ? Str::lower(trim((string) $this->preferred_contact_channel))
+            : null;
 
         $validated = $this->validate([
             'business_name' => ['required', 'string', 'max:255'],
@@ -174,11 +181,11 @@ class VendorProfileModal extends Component
             'service_regions' => ['array'],
             'service_regions.*' => ['string', Rule::in(BrazilRegions::slugs())],
             'serves_nationwide' => ['boolean'],
-            'whatsapp' => ['required', 'string', 'max:50'],
+            'whatsapp' => ['nullable', 'string', 'max:50'],
             'instagram' => ['nullable', 'string', 'max:120'],
+            'preferred_contact_channel' => ['nullable', 'string', Rule::in(VendorContactClick::CHANNELS)],
             'description' => ['nullable', 'string', 'max:2000'],
             'cover_image_url' => ['nullable', 'url', 'max:2048'],
-            'price_from' => ['nullable', 'numeric', 'min:0'],
         ], [
             'business_name.required' => 'Informe o nome comercial ou fantasia do seu negócio.',
             'profile_category.in' => 'Selecione uma categoria válida.',
@@ -190,10 +197,8 @@ class VendorProfileModal extends Component
             'city.required' => 'Selecione a cidade-base (sede).',
             'city.in' => 'Selecione uma cidade válida para o estado escolhido.',
             'service_regions.*.in' => 'Selecione apenas regiões de atendimento válidas.',
-            'whatsapp.required' => 'Informe o WhatsApp comercial para atendimento.',
+            'preferred_contact_channel.in' => 'Selecione um canal preferido válido.',
             'cover_image_url.url' => 'Informe uma URL válida para a imagem de capa.',
-            'price_from.numeric' => 'O valor inicial deve ser numérico.',
-            'price_from.min' => 'O valor inicial não pode ser negativo.',
         ]);
 
         $sanitizedRegions = BrazilRegions::sanitizeSlugs($validated['service_regions'] ?? []);
@@ -201,8 +206,45 @@ class VendorProfileModal extends Component
 
         if ($sanitizedRegions === [] && ! $servesNationwide) {
             $this->addError('service_regions', 'Selecione ao menos uma região de atendimento ou ative "Atendo em todo o Brasil".');
+        }
 
+        $existingProfile = $this->vendorProfile;
+        $rawWhatsapp = filled($validated['whatsapp'] ?? null) ? trim((string) $validated['whatsapp']) : null;
+        $whatsappDigits = WeddingVendor::extractPhoneDigits($rawWhatsapp);
+        $hasWhatsapp = strlen($whatsappDigits) >= 10;
+
+        if ($rawWhatsapp !== null && ! $hasWhatsapp) {
+            $this->addError('whatsapp', 'Informe um número de WhatsApp válido com DDD (mínimo 10 dígitos).');
+        }
+
+        $rawInstagram = filled($validated['instagram'] ?? null) ? trim((string) $validated['instagram']) : null;
+        $normalizedInstagram = VendorContactService::normalizeInstagramHandle($rawInstagram);
+
+        if ($rawInstagram !== null && $normalizedInstagram === null) {
+            $this->addError('instagram', 'Informe um @usuario válido do Instagram (letras, números, ponto ou underline).');
+        }
+
+        $hasOfficialInstagram = $existingProfile?->officialInstagramHandle() !== null;
+        $hasInstagram = $normalizedInstagram !== null || $hasOfficialInstagram;
+
+        if (! $hasWhatsapp && ! $hasInstagram) {
+            $this->addError('whatsapp', 'Informe pelo menos um canal de contato válido (WhatsApp ou Instagram).');
+        }
+
+        if ($this->getErrorBag()->isNotEmpty()) {
             return;
+        }
+
+        $preferredChannel = $validated['preferred_contact_channel'] ?? null;
+
+        if ($hasWhatsapp && $hasInstagram) {
+            $resolvedPreferredChannel = in_array($preferredChannel, VendorContactClick::CHANNELS, true)
+                ? $preferredChannel
+                : VendorContactClick::CHANNEL_WHATSAPP;
+        } elseif ($hasWhatsapp) {
+            $resolvedPreferredChannel = VendorContactClick::CHANNEL_WHATSAPP;
+        } else {
+            $resolvedPreferredChannel = VendorContactClick::CHANNEL_INSTAGRAM;
         }
 
         $categories = VendorProfile::sanitizeCategories($validated['profile_categories']);
@@ -217,14 +259,13 @@ class VendorProfileModal extends Component
             'state' => Str::upper(trim($validated['state'])),
             'city' => trim($validated['city']),
             'serves_nationwide' => $servesNationwide,
-            'whatsapp' => trim($validated['whatsapp']),
-            'instagram' => filled($validated['instagram']) ? trim((string) $validated['instagram']) : null,
+            'whatsapp' => $hasWhatsapp ? $rawWhatsapp : null,
+            'instagram' => $normalizedInstagram,
+            'preferred_contact_channel' => $resolvedPreferredChannel,
             'description' => filled($validated['description']) ? trim((string) $validated['description']) : null,
             'cover_image_url' => filled($validated['cover_image_url']) ? trim((string) $validated['cover_image_url']) : null,
-            'price_from' => filled($validated['price_from']) ? $validated['price_from'] : null,
         ];
 
-        $existingProfile = $this->vendorProfile;
         $isUpdating = $existingProfile !== null;
 
         $profile = DB::transaction(function () use ($existingProfile, $user, $payload, $sanitizedRegions): VendorProfile {
@@ -283,6 +324,7 @@ class VendorProfileModal extends Component
             'states' => $this->showProfileModal ? BrazilLocations::states() : [],
             'citiesForSelectedState' => $this->showProfileModal ? BrazilLocations::citiesForState($this->state) : [],
             'selectedRegionLabels' => $selectedRegionLabels,
+            'officialInstagramHandle' => $this->showProfileModal ? $this->vendorProfile?->officialInstagramHandle() : null,
         ]);
     }
 
@@ -306,11 +348,9 @@ class VendorProfileModal extends Component
         $this->serves_nationwide = (bool) $profile->serves_nationwide;
         $this->whatsapp = $profile->whatsapp;
         $this->instagram = $profile->instagram;
+        $this->preferred_contact_channel = $profile->resolvedPreferredContactChannel();
         $this->description = $profile->description;
         $this->cover_image_url = $profile->cover_image_url;
-        $this->price_from = $profile->price_from !== null
-            ? number_format((float) $profile->price_from, 2, '.', '')
-            : null;
     }
 
     private function prefillProfileFormFromUser(User $user): void
@@ -328,11 +368,11 @@ class VendorProfileModal extends Component
         $initialRegion = $this->city !== '' ? BrazilRegions::resolveRegion($this->city, $this->state) : null;
         $this->service_regions = $initialRegion !== null ? [$initialRegion] : [];
         $this->serves_nationwide = false;
-        $this->whatsapp = '';
+        $this->whatsapp = null;
         $this->instagram = null;
+        $this->preferred_contact_channel = null;
         $this->description = null;
         $this->cover_image_url = null;
-        $this->price_from = null;
     }
 
     private function resetFormFields(): void
@@ -347,9 +387,9 @@ class VendorProfileModal extends Component
             'serves_nationwide',
             'whatsapp',
             'instagram',
+            'preferred_contact_channel',
             'description',
             'cover_image_url',
-            'price_from',
         ]);
     }
 }

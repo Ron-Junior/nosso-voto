@@ -112,7 +112,7 @@ class Register extends Component
                     'categories' => $categories,
                     'state' => $validated['state'],
                     'city' => $validated['city'],
-                    'whatsapp' => '',
+                    'whatsapp' => null,
                 ]);
             }
 

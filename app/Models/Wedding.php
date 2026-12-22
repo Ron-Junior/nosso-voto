@@ -19,6 +19,10 @@ use Illuminate\Support\Str;
     'city',
     'state',
     'venue_name',
+    'estimated_guests',
+    'wedding_style',
+    'couple_brief',
+    'public_profile_enabled',
     'estimated_budget',
     'gift_fee_mode',
     'gift_fee_acknowledged_at',
@@ -50,6 +54,33 @@ class Wedding extends Model
         self::PIX_KEY_RANDOM,
     ];
 
+    public const STYLE_CLASSICO = 'classico';
+
+    public const STYLE_CAMPO = 'campo';
+
+    public const STYLE_PRAIA = 'praia';
+
+    public const STYLE_MINIMALISTA = 'minimalista';
+
+    public const STYLE_BOHO = 'boho';
+
+    public const STYLE_URBANO = 'urbano';
+
+    public const STYLE_INTIMO = 'intimo';
+
+    public const STYLE_DESTINATION = 'destination';
+
+    public const STYLES = [
+        self::STYLE_CLASSICO,
+        self::STYLE_CAMPO,
+        self::STYLE_PRAIA,
+        self::STYLE_MINIMALISTA,
+        self::STYLE_BOHO,
+        self::STYLE_URBANO,
+        self::STYLE_INTIMO,
+        self::STYLE_DESTINATION,
+    ];
+
     /**
      * Bootstrap the model and automatically provision slug and normalized state.
      */
@@ -69,6 +100,7 @@ class Wedding extends Model
 
             $wedding->gift_fee_mode = self::GIFT_FEE_MODE_ABSORB;
             $wedding->pix_key_type = filled($wedding->pix_key_type) ? $wedding->pix_key_type : self::PIX_KEY_CPF;
+            $wedding->public_profile_enabled ??= true;
         });
 
         static::updating(function (Wedding $wedding): void {
@@ -177,6 +209,41 @@ class Wedding extends Model
         return route('gifts.public', ['slug' => $this->slug]);
     }
 
+    public function publicProfileUrl(): ?string
+    {
+        if (! $this->public_profile_enabled || blank($this->slug)) {
+            return null;
+        }
+
+        return route('couple.public-profile', ['slug' => $this->slug]);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function styleLabels(): array
+    {
+        return [
+            self::STYLE_CLASSICO => 'Clássico',
+            self::STYLE_CAMPO => 'No Campo / Fazenda',
+            self::STYLE_PRAIA => 'Na Praia',
+            self::STYLE_MINIMALISTA => 'Minimalista',
+            self::STYLE_BOHO => 'Boho Chic',
+            self::STYLE_URBANO => 'Urbano / Contemporâneo',
+            self::STYLE_INTIMO => 'Íntimo / Mini Wedding',
+            self::STYLE_DESTINATION => 'Destination Wedding',
+        ];
+    }
+
+    public function styleLabel(): ?string
+    {
+        if (blank($this->wedding_style)) {
+            return null;
+        }
+
+        return self::styleLabels()[$this->wedding_style] ?? null;
+    }
+
     /**
      * @return array<string, string>
      */
@@ -243,6 +310,8 @@ class Wedding extends Model
     {
         return [
             'wedding_date' => 'date',
+            'estimated_guests' => 'integer',
+            'public_profile_enabled' => 'boolean',
             'estimated_budget' => 'decimal:2',
             'gift_fee_acknowledged_at' => 'datetime',
             'wallet_balance_available' => 'decimal:2',

@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Models\User;
+use App\Models\VendorContactClick;
 use App\Models\VendorProfile;
 use App\Models\WeddingVendor;
 use App\Support\BrazilLocations;
@@ -37,9 +38,9 @@ class VendorProfileFactory extends Factory
             ),
             'whatsapp' => fake()->numerify('(11) 9####-####'),
             'instagram' => '@'.fake()->userName(),
+            'preferred_contact_channel' => VendorContactClick::CHANNEL_WHATSAPP,
             'description' => fake()->sentence(12),
             'cover_image_url' => null,
-            'price_from' => 3500.00,
             'serves_nationwide' => false,
             'is_regional_highlight' => false,
             'highlight_expires_at' => null,
@@ -58,6 +59,31 @@ class VendorProfileFactory extends Factory
     {
         return $this->state(fn (): array => [
             'serves_nationwide' => $serves,
+        ]);
+    }
+
+    public function whatsappOnly(?string $whatsapp = null): static
+    {
+        return $this->state(fn (): array => [
+            'whatsapp' => $whatsapp ?? fake()->numerify('(11) 9####-####'),
+            'instagram' => null,
+            'preferred_contact_channel' => VendorContactClick::CHANNEL_WHATSAPP,
+        ]);
+    }
+
+    public function instagramOnly(?string $instagram = null): static
+    {
+        return $this->state(fn (): array => [
+            'whatsapp' => null,
+            'instagram' => $instagram ?? '@'.fake()->userName(),
+            'preferred_contact_channel' => VendorContactClick::CHANNEL_INSTAGRAM,
+        ]);
+    }
+
+    public function preferringChannel(string $channel): static
+    {
+        return $this->state(fn (): array => [
+            'preferred_contact_channel' => $channel,
         ]);
     }
 

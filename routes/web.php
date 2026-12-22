@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\Extension\ExtensionInspirationController;
 use App\Http\Controllers\Vendor\InstagramOAuthController;
+use App\Http\Controllers\Vendor\VendorContactRedirectController;
+use App\Http\Middleware\AddNoIndexHeader;
 use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Livewire\Admin\PlatformSettings;
 use App\Livewire\Admin\VendorFeeExemptions;
@@ -16,8 +18,10 @@ use App\Livewire\Wedding\CoupleCalendar;
 use App\Livewire\Wedding\CoupleChecklist;
 use App\Livewire\Wedding\CoupleDashboard;
 use App\Livewire\Wedding\PinterestBoard;
+use App\Livewire\Wedding\PublicCoupleProfile;
 use App\Livewire\Wedding\PwaShareTarget;
 use App\Livewire\Wedding\VendorWeddingAccess;
+use App\Models\VendorContactClick;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -27,7 +31,14 @@ Route::get('/', function () {
 })->name('home');
 
 Route::get('/vitrine', VendorShowcase::class)->name('showcase.index');
+Route::get('/vitrine/{slug}/conversar/{channel}', VendorContactRedirectController::class)
+    ->whereIn('channel', VendorContactClick::CHANNELS)
+    ->middleware('throttle:60,1')
+    ->name('showcase.contact');
 Route::get('/vitrine/{slug}', VendorShowcase::class)->name('showcase.show');
+Route::get('/noivos/{slug}', PublicCoupleProfile::class)
+    ->middleware(AddNoIndexHeader::class)
+    ->name('couple.public-profile');
 Route::get('/casamento/{slug}', PublicWeddingGifts::class)->name('gifts.public');
 
 Route::get('/acesso/profissional/{token}', VendorWeddingAccess::class)

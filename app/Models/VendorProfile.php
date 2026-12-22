@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\VendorContactService;
 use App\Support\BrazilRegions;
 use Carbon\CarbonInterface;
 use Database\Factories\VendorProfileFactory;
@@ -24,9 +25,9 @@ use Illuminate\Support\Str;
     'state',
     'whatsapp',
     'instagram',
+    'preferred_contact_channel',
     'description',
     'cover_image_url',
-    'price_from',
     'serves_nationwide',
     'is_regional_highlight',
     'highlight_expires_at',
@@ -245,6 +246,11 @@ class VendorProfile extends Model
     public function verificationOrders(): HasMany
     {
         return $this->hasMany(VendorVerificationOrder::class)->latest('id');
+    }
+
+    public function contactClicks(): HasMany
+    {
+        return $this->hasMany(VendorContactClick::class);
     }
 
     public function feeExemptions(): HasMany
@@ -738,6 +744,105 @@ class VendorProfile extends Model
         return 'https://www.instagram.com/'.ltrim($handle, '@').'/';
     }
 
+    public function publicInstagramHandle(): ?string
+    {
+        $official = VendorContactService::normalizeInstagramHandle($this->officialInstagramHandle());
+
+        if ($official !== null) {
+            return $official;
+        }
+
+        return VendorContactService::normalizeInstagramHandle($this->instagram);
+    }
+
+    public function publicInstagramUsername(): ?string
+    {
+        $handle = $this->publicInstagramHandle();
+
+        if ($handle === null) {
+            return null;
+        }
+
+        $username = ltrim($handle, '@');
+
+        if (preg_match('/^[a-zA-Z0-9._]{1,30}$/', $username) !== 1) {
+            return null;
+        }
+
+        return $username;
+    }
+
+    public function instagramContactUrl(): ?string
+    {
+        $username = $this->publicInstagramUsername();
+
+        if ($username === null) {
+            return null;
+        }
+
+        return 'https://ig.me/m/'.$username;
+    }
+
+    public function resolvedPreferredContactChannel(): ?string
+    {
+        $hasWhatsapp = $this->whatsappUrl() !== null;
+        $hasInstagram = $this->instagramContactUrl() !== null;
+
+        if ($this->preferred_contact_channel === VendorContactClick::CHANNEL_WHATSAPP && $hasWhatsapp) {
+            return VendorContactClick::CHANNEL_WHATSAPP;
+        }
+
+        if ($this->preferred_contact_channel === VendorContactClick::CHANNEL_INSTAGRAM && $hasInstagram) {
+            return VendorContactClick::CHANNEL_INSTAGRAM;
+        }
+
+        if ($hasWhatsapp) {
+            return VendorContactClick::CHANNEL_WHATSAPP;
+        }
+
+        if ($hasInstagram) {
+            return VendorContactClick::CHANNEL_INSTAGRAM;
+        }
+
+        return null;
+    }
+
+    /**
+     * Return available contact channels ordered with the preferred channel first.
+     *
+     * @return list<string>
+     */
+    public function availableContactChannels(): array
+    {
+        $available = [];
+
+        if ($this->whatsappUrl() !== null) {
+            $available[] = VendorContactClick::CHANNEL_WHATSAPP;
+        }
+
+        if ($this->instagramContactUrl() !== null) {
+            $available[] = VendorContactClick::CHANNEL_INSTAGRAM;
+        }
+
+        $preferred = $this->resolvedPreferredContactChannel();
+
+        if ($preferred !== null && count($available) > 1) {
+            $others = array_values(array_filter(
+                $available,
+                static fn (string $channel): bool => $channel !== $preferred,
+            ));
+
+            return [$preferred, ...$others];
+        }
+
+        return $available;
+    }
+
+    public function hasAnyContactChannel(): bool
+    {
+        return count($this->availableContactChannels()) > 0;
+    }
+
     public function hasConnectedInstagram(?CarbonInterface $at = null): bool
     {
         return filled($this->instagram_user_id)
@@ -754,7 +859,6 @@ class VendorProfile extends Model
     {
         return [
             'categories' => 'array',
-            'price_from' => 'decimal:2',
             'serves_nationwide' => 'boolean',
             'is_regional_highlight' => 'boolean',
             'highlight_expires_at' => 'datetime',

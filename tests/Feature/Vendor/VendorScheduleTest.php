@@ -66,7 +66,6 @@ class VendorScheduleTest extends TestCase
         $component
             ->set('city', 'Belo Horizonte')
             ->set('instagram', '@atelieluzarte')
-            ->set('price_from', '4200.00')
             ->set('description', 'Fotografia documental e afetiva para casamentos.')
             ->call('saveVendorProfile')
             ->assertHasNoErrors()
@@ -78,7 +77,7 @@ class VendorScheduleTest extends TestCase
             ->assertSee('Ateliê Luz & Arte')
             ->assertSee('Belo Horizonte - MG')
             ->assertSee('/vitrine/atelie-luz-arte')
-            ->assertSee('R$ 4.200,00');
+            ->assertDontSee('A partir de');
 
         $profile = $vendorUser->fresh()->vendorProfile;
 
@@ -102,7 +101,6 @@ class VendorScheduleTest extends TestCase
         Livewire::test(VendorProfileModal::class)
             ->call('openProfileModal')
             ->set('business_name', 'Ateliê Luz & Arte Studio')
-            ->set('price_from', '4800.00')
             ->call('saveProfile')
             ->assertHasNoErrors()
             ->assertDispatched('vendor-profile-updated')
@@ -110,7 +108,7 @@ class VendorScheduleTest extends TestCase
 
         Livewire::test(UserPanel::class)
             ->assertSee('Ateliê Luz & Arte Studio')
-            ->assertSee('R$ 4.800,00');
+            ->assertDontSee('A partir de');
 
         $this->assertSame('Ateliê Luz & Arte Studio', $profile->fresh()->business_name);
     }
@@ -594,5 +592,75 @@ class VendorScheduleTest extends TestCase
 
         $this->assertFalse($queries->contains(fn (string $sql): bool => str_contains($sql, 'platform_settings')));
         $this->assertFalse($queries->contains(fn (string $sql): bool => str_contains($sql, 'contact_email')));
+    }
+
+    public function test_vendor_profile_modal_validates_direct_contact_channels_and_preferred_channel(): void
+    {
+        $vendorUser = User::factory()->vendor()->create(['name' => 'Studio Canais']);
+        $this->actingAs($vendorUser);
+
+        // Rejects both channels empty
+        Livewire::test(VendorProfileModal::class)
+            ->call('openProfileModal')
+            ->set('business_name', 'Studio Canais')
+            ->set('state', 'SP')
+            ->set('city', 'São Paulo')
+            ->set('whatsapp', '')
+            ->set('instagram', '')
+            ->call('saveVendorProfile')
+            ->assertHasErrors(['whatsapp']);
+
+        // Rejects invalid WhatsApp (< 10 digits) and invalid Instagram handle
+        Livewire::test(VendorProfileModal::class)
+            ->call('openProfileModal')
+            ->set('business_name', 'Studio Canais')
+            ->set('state', 'SP')
+            ->set('city', 'São Paulo')
+            ->set('whatsapp', '12345')
+            ->set('instagram', 'https://evil.example/not-ig')
+            ->call('saveVendorProfile')
+            ->assertHasErrors(['whatsapp', 'instagram']);
+
+        // Accepts Instagram-only and normalizes URL to @handle
+        Livewire::test(VendorProfileModal::class)
+            ->call('openProfileModal')
+            ->set('business_name', 'Studio Canais')
+            ->set('state', 'SP')
+            ->set('city', 'São Paulo')
+            ->set('whatsapp', '')
+            ->set('instagram', 'https://www.instagram.com/Studio.Canais/?igsh=abc')
+            ->call('saveVendorProfile')
+            ->assertHasNoErrors();
+
+        $profile = $vendorUser->fresh()->vendorProfile;
+        $this->assertNotNull($profile);
+        $this->assertNull($profile->whatsapp);
+        $this->assertSame('@studio.canais', $profile->instagram);
+        $this->assertSame('instagram', $profile->preferred_contact_channel);
+
+        // Accepts both channels with explicit preferred channel
+        Livewire::test(VendorProfileModal::class)
+            ->call('openProfileModal')
+            ->set('whatsapp', '(11) 98888-7777')
+            ->set('instagram', '@studio.canais')
+            ->set('preferred_contact_channel', 'instagram')
+            ->call('saveVendorProfile')
+            ->assertHasNoErrors();
+
+        $profile->refresh();
+        $this->assertSame('(11) 98888-7777', $profile->whatsapp);
+        $this->assertSame('instagram', $profile->preferred_contact_channel);
+
+        // Removing Instagram automatically switches preferred_contact_channel back to whatsapp
+        Livewire::test(VendorProfileModal::class)
+            ->call('openProfileModal')
+            ->set('instagram', '')
+            ->set('preferred_contact_channel', 'instagram')
+            ->call('saveVendorProfile')
+            ->assertHasNoErrors();
+
+        $profile->refresh();
+        $this->assertNull($profile->instagram);
+        $this->assertSame('whatsapp', $profile->preferred_contact_channel);
     }
 }

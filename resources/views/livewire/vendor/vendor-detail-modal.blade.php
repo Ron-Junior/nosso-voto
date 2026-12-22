@@ -5,7 +5,7 @@
     @if ($selectedVendor !== null)
         @php
             $isSelectedLinked = $this->isLinkedToCoupleWedding;
-            $selectedWhatsappUrl = $selectedVendor->whatsappUrl();
+            $selectedCoupleWedding = $this->coupleWedding;
             $selectedIsVerified = $selectedVendor->isVerified();
             $selectedHasPortfolio = $selectedVendor->canDisplayPublicPortfolio();
             $selectedPortfolioItems = $selectedHasPortfolio ? $selectedVendor->visiblePortfolioItems : collect();
@@ -74,15 +74,6 @@
                     </p>
                 </div>
 
-                @if ($selectedVendor->price_from !== null)
-                    <div class="rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] p-4 flex items-center justify-between">
-                        <span class="text-sm text-[#6E625F]">Pacotes a partir de</span>
-                        <span class="font-serif text-lg font-semibold tabular-nums text-[#2C2523]">
-                            R$ {{ number_format((float) $selectedVendor->price_from, 2, ',', '.') }}
-                        </span>
-                    </div>
-                @endif
-
                 @if (filled($selectedVendor->description))
                     <div class="space-y-1">
                         <p class="text-xs font-semibold uppercase tracking-wider text-[#6E625F]">Sobre o Trabalho</p>
@@ -121,35 +112,58 @@
                     </div>
                 @endif
 
-                <div class="pt-2 border-t border-[#EAE0DA] flex flex-col sm:flex-row gap-2.5">
-                    @if ($this->canLinkVendors)
-                        @if ($isSelectedLinked)
-                            <span class="inline-flex flex-1 items-center justify-center rounded-xl bg-[#EBF3F0] px-4 py-2.5 min-h-[44px] text-sm font-semibold text-[#5A8F7B]">
-                                Vinculado ao Casamento
-                            </span>
-                        @else
+                <div class="pt-3 border-t border-[#EAE0DA] space-y-2.5"
+                     x-data="{ contacted: false }"
+                     @vendor-contacted="contacted = true">
+                    <x-vendor.contact-actions
+                        :vendor="$selectedVendor"
+                        :couple-wedding="$selectedCoupleWedding"
+                        :category-filter="$preferredCategory"
+                        :region-filter="$normalizedRegionSlug"
+                        source="detail"
+                        :compact="true" />
+
+                    @if ($this->canLinkVendors && ! $isSelectedLinked)
+                        <div x-cloak
+                             x-show="contacted"
+                             class="rounded-xl border border-[#C25E38]/30 bg-[#F9EBE6]/70 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                            <span class="text-xs font-medium text-[#2C2523]">Iniciou conversa?</span>
                             <button type="button"
                                     wire:click="linkVendorToWedding"
-                                    class="inline-flex flex-1 items-center justify-center rounded-xl bg-[#C25E38] px-4 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors cursor-pointer">
-                                Vincular ao Meu Casamento
+                                    wire:loading.attr="disabled"
+                                    wire:target="linkVendorToWedding"
+                                    class="inline-flex items-center justify-center rounded-lg bg-[#C25E38] px-3.5 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[#A84D2B] transition-colors cursor-pointer disabled:opacity-60">
+                                Salvar em Em orçamento
                             </button>
+                        </div>
+                    @endif
+
+                    <div class="flex flex-col sm:flex-row gap-2.5">
+                        @if ($this->canLinkVendors)
+                            @if ($isSelectedLinked)
+                                <a href="{{ route('dashboard') }}"
+                                   wire:navigate
+                                   class="inline-flex flex-1 items-center justify-center rounded-xl bg-[#EBF3F0] px-4 py-2.5 min-h-[44px] text-sm font-semibold text-[#5A8F7B] hover:bg-[#5A8F7B] hover:text-white transition-colors">
+                                    Em orçamento • Ver no Painel
+                                </a>
+                            @else
+                                <button x-show="!contacted"
+                                        type="button"
+                                        wire:click="linkVendorToWedding"
+                                        wire:loading.attr="disabled"
+                                        wire:target="linkVendorToWedding"
+                                        class="inline-flex flex-1 items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FFFFFF] px-4 py-2.5 min-h-[44px] text-sm font-medium text-[#6E625F] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors cursor-pointer disabled:opacity-60">
+                                    Salvar em Em orçamento
+                                </button>
+                            @endif
                         @endif
-                    @endif
 
-                    @if ($selectedWhatsappUrl !== null)
-                        <a href="{{ $selectedWhatsappUrl }}"
-                           target="_blank"
-                           rel="noopener noreferrer"
-                           class="inline-flex items-center justify-center rounded-xl border border-[#5A8F7B]/30 bg-[#EBF3F0] px-4 py-2.5 min-h-[44px] text-sm font-semibold text-[#5A8F7B] hover:bg-[#5A8F7B] hover:text-white transition-colors">
-                            Falar no WhatsApp
-                        </a>
-                    @endif
-
-                    <button type="button"
-                            wire:click="close"
-                            class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-2.5 min-h-[44px] text-sm font-medium text-[#2C2523] cursor-pointer">
-                        Fechar
-                    </button>
+                        <button type="button"
+                                wire:click="close"
+                                class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-2.5 min-h-[44px] text-sm font-medium text-[#2C2523] cursor-pointer">
+                            Fechar
+                        </button>
+                    </div>
                 </div>
             </x-ui.modal>
 
