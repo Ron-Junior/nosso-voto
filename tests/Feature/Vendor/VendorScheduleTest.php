@@ -31,7 +31,7 @@ class VendorScheduleTest extends TestCase
 
         $this->get(route('vendor.dashboard'))
             ->assertOk()
-            ->assertSee('Código de Conexão')
+            ->assertDontSee('Código de Conexão')
             ->assertSee('Casamentos Vinculados à Sua Conta')
             ->assertSee('Abrir Agenda de Noivos')
             ->assertDontSee('Eventos Passados (')

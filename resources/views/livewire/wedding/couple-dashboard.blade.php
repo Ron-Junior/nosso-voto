@@ -398,7 +398,5 @@
             </div>
         </section>
     @endif
-
-    <livewire:shared.api-token-card key="couple-dashboard-api-token-card" />
 </div>
 

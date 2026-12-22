@@ -91,14 +91,6 @@ Route::middleware('auth')->group(function () {
             ->name('vendor.instagram.callback');
     });
 
-    Route::post('/painel/api-token', function (Request $request) {
-        abort_unless($request->user()->isCouple() || $request->user()->isVendor(), 403);
-
-        $request->user()->regenerateApiToken();
-
-        return back()->with('status', 'Novo código de conexão gerado com sucesso.');
-    })->name('api-token.regenerate');
-
     Route::get('/admin/configuracoes', PlatformSettings::class)
         ->middleware(EnsureUserIsAdmin::class)
         ->name('admin.settings');

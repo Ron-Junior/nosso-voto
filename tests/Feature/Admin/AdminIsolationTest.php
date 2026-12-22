@@ -6,7 +6,6 @@ use App\Features\BetaShowcaseHighlights;
 use App\Livewire\Dashboard\UserPanel;
 use App\Livewire\Gifts\CoupleGiftsWallet;
 use App\Livewire\Gifts\Modals\GiftItemModal;
-use App\Livewire\Shared\ApiTokenCard;
 use App\Livewire\Vendor\Modals\BlockDatesModal;
 use App\Livewire\Vendor\Modals\ScheduleEntryModal;
 use App\Livewire\Vendor\Modals\VendorVerificationCheckoutModal;
@@ -72,7 +71,7 @@ class AdminIsolationTest extends TestCase
         }
     }
 
-    public function test_admin_receives_403_on_all_couple_vendor_and_api_token_web_routes(): void
+    public function test_admin_receives_403_on_all_couple_and_vendor_web_routes(): void
     {
         $admin = User::factory()->admin()->create();
 
@@ -94,24 +93,14 @@ class AdminIsolationTest extends TestCase
         foreach ($forbiddenGetRoutes as $route) {
             $this->get($route)->assertForbidden();
         }
-
-        $this->post(route('api-token.regenerate'))->assertForbidden();
     }
 
-    public function test_admin_is_blocked_from_clip_and_chrome_extension_apis(): void
+    public function test_admin_is_blocked_from_chrome_extension_apis(): void
     {
         $admin = User::factory()->admin()->create();
         $couple = User::factory()->couple()->create();
         $wedding = Wedding::factory()->create(['user_id' => $couple->id]);
         $inspiration = PinterestInspiration::factory()->create(['wedding_id' => $wedding->id]);
-
-        $this->postJson('/api/v1/inspirations/clip', [
-            'categories' => [PinterestInspiration::CATEGORY_DECORACAO],
-            'pinterest_url' => 'https://br.pinterest.com/pin/admin-blocked-1/',
-            'title' => 'Tentativa Admin',
-        ], [
-            'Authorization' => 'Bearer '.$admin->api_token,
-        ])->assertForbidden();
 
         $this->actingAs($admin);
 
@@ -134,7 +123,7 @@ class AdminIsolationTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_admin_receives_403_directly_on_couple_vendor_and_shared_token_livewire_components(): void
+    public function test_admin_receives_403_directly_on_couple_and_vendor_livewire_components(): void
     {
         $admin = User::factory()->admin()->create();
         $this->actingAs($admin);
@@ -170,9 +159,6 @@ class AdminIsolationTest extends TestCase
         Livewire::test(BlockDatesModal::class)->assertForbidden();
         Livewire::test(ScheduleEntryModal::class)->assertForbidden();
         Livewire::test(VendorVerificationCheckoutModal::class)->assertForbidden();
-
-        // Shared API token card
-        Livewire::test(ApiTokenCard::class)->assertForbidden();
     }
 
     public function test_admin_views_showcase_in_read_only_mode_with_zero_wedding_or_own_vendor_queries(): void

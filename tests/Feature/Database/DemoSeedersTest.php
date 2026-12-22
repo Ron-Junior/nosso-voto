@@ -155,7 +155,6 @@ class DemoSeedersTest extends TestCase
             $user = User::query()->where('email', $email)->first();
             $this->assertNotNull($user);
             $this->assertSame($role, $user->role);
-            $this->assertNotEmpty($user->api_token);
         }
 
         $terracotaProfile = VendorProfile::query()

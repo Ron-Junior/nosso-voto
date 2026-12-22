@@ -429,8 +429,6 @@
         <livewire:vendor.vendor-portfolio-tab key="vendor-portfolio-tab" />
     @endif
 
-    <livewire:shared.api-token-card key="user-panel-api-token-card" />
-
     @if ($isVendorArea)
         <livewire:vendor.vendor-profile-modal key="vendor-profile-modal" />
     @endif

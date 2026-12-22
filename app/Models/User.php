@@ -13,7 +13,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Str;
 
-#[Fillable(['name', 'email', 'password', 'role', 'city', 'state', 'api_token'])]
+#[Fillable(['name', 'email', 'password', 'role', 'city', 'state'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -47,10 +47,6 @@ class User extends Authenticatable
             if (filled($user->city)) {
                 $user->city = trim($user->city);
             }
-
-            if (blank($user->api_token)) {
-                $user->api_token = self::generateUniqueApiToken();
-            }
         });
 
         static::updating(function (User $user): void {
@@ -62,30 +58,6 @@ class User extends Authenticatable
                 $user->city = trim($user->city);
             }
         });
-    }
-
-    /**
-     * Generate a unique API token with at least 40 characters.
-     */
-    public static function generateUniqueApiToken(): string
-    {
-        do {
-            $token = 'nv_'.Str::random(57);
-        } while (static::query()->where('api_token', $token)->exists());
-
-        return $token;
-    }
-
-    /**
-     * Regenerate and persist a new unique API token for this user.
-     */
-    public function regenerateApiToken(): string
-    {
-        $token = self::generateUniqueApiToken();
-
-        $this->forceFill(['api_token' => $token])->save();
-
-        return $token;
     }
 
     public function isCouple(): bool

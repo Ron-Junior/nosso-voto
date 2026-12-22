@@ -50,7 +50,7 @@ class AuthenticationTest extends TestCase
             ->assertDontSee('Menu principal');
     }
 
-    public function test_user_can_register_as_couple_with_free_access_and_api_token(): void
+    public function test_user_can_register_as_couple_with_free_access(): void
     {
         Livewire::test(Register::class)
             ->set('role', User::ROLE_COUPLE)
@@ -71,8 +71,6 @@ class AuthenticationTest extends TestCase
         $this->assertSame('MG', $user->state);
         $this->assertSame('Belo Horizonte', $user->city);
         $this->assertTrue($user->hasFreeAccess());
-        $this->assertNotNull($user->api_token);
-        $this->assertGreaterThanOrEqual(40, strlen($user->api_token));
         $this->assertAuthenticatedAs($user);
 
         // Couple onboarding prefills the region selected during registration
@@ -108,7 +106,6 @@ class AuthenticationTest extends TestCase
         $this->assertSame('PR', $user->state);
         $this->assertSame('Curitiba', $user->city);
         $this->assertFalse($user->hasFreeAccess());
-        $this->assertGreaterThanOrEqual(40, strlen($user->api_token));
         $this->assertAuthenticatedAs($user);
 
         $profile = VendorProfile::query()->where('user_id', $user->id)->first();

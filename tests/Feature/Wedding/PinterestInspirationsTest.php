@@ -45,7 +45,6 @@ class PinterestInspirationsTest extends TestCase
         $this->get('/inspiracoes')
             ->assertOk()
             ->assertSee('Inspirações do Pinterest')
-            ->assertDontSee($couple->api_token)
             ->assertDontSee('Copiar Token')
             ->assertDontSee('Gerar Novo Token')
             ->assertDontSee('Copiar Código')
@@ -173,117 +172,6 @@ class PinterestInspirationsTest extends TestCase
         Livewire::test(PinterestBoard::class)
             ->call('deleteInspiration', $decoBoard->id)
             ->assertNotFound();
-    }
-
-    public function test_api_clip_endpoint_authenticates_via_api_token_enforces_cors_and_saves_chrome_extension_pins(): void
-    {
-        $couple = User::factory()->couple()->create(['name' => 'Lívia & Thiago']);
-        $vendor = User::factory()->vendor()->create();
-
-        // CORS preflight OPTIONS
-        $this->options('/api/v1/inspirations/clip')
-            ->assertNoContent()
-            ->assertHeader('Access-Control-Allow-Origin', '*')
-            ->assertHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-
-        // Unauthenticated requests fail with 401 + CORS headers
-        $this->postJson('/api/v1/inspirations/clip', [
-            'category' => PinterestInspiration::CATEGORY_DECORACAO,
-            'pinterest_url' => 'https://br.pinterest.com/pin/99887766/',
-        ])->assertUnauthorized()
-            ->assertHeader('Access-Control-Allow-Origin', '*');
-
-        $this->postJson('/api/v1/inspirations/clip', [
-            'category' => PinterestInspiration::CATEGORY_DECORACAO,
-            'pinterest_url' => 'https://br.pinterest.com/pin/99887766/',
-        ], [
-            'Authorization' => 'Bearer token-invalido',
-        ])->assertUnauthorized()
-            ->assertHeader('Access-Control-Allow-Origin', '*');
-
-        // Vendor token is forbidden
-        $this->postJson('/api/v1/inspirations/clip', [
-            'category' => PinterestInspiration::CATEGORY_DECORACAO,
-            'pinterest_url' => 'https://br.pinterest.com/pin/99887766/',
-        ], [
-            'X-Api-Token' => $vendor->api_token,
-        ])->assertForbidden()
-            ->assertHeader('Access-Control-Allow-Origin', '*');
-
-        // Couple saves Pin using Authorization: Bearer
-        $response = $this->postJson('/api/v1/inspirations/clip', [
-            'category' => PinterestInspiration::CATEGORY_MAQUIAGEM,
-            'title' => 'Delineado Gatinho Clássico',
-            'pinterest_url' => 'https://www.pinterest.com/pin/1234567890/',
-            'image_url' => 'https://i.pinimg.com/736x/aa/bb/cc/123456.jpg',
-            'bride_notes' => 'Batom terracota matte.',
-        ], [
-            'Authorization' => 'Bearer '.$couple->api_token,
-        ]);
-
-        $response->assertCreated()
-            ->assertHeader('Access-Control-Allow-Origin', '*')
-            ->assertJsonPath('data.category', PinterestInspiration::CATEGORY_MAQUIAGEM)
-            ->assertJsonPath('data.type', PinterestInspiration::TYPE_PIN)
-            ->assertJsonPath('data.source', PinterestInspiration::SOURCE_CHROME_EXTENSION);
-
-        // Couple saves Board using X-Api-Token without explicit type (auto-inferred)
-        $boardResponse = $this->postJson('/api/v1/inspirations/clip', [
-            'category' => PinterestInspiration::CATEGORY_DECORACAO,
-            'pinterest_url' => 'https://br.pinterest.com/liviathiago/mesas-rusticas/',
-        ], [
-            'X-Api-Token' => $couple->api_token,
-        ]);
-
-        $boardResponse->assertCreated()
-            ->assertHeader('Access-Control-Allow-Origin', '*')
-            ->assertJsonPath('data.type', PinterestInspiration::TYPE_BOARD)
-            ->assertJsonPath('data.source', PinterestInspiration::SOURCE_CHROME_EXTENSION);
-
-        $wedding = $couple->fresh()->wedding;
-        $this->assertNotNull($wedding);
-        $this->assertDatabaseHas('pinterest_inspirations', [
-            'wedding_id' => $wedding->id,
-            'category' => PinterestInspiration::CATEGORY_MAQUIAGEM,
-            'pinterest_url' => 'https://www.pinterest.com/pin/1234567890/',
-            'source' => PinterestInspiration::SOURCE_CHROME_EXTENSION,
-        ]);
-        $this->assertDatabaseHas('pinterest_inspirations', [
-            'wedding_id' => $wedding->id,
-            'category' => PinterestInspiration::CATEGORY_DECORACAO,
-            'type' => PinterestInspiration::TYPE_BOARD,
-            'source' => PinterestInspiration::SOURCE_CHROME_EXTENSION,
-        ]);
-
-        // Couple saves across all 7 new categories via API clip
-        foreach ([
-            PinterestInspiration::CATEGORY_FOTOGRAFIA,
-            PinterestInspiration::CATEGORY_VESTIDO_TRAJES,
-            PinterestInspiration::CATEGORY_CONVITES_PAPELARIA,
-            PinterestInspiration::CATEGORY_BUQUE_FLORES,
-            PinterestInspiration::CATEGORY_LEMBRANCINHAS_MIMOS,
-            PinterestInspiration::CATEGORY_CERIMONIA_ESPACO,
-            PinterestInspiration::CATEGORY_ALIANCAS_ACESSORIOS,
-        ] as $newCategory) {
-            $this->postJson('/api/v1/inspirations/clip', [
-                'category' => $newCategory,
-                'pinterest_url' => "https://br.pinterest.com/pin/api-{$newCategory}/",
-            ], [
-                'Authorization' => 'Bearer '.$couple->api_token,
-            ])->assertCreated()
-                ->assertJsonPath('data.category', $newCategory)
-                ->assertJsonPath('data.source', PinterestInspiration::SOURCE_CHROME_EXTENSION);
-        }
-
-        // Validation failure returns 422 + CORS headers
-        $this->postJson('/api/v1/inspirations/clip', [
-            'category' => 'buffet',
-            'pinterest_url' => 'url-invalida',
-        ], [
-            'Authorization' => 'Bearer '.$couple->api_token,
-        ])->assertUnprocessable()
-            ->assertHeader('Access-Control-Allow-Origin', '*')
-            ->assertJsonValidationErrors(['categories.0', 'pinterest_url']);
     }
 
     public function test_chrome_extension_mv3_files_exist_with_valid_manifest_and_clip_integration(): void
@@ -866,7 +754,6 @@ class PinterestInspirationsTest extends TestCase
         $couple = User::factory()->couple()->create(['name' => 'Fernanda & Diego']);
         $this->assertNull($couple->wedding);
 
-        $originalToken = $couple->api_token;
         $this->actingAs($couple);
 
         // Couple without a wedding record yet saves a board via on-demand modal
@@ -909,16 +796,6 @@ class PinterestInspirationsTest extends TestCase
         // Canonical component renders cleanly
         Livewire::test(PinterestBoard::class)
             ->assertSee('Batom Terracota');
-
-        // Legacy API clip supports body api_token and url/notes aliases
-        $this->postJson('/api/v1/inspirations/clip', [
-            'api_token' => $originalToken,
-            'category' => PinterestInspiration::CATEGORY_PENTEADO,
-            'url' => 'https://br.pinterest.com/pin/888999000/',
-            'notes' => 'Trança boho lateral.',
-        ])->assertCreated()
-            ->assertJsonPath('data.title', 'Pin de Penteado')
-            ->assertJsonPath('data.bride_notes', 'Trança boho lateral.');
 
         // PWA Share Target validation & rendering
         Livewire::test(PwaShareTarget::class)
@@ -1028,14 +905,12 @@ class PinterestInspirationsTest extends TestCase
             'source' => PinterestInspiration::SOURCE_PWA_SHARE,
         ]);
 
-        // Legacy API clip also saves immediately without sync HTTP and enqueues enrichment
+        // Extension API also saves immediately without sync HTTP and enqueues enrichment
         Queue::fake();
-        $this->postJson('/api/v1/inspirations/clip', [
+        $this->postJson('/api/extension/inspirations', [
             'category' => PinterestInspiration::CATEGORY_BUQUE_FLORES,
             'pinterest_url' => 'https://br.pinterest.com/pin/clip-async-001/',
             'title' => 'Título Customizado Pelo Casal',
-        ], [
-            'Authorization' => 'Bearer '.$couple->api_token,
         ])->assertCreated()
             ->assertJsonPath('data.image_url', null);
 
@@ -1462,7 +1337,6 @@ class PinterestInspirationsTest extends TestCase
         $this->actingAs($couple)
             ->get('/inspiracoes')
             ->assertOk()
-            ->assertDontSee($couple->api_token)
             ->assertDontSee('Copiar Token')
             ->assertDontSee('Gerar Novo Token')
             ->assertDontSee('Copiar Código')
@@ -1831,7 +1705,7 @@ class PinterestInspirationsTest extends TestCase
             ->assertDontSee('Editorial Floral e Vestido');
     }
 
-    public function test_extension_and_clip_apis_support_multiple_categories_update_patch_and_legacy_fallback(): void
+    public function test_extension_api_supports_multiple_categories_update_patch_and_legacy_fallback(): void
     {
         $coupleA = User::factory()->couple()->create();
         $weddingA = Wedding::factory()->create(['user_id' => $coupleA->id]);
@@ -1839,19 +1713,7 @@ class PinterestInspirationsTest extends TestCase
         Wedding::factory()->create(['user_id' => $coupleB->id]);
         $vendor = User::factory()->vendor()->create();
 
-        // 1. Legacy API clip supports categories[] array
-        $this->postJson('/api/v1/inspirations/clip', [
-            'categories' => [PinterestInspiration::CATEGORY_DECORACAO, PinterestInspiration::CATEGORY_BUQUE_FLORES],
-            'pinterest_url' => 'https://br.pinterest.com/pin/clip-multi-1/',
-            'title' => 'Arco Floral Multi',
-        ], [
-            'Authorization' => 'Bearer '.$coupleA->api_token,
-        ])->assertCreated()
-            ->assertJsonPath('data.category', PinterestInspiration::CATEGORY_DECORACAO)
-            ->assertJsonPath('data.categories', [PinterestInspiration::CATEGORY_DECORACAO, PinterestInspiration::CATEGORY_BUQUE_FLORES])
-            ->assertJsonPath('data.category_labels', ['Decoração', 'Buquê & Flores']);
-
-        // 2. Extension POST with multiple categories + idempotency message containing all categories
+        // Extension POST with multiple categories + idempotency message containing all categories
         $this->actingAs($coupleA);
         $created = $this->postJson('/api/extension/inspirations', [
             'categories' => [

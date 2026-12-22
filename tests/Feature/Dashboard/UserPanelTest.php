@@ -3,7 +3,6 @@
 namespace Tests\Feature\Dashboard;
 
 use App\Livewire\Dashboard\UserPanel;
-use App\Livewire\Shared\ApiTokenCard;
 use App\Livewire\Wedding\CoupleDashboard;
 use App\Models\User;
 use App\Models\VendorContactClick;
@@ -32,7 +31,8 @@ class UserPanelTest extends TestCase
             ->assertSee('Clara & Rafael')
             ->assertDontSee('100% Gratuito')
             ->assertDontSee('Sem mensalidades')
-            ->assertSee('Gerar Novo Código')
+            ->assertDontSee('Código de Conexão')
+            ->assertDontSee('Gerar Novo Código')
             ->assertSee('lg:hidden')
             ->assertSee('hidden lg:flex')
             ->assertSee('Navegação móvel')
@@ -44,69 +44,35 @@ class UserPanelTest extends TestCase
             ->assertOk()
             ->assertSee('Buffet Horizonte')
             ->assertSee('Fornecedor')
-            ->assertSee('Gerar Novo Código')
+            ->assertDontSee('Código de Conexão')
+            ->assertDontSee('Gerar Novo Código')
             ->assertSee('lg:hidden')
             ->assertSee('hidden lg:flex');
     }
 
-    public function test_authenticated_user_can_regenerate_api_token(): void
+    public function test_vendor_panel_is_restricted_to_vendors_and_legacy_token_route_is_removed(): void
     {
         $couple = User::factory()->couple()->create();
-        $coupleOriginalToken = $couple->api_token;
 
         $this->actingAs($couple);
 
         Livewire::test(CoupleDashboard::class)
             ->assertOk();
 
-        Livewire::test(ApiTokenCard::class)
-            ->assertSee($coupleOriginalToken)
-            ->call('regenerateToken')
-            ->assertDispatched('toast', message: 'Novo código de conexão gerado com sucesso.');
-
-        $couple->refresh();
-        $coupleSecondToken = $couple->api_token;
-
-        $this->assertNotSame($coupleOriginalToken, $coupleSecondToken);
-        $this->assertGreaterThanOrEqual(40, strlen($coupleSecondToken));
-
-        $this->post(route('api-token.regenerate'))
-            ->assertRedirect();
-
-        $couple->refresh();
-        $this->assertNotSame($coupleSecondToken, $couple->api_token);
-        $this->assertGreaterThanOrEqual(40, strlen($couple->api_token));
+        $this->post('/painel/api-token')->assertNotFound();
+        $this->postJson('/api/v1/inspirations/clip', [
+            'pinterest_url' => 'https://br.pinterest.com/pin/123456/',
+        ])->assertNotFound();
 
         $this->get('/fornecedor/painel')->assertForbidden();
         Livewire::test(UserPanel::class)->assertForbidden();
-
-        $vendor = User::factory()->vendor()->create();
-        $vendorOriginalToken = $vendor->api_token;
-
-        $this->actingAs($vendor);
-
-        Livewire::test(UserPanel::class)
-            ->assertSee($vendorOriginalToken)
-            ->assertSeeLivewire(ApiTokenCard::class);
-
-        Livewire::test(ApiTokenCard::class)
-            ->assertSee($vendorOriginalToken)
-            ->call('regenerateToken')
-            ->assertDispatched('toast', message: 'Novo código de conexão gerado com sucesso.');
-
-        $vendor->refresh();
-        $this->assertNotSame($vendorOriginalToken, $vendor->api_token);
-
-        $this->post(route('api-token.regenerate'))
-            ->assertRedirect();
 
         $admin = User::factory()->admin()->create();
         $this->actingAs($admin);
 
         $this->get('/fornecedor/painel')->assertForbidden();
         Livewire::test(UserPanel::class)->assertForbidden();
-        $this->post(route('api-token.regenerate'))->assertForbidden();
-        Livewire::test(ApiTokenCard::class)->assertForbidden();
+        $this->post('/painel/api-token')->assertNotFound();
     }
 
     public function test_vendor_panel_shows_contact_metrics_island_without_price_or_personal_data(): void
