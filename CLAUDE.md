@@ -29,6 +29,8 @@ Consulte as regras completas em [docs/DIRETRIZES_DASHBOARD.md](docs/DIRETRIZES_D
   - Áreas logadas usam `layouts::app` (`resources/views/layouts/app.blade.php`).
 - **Sem menções a "Plano 100% Gratuito" no Dashboard:**
   - **Não** exibir selos, badges ou textos dizendo que o plano é *"100% Gratuito"* ou *"Sem mensalidades"* dentro do dashboard/painel logado. Essa comunicação fica restrita à Landing Page e ao fluxo de cadastro.
+- **Linguagem Simples (Zero Termos Técnicos para o Usuário):**
+  - Nenhum texto visível ao usuário em qualquer tela (Noivos, Fornecedor, Cerimonialista, Público, **Admin** e extensão Chrome) deve conter termos técnicos (`OAuth`, `Paywall`, `Webhook`, `Feature Flag`, `Token`, `Tokenizado`, `PWA`, `URL`, `Slug`, `Moodboard`, `Clipper`, `Service Worker`, `HTTP 4xx/5xx`, `Landing Page`, `Modal`, `Beta`, `Sync`, `em segundo plano`, etc.) nem mensagens cruas de exceção. Use português simples e cotidiano; consulte a tabela completa em [docs/DIRETRIZES_DASHBOARD.md](docs/DIRETRIZES_DASHBOARD.md).
 - **Paleta Terracota & Areia:** `#FBF9F7` (fundo), `#FFFFFF` (cards), `#EAE0DA` (bordas), `#C25E38` (primária / `#A84D2B` hover / `#F9EBE6` suave), `#2C2523` (texto / `#6E625F` secundário), `#5A8F7B` (status positivo).
 - **Mobile-first:** alvos de toque `min-h-[44px]`/`min-h-[48px]`, cards escaneáveis no celular em vez de tabelas largas, números financeiros com `tabular-nums`.
 

@@ -23,6 +23,7 @@ A arquitetura e o escopo priorizam um **MVP enxuto para desenvolvedor solo**, co
   - Design limpo, acolhedor e de fácil uso.
   - **Mobile-first** (navegação por barra inferior no celular + suporte instalável via **PWA**) e **Desktop** (navegação lateral e painéis amplos).
   - Regras completas de boas práticas do painel em [docs/DIRETRIZES_DASHBOARD.md](DIRETRIZES_DASHBOARD.md) (incluindo separação entre Landing/Guest/Dashboard e ausência de selos *"100% Gratuito"* dentro do painel logado).
+  - **Linguagem simples e sem termos técnicos:** todos os textos lidos pelos usuários (incluindo páginas públicas, áreas de Noivos, Fornecedores, Cerimonialistas, painel Admin e extensão do Chrome) devem usar português claro e cotidiano, sem termos técnicos como *OAuth*, *Paywall*, *Webhook*, *Feature Flag*, *Token*, *PWA*, *URL*, *Moodboard* ou códigos de erro internos (detalhes completos em [docs/DIRETRIZES_DASHBOARD.md](DIRETRIZES_DASHBOARD.md)).
 
 ---
 

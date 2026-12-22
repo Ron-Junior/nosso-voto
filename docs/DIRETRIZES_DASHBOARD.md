@@ -40,9 +40,28 @@ Este documento define os padrões obrigatórios de interface, arquitetura e qual
    - **Admin:** foco operacional em feature flags, taxas globais e gestão de ciclos/vagas.
 5. **Privacidade e Segurança entre Perfis:**
    - Cerimonialistas e profissionais convidados via `invite_token` nunca acessam dados financeiros sensíveis da carteira de presentes Pix do casal.
-   - Tokens de acesso e API (`api_token`, `invite_token`) devem ser exibidos em áreas dedicadas, com ação explícita de regeneração quando aplicável.
+   - Tokens de acesso e API (`api_token`, `invite_token`) devem ser exibidos em áreas dedicadas, com ação explícita de regeneração quando aplicável. Na interface exibida ao usuário, rotule esses itens em linguagem simples (ex.: *"Código de conexão"* e *"Link de convite"*), nunca usando termos técnicos.
 6. **Feedback de Ações via Toast (Sem Badges de Confirmação):**
    - Quando o usuário completa uma ação (ex.: salvar configurações, regenerar token, cadastrar/editar fornecedor, marcar item do checklist), o sistema deve exibir um **Toast** flutuante temporário (com auto-dismiss e posicionado de forma a não obstruir a barra de navegação móvel inferior) em vez de renderizar um badge ou banner estático na página ou no card.
+7. **Linguagem Simples e Sem Termos Técnicos para o Usuário Final:**
+   - **Regra obrigatória:** nenhum texto lido pelo usuário final — incluindo títulos, rótulos de campos, placeholders, botões, badges, textos auxiliares, mensagens de erro/validação, toasts, alertas, telas públicas, áreas logadas (Noivos, Fornecedores, Cerimonialistas e **Admin**) e extensão do Google Chrome — pode conter termos técnicos de programação, infraestrutura ou jargões de produto em inglês.
+   - **Substituições obrigatórias (exemplos de referência):**
+
+     | Termo Técnico (Proibido na UI) | Linguagem Simples (Recomendada) |
+     | :--- | :--- |
+     | `OAuth` / `Instagram OAuth` / `vínculo OAuth` | `conexão oficial com o Instagram` / `conectar Instagram` |
+     | `Paywall` / `Ligar/Desligar Paywall` | `acesso pago` / `cobrança de acesso` / `Ativar/Desativar cobrança` |
+     | `Feature Flag` / `Beta` / `Oculto em Produção` | `recursos opcionais` / `em preparação` / `oculto no site` |
+     | `Webhook` / `Simular Aprovação via Webhook` | `confirmação automática` / `Simular confirmação de pagamento` |
+     | `Token` / `Token de API` / `Token expirado` / `Tokenizado` / `tokenização` | `código de conexão` / `chave de acesso` / `conexão expirada` / `dados protegidos no envio` |
+     | `PWA` / `PWA Web Share Target` | `aplicativo no celular` / `compartilhar pelo celular` / `Atalho no Celular` |
+     | `URL` | `link` ou `endereço` (ex.: `Link da Foto (opcional)`, `Informe um link válido`) |
+     | `Moodboard` / `Clipper` | `mural de inspirações` / `pasta de inspirações` / `Salvar do Pinterest` |
+     | `Landing Page` / `Modal de Detalhes` / `Sync do Feed` / `em segundo plano` / `Modo Simulado (Dev/Testes)` | `página inicial` / `detalhes do fornecedor` / `importação de fotos` / `automaticamente` / `modo de teste` |
+     | `Service Worker` / `HTTP 4xx/5xx` / `sessão web` / mensagens de exceção (`$exception->getMessage()`) | mensagens amigáveis em português cotidiano (detalhes técnicos ficam apenas nos logs do servidor) |
+
+   - **Vocabulário cotidiano permitido (exceções naturais):** nomes próprios populares no Brasil (`Pix`, `WhatsApp`, `Instagram`, `Pinterest`, `Google Chrome`, `Mercado Pago`), além de `QR Code` e `link`.
+   - **Fronteira técnica:** esta regra vale apenas para textos exibidos ao usuário; código-fonte, rotas, tabelas, colunas, classes, eventos, logs e documentação técnica interna continuam usando nomenclatura técnica normalmente.
 
 ---
 
