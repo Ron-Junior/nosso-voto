@@ -3,6 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="facebook-domain-verification" content="ptef52s5jh8bwjmuodegyagouaom4t" />
     <title>Nosso Voto — Plataforma Completa para Planejamento de Casamentos</title>
     <meta name="description" content="Organize orçamento integrado a fornecedores, salve inspirações do Pinterest, colabore com sua cerimonialista e receba presentes em dinheiro via Pix. 100% gratuito para noivos.">
 @include('partials.pwa-head')
