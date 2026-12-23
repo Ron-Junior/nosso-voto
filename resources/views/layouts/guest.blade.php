@@ -53,11 +53,16 @@
 
     {{-- Discreet Footer --}}
     <footer class="border-t border-[#EAE0DA] bg-[#FFFFFF]/70 py-5">
-        <div class="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#6E625F]">
+        <div class="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#6E625F]">
             <span>Nosso Voto — Planejamento de casamentos leve e gratuito para noivos</span>
-            <a href="{{ route('home') }}" class="font-medium text-[#C25E38] hover:text-[#A84D2B]">
-                Página inicial
-            </a>
+            <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+                <a href="{{ route('legal.privacy') }}" class="hover:text-[#C25E38] transition-colors">Privacidade</a>
+                <a href="{{ route('legal.terms') }}" class="hover:text-[#C25E38] transition-colors">Termos de Uso</a>
+                <a href="{{ route('legal.data-deletion') }}" class="hover:text-[#C25E38] transition-colors">Exclusão de Dados</a>
+                <a href="{{ route('home') }}" class="font-medium text-[#C25E38] hover:text-[#A84D2B]">
+                    Página inicial
+                </a>
+            </div>
         </div>
     </footer>
 

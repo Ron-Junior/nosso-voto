@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Extension\ExtensionInspirationController;
+use App\Http\Controllers\LegalPageController;
 use App\Http\Controllers\Vendor\InstagramOAuthController;
 use App\Http\Controllers\Vendor\VendorContactRedirectController;
 use App\Http\Middleware\AddNoIndexHeader;
@@ -31,6 +32,10 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', function () {
     return view('welcome');
 })->name('home');
+
+Route::get('/privacidade', [LegalPageController::class, 'privacy'])->name('legal.privacy');
+Route::get('/termos', [LegalPageController::class, 'terms'])->name('legal.terms');
+Route::get('/exclusao-de-dados', [LegalPageController::class, 'dataDeletion'])->name('legal.data-deletion');
 
 Route::get('/vitrine', VendorShowcase::class)->name('showcase.index');
 Route::get('/vitrine/{slug}/conversar/{channel}', VendorContactRedirectController::class)

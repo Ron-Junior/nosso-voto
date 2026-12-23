@@ -1,6 +1,6 @@
 # Spec 25 — Páginas Públicas Institucionais: Privacidade, Termos de Uso e Exclusão de Dados
 
-- **Status:** Pronta para implementação (`ativas`)
+- **Status:** Implementada (`arquivadas`)
 - **Dependências:** [01-autenticacao-perfis-e-design-system](../arquivadas/01-autenticacao-perfis-e-design-system.md), [17-fornecedor-verificado-instagram-e-checkout](../arquivadas/17-fornecedor-verificado-instagram-e-checkout.md), [23-linguagem-simples-sem-termos-tecnicos](../arquivadas/23-linguagem-simples-sem-termos-tecnicos.md), [24-instagram-login-unificado-meta](../arquivadas/24-instagram-login-unificado-meta.md)
 
 ## 1. Objetivo & Contexto
@@ -90,7 +90,7 @@ Route::get('/exclusao-de-dados', [LegalPageController::class, 'dataDeletion'])->
    - **Uso específico da conexão oficial com o Instagram:** leitura apenas do nome de usuário oficial e das fotos/vídeos publicados para exibição na galeria do portfólio na Vitrine — sem publicação automática, sem alteração de conta e sem acesso a mensagens privadas.
    - **Pagamentos via Mercado Pago:** processamento de Pix e cartão diretamente pelo Mercado Pago, sem armazenamento de número ou código de segurança do cartão no Nosso Voto.
    - Compartilhamento, segurança e armazenamento dos dados.
-   - Direitos do titular conforme a LGPD (acesso, correção, desconexão e exclusão) — destacando que o usuário pode excluir sua conta e dados diretamente dentro do aplicativo (`/conta/excluir-dados`, conforme [Spec 26](26-exclusao-conta-e-dados-usuario.md)) ou pelo canal oficial de contato (`$contactEmail`).
+   - Direitos do titular conforme a LGPD (acesso, correção, desconexão e exclusão) — destacando que o usuário pode excluir sua conta e dados diretamente dentro do aplicativo (`/conta/excluir-dados`, conforme [Spec 26](../ativas/26-exclusao-conta-e-dados-usuario.md)) ou pelo canal oficial de contato (`$contactEmail`).
 
 2. **`resources/views/legal/terms.blade.php` — Termos de Uso**
    - Cadastro, elegibilidade e responsabilidade pelas credenciais de acesso.
@@ -100,7 +100,7 @@ Route::get('/exclusao-de-dados', [LegalPageController::class, 'dataDeletion'])->
    - Suspensão, cancelamento de conta e atualização destes termos.
 
 3. **`resources/views/legal/data-deletion.blade.php` — Exclusão de Dados do Usuário**
-   - Integrada à tela de autoatendimento da [Spec 26](26-exclusao-conta-e-dados-usuario.md), apresentando o caminho imediato dentro do app como opção principal (sem criar dependência circular: se a rota `account.data-deletion` já estiver registrada via `Route::has('account.data-deletion')`, exibir botão direto para ela):
+   - Integrada à tela de autoatendimento da [Spec 26](../ativas/26-exclusao-conta-e-dados-usuario.md), apresentando o caminho imediato dentro do app como opção principal (sem criar dependência circular: se a rota `account.data-deletion` já estiver registrada via `Route::has('account.data-deletion')`, exibir botão direto para ela):
    - **Opção 1 — Excluir diretamente pela sua conta (imediato):**
      - Acessar a tela de exclusão de dados (`route('account.data-deletion')`, com botão *"Acessar exclusão de dados na minha conta"* que direciona ao login se necessário).
      - Explicar que, por lá, **Fornecedores** podem escolher entre remover apenas a conexão e as fotos do Instagram ou excluir permanentemente a conta inteira, e **Noivos** podem excluir permanentemente a conta e todos os dados de planejamento (desde que não haja saldo ou saque pendente na carteira de presentes).
@@ -150,12 +150,12 @@ Após o deploy em HTTPS, preencher em **Configurações do app → Básico**:
 
 ## 8. Critérios de Aceite
 
-- [ ] `config/legal.php` criado e variáveis `LEGAL_CONTACT_EMAIL` / `LEGAL_ENTITY_NAME` documentadas em `.env.example`, `.env.production.example` e `fly.toml`.
-- [ ] Rotas públicas `legal.privacy` (`/privacidade`), `legal.terms` (`/termos`) e `legal.data-deletion` (`/exclusao-de-dados`) registradas fora de `auth`/`guest`.
-- [ ] `LegalPageController` *stateless* criado com **0 queries** ao banco.
-- [ ] Layout `resources/views/layouts/legal.blade.php` e 3 views em `resources/views/legal/` criadas na paleta Terracota & Areia, *mobile-first* e sem Livewire.
-- [ ] Links adicionados aos rodapés de `resources/views/welcome.blade.php` e `resources/views/layouts/guest.blade.php`.
-- [ ] 100% de conformidade com a linguagem simples da Spec 23 (validado em `UserFacingLanguageTest`).
-- [ ] `tests/Feature/Legal/LegalPagesTest.php` criado e passando (incluindo asserção de 0 queries).
-- [ ] `docker compose exec -T app php artisan test` e `docker compose exec -T app ./vendor/bin/pint --test` passando sem falhas.
-- [ ] Spec movida de `docs/specs/ativas/` para `docs/specs/arquivadas/` e status atualizado em `docs/specs/README.md`.
+- [x] `config/legal.php` criado e variáveis `LEGAL_CONTACT_EMAIL` / `LEGAL_ENTITY_NAME` documentadas em `.env.example`, `.env.production.example` e `fly.toml`.
+- [x] Rotas públicas `legal.privacy` (`/privacidade`), `legal.terms` (`/termos`) e `legal.data-deletion` (`/exclusao-de-dados`) registradas fora de `auth`/`guest`.
+- [x] `LegalPageController` *stateless* criado com **0 queries** ao banco.
+- [x] Layout `resources/views/layouts/legal.blade.php` e 3 views em `resources/views/legal/` criadas na paleta Terracota & Areia, *mobile-first* e sem Livewire.
+- [x] Links adicionados aos rodapés de `resources/views/welcome.blade.php` e `resources/views/layouts/guest.blade.php`.
+- [x] 100% de conformidade com a linguagem simples da Spec 23 (validado em `UserFacingLanguageTest`).
+- [x] `tests/Feature/Legal/LegalPagesTest.php` criado e passando (incluindo asserção de 0 queries).
+- [x] `docker compose exec -T app php artisan test` e `docker compose exec -T app ./vendor/bin/pint --test` passando sem falhas.
+- [x] Spec movida de `docs/specs/ativas/` para `docs/specs/arquivadas/` e status atualizado em `docs/specs/README.md`.

@@ -84,6 +84,10 @@ kill_timeout = "30s"
   BROADCAST_CONNECTION = "log"
   MAIL_MAILER = "log"
 
+  # --- Documentos Legais & Privacidade ---
+  LEGAL_CONTACT_EMAIL = "contato@nossovoto.com.br"
+  LEGAL_ENTITY_NAME = "Nosso Voto"
+
 [http_service]
   internal_port = 8000
   force_https = true

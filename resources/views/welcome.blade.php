@@ -429,6 +429,9 @@
                 <a href="#funcionalidades" class="hover:text-[#C25E38] transition-colors">Funcionalidades</a>
                 <a href="#como-funciona" class="hover:text-[#C25E38] transition-colors">Como Funciona</a>
                 <a href="{{ route('showcase.index') }}" class="hover:text-[#C25E38] transition-colors">Vitrine</a>
+                <a href="{{ route('legal.privacy') }}" class="hover:text-[#C25E38] transition-colors">Privacidade</a>
+                <a href="{{ route('legal.terms') }}" class="hover:text-[#C25E38] transition-colors">Termos de Uso</a>
+                <a href="{{ route('legal.data-deletion') }}" class="hover:text-[#C25E38] transition-colors">Exclusão de Dados</a>
                 <a href="{{ route('login') }}" class="hover:text-[#C25E38] transition-colors">Entrar</a>
                 <a href="{{ route('register') }}" class="hover:text-[#C25E38] transition-colors">Criar Conta</a>
             </div>

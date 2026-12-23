@@ -1,11 +1,11 @@
 # Spec 26 — Exclusão de Conta e Dados pelo Usuário (Autoatendimento)
 
 - **Status:** Pronta para implementação (`ativas`)
-- **Dependências:** [01-autenticacao-perfis-e-design-system](../arquivadas/01-autenticacao-perfis-e-design-system.md), [08-lista-de-presentes-taxas-e-carteira-pix](../arquivadas/08-lista-de-presentes-taxas-e-carteira-pix.md), [17-fornecedor-verificado-instagram-e-checkout](../arquivadas/17-fornecedor-verificado-instagram-e-checkout.md), [22-isolamento-modulo-admin-e-navegacao](../arquivadas/22-isolamento-modulo-admin-e-navegacao.md), [23-linguagem-simples-sem-termos-tecnicos](../arquivadas/23-linguagem-simples-sem-termos-tecnicos.md), [24-instagram-login-unificado-meta](../arquivadas/24-instagram-login-unificado-meta.md), [25-paginas-publicas-privacidade-termos-exclusao](25-paginas-publicas-privacidade-termos-exclusao.md)
+- **Dependências:** [01-autenticacao-perfis-e-design-system](../arquivadas/01-autenticacao-perfis-e-design-system.md), [08-lista-de-presentes-taxas-e-carteira-pix](../arquivadas/08-lista-de-presentes-taxas-e-carteira-pix.md), [17-fornecedor-verificado-instagram-e-checkout](../arquivadas/17-fornecedor-verificado-instagram-e-checkout.md), [22-isolamento-modulo-admin-e-navegacao](../arquivadas/22-isolamento-modulo-admin-e-navegacao.md), [23-linguagem-simples-sem-termos-tecnicos](../arquivadas/23-linguagem-simples-sem-termos-tecnicos.md), [24-instagram-login-unificado-meta](../arquivadas/24-instagram-login-unificado-meta.md), [25-paginas-publicas-privacidade-termos-exclusao](../arquivadas/25-paginas-publicas-privacidade-termos-exclusao.md)
 
 ## 1. Objetivo & Contexto
 
-Complementar a página pública de instruções ([Spec 25](25-paginas-publicas-privacidade-termos-exclusao.md)) com uma **tela autenticada de autoatendimento** (`GET /conta/excluir-dados`, nome `account.data-deletion`) para que **Noivos** e **Fornecedores** possam gerenciar e excluir seus dados diretamente no **Nosso Voto**, atendendo à **LGPD** e à revisão da **Meta (App Review)**.
+Complementar a página pública de instruções ([Spec 25](../arquivadas/25-paginas-publicas-privacidade-termos-exclusao.md)) com uma **tela autenticada de autoatendimento** (`GET /conta/excluir-dados`, nome `account.data-deletion`) para que **Noivos** e **Fornecedores** possam gerenciar e excluir seus dados diretamente no **Nosso Voto**, atendendo à **LGPD** e à revisão da **Meta (App Review)**.
 
 ### Escopo por Perfil
 - **Fornecedores (`vendor`):** duas opções na mesma tela:
