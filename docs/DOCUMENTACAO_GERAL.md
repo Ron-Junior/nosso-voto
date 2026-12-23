@@ -189,7 +189,9 @@ erDiagram
         timestamp highlight_expires_at
         boolean has_paid_portfolio "Recurso pago de Portfolio"
         timestamp portfolio_expires_at
-        text instagram_access_token "Token criptografado (Meta API)"
+        string instagram_user_id "ID unico da conta profissional IG"
+        string instagram_client_business_id "Portfolio empresarial (Login Unificado)"
+        text instagram_access_token "Token criptografado (Meta Graph API - graph.facebook.com, INSTAGRAM_CONFIG_ID, callback /fornecedor/instagram/callback)"
         timestamp instagram_last_synced_at
     }
 

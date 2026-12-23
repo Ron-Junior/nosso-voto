@@ -79,6 +79,11 @@ Consulte as regras completas em [docs/DIRETRIZES_DASHBOARD.md](docs/DIRETRIZES_D
 - **Feedback de Ações via Toast:** quando uma ação é concluída, exibir um **toast** flutuante temporário de confirmação, e não um badge ou alerta fixo inline.
 - **Mobile-first:** alvos de toque `min-h-[44px]`/`min-h-[48px]`, cards escaneáveis no celular em vez de tabelas largas, números financeiros com `tabular-nums`.
 
+## Conformidade com Privacidade e Documentos Públicos
+
+- **Validação obrigatória a cada modificação:** antes de concluir qualquer alteração no sistema (novos campos coletados, novas integrações com terceiros, mudanças em pagamentos/taxas, permissões, armazenamento de mídias ou fluxos de exclusão/desconexão), **sempre** verificar se o comportamento está 100% alinhado com a **Política de Privacidade** (`/privacidade`), os **Termos de Uso** (`/termos`), as **Instruções de Exclusão de Dados** (`/exclusao-de-dados`) e qualquer outra documentação pública ou legal da plataforma.
+- **Atualização sincronizada:** caso uma mudança altere dados coletados, integrações externas, regras comerciais ou direitos do titular, atualizar os documentos públicos correspondentes (em `resources/views/legal/` e na documentação pública) e revisar a data de última atualização na mesma entrega, mantendo linguagem simples (sem termos técnicos).
+
 ## Organização dos Testes e Specs
 
 - **Testes por Módulo:** organize testes em `tests/Feature/<Modulo>/...Test.php` (nunca crie um arquivo de teste por spec).

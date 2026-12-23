@@ -255,7 +255,6 @@ class OctaneIsolationTest extends TestCase
         foreach ([
             'vendor-instagram-portfolio-sync',
             'payments-reconcile-pending',
-            'vendor-instagram-token-refresh',
             'banner-cycles-expire',
         ] as $expectedName) {
             $this->assertTrue(
@@ -263,6 +262,11 @@ class OctaneIsolationTest extends TestCase
                 "Expected scheduled job '{$expectedName}' to be registered.",
             );
         }
+
+        $this->assertFalse(
+            $descriptions->contains(fn (string $description): bool => str_contains($description, 'vendor-instagram-token-refresh')),
+            'Legacy vendor-instagram-token-refresh job should not be scheduled.',
+        );
 
         $this->assertTrue(
             $commands->contains(fn (string $command): bool => str_contains($command, 'queue:prune-failed --hours=168')),

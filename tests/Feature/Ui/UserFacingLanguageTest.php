@@ -3,6 +3,7 @@
 namespace Tests\Feature\Ui;
 
 use App\Exceptions\InstagramAccountAlreadyVerifiedException;
+use App\Exceptions\InstagramAccountNotFoundException;
 use App\Exceptions\PaymentGatewayException;
 use App\Features\BetaShowcaseHighlights;
 use App\Livewire\Admin\Modals\VendorFeeExemptionModal;
@@ -381,6 +382,37 @@ class UserFacingLanguageTest extends TestCase
             ]))
             ->assertRedirect(route('vendor.dashboard', ['aba' => 'portfolio']))
             ->assertSessionHas('status', 'Esta conta do Instagram já está verificada em outro perfil profissional.');
+
+        // 3b. Account-not-found domain exception surfaces plain Portuguese without technical jargon
+        $notFoundException = new InstagramAccountNotFoundException;
+        $this->assertNoForbiddenTerms(
+            $notFoundException->getMessage(),
+            [...self::FORBIDDEN_WEB_PATTERNS, '/\bgraph api\b/i', '/\bconfig_id\b/i', '/\bsystem user\b/i', '/\bbisu\b/i', '/\bbusiness portfolio\b/i', '/\bcode\s*190\b/i', '/\btoken\b/i'],
+            'InstagramAccountNotFoundException message',
+        );
+
+        $notFoundMock = Mockery::mock(InstagramSyncService::class);
+        $notFoundMock->shouldReceive('connectAccountFromCode')
+            ->once()
+            ->andThrow($notFoundException);
+        $this->app->instance(InstagramSyncService::class, $notFoundMock);
+
+        $this->actingAs($vendorUser)
+            ->withSession(['instagram_oauth_state' => 'safe-state-3'])
+            ->get(route('vendor.instagram.callback', [
+                'state' => 'safe-state-3',
+                'code' => 'auth-code-3',
+            ]))
+            ->assertRedirect(route('vendor.dashboard', ['aba' => 'portfolio']))
+            ->assertSessionHas('status', function (string $status) use ($notFoundException): bool {
+                $this->assertNoForbiddenTerms(
+                    $status,
+                    [...self::FORBIDDEN_WEB_PATTERNS, '/\bgraph api\b/i', '/\bconfig_id\b/i', '/\bsystem user\b/i', '/\bbisu\b/i', '/\bbusiness portfolio\b/i', '/\bcode\s*190\b/i', '/\btoken\b/i'],
+                    'Instagram callback account-not-found status',
+                );
+
+                return $status === $notFoundException->getMessage();
+            });
 
         // 4. VendorVerificationCheckoutModal Pix gateway exception must NOT leak token/config names
         $verificationMock = Mockery::mock(VendorVerificationService::class)->makePartial();

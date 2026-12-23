@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Exceptions\InstagramAccountAlreadyVerifiedException;
+use App\Exceptions\InstagramAccountNotFoundException;
 use App\Models\VendorPortfolioItem;
 use App\Models\VendorProfile;
 use Carbon\Carbon;
@@ -35,6 +36,7 @@ class InstagramSyncService
 
         return filled(config('services.instagram.client_id'))
             && filled(config('services.instagram.client_secret'))
+            && filled(config('services.instagram.config_id'))
             ? self::DRIVER_META
             : self::DRIVER_SIMULATED;
     }
@@ -58,19 +60,22 @@ class InstagramSyncService
         }
 
         $clientId = trim((string) config('services.instagram.client_id'));
+        $configId = trim((string) config('services.instagram.config_id'));
 
-        if ($clientId === '') {
-            throw new RuntimeException('Credenciais do Instagram/Meta (INSTAGRAM_CLIENT_ID) não estão configuradas.');
+        if ($clientId === '' || $configId === '') {
+            throw new RuntimeException('Credenciais do Instagram/Meta (INSTAGRAM_CLIENT_ID e INSTAGRAM_CONFIG_ID) não estão configuradas.');
         }
 
-        $oauthBaseUrl = rtrim((string) config('services.instagram.oauth_base_url', 'https://www.instagram.com'), '/');
-        $scopes = trim((string) config('services.instagram.scopes', 'instagram_business_basic'));
+        $oauthBaseUrl = rtrim((string) config('services.instagram.oauth_base_url', 'https://www.facebook.com'), '/');
+        $graphVersion = trim((string) config('services.instagram.graph_version', 'v22.0'), '/');
+        $dialogPath = $graphVersion !== '' ? "/{$graphVersion}/dialog/oauth" : '/dialog/oauth';
 
-        return $oauthBaseUrl.'/oauth/authorize?'.http_build_query([
+        return $oauthBaseUrl.$dialogPath.'?'.http_build_query([
             'client_id' => $clientId,
+            'config_id' => $configId,
             'redirect_uri' => $resolvedRedirectUri,
-            'scope' => $scopes !== '' ? $scopes : 'instagram_business_basic',
             'response_type' => 'code',
+            'override_default_response_type' => 'true',
             'state' => $state,
         ]);
     }
@@ -88,6 +93,7 @@ class InstagramSyncService
 
             $this->persistVerifiedInstagram($profile, [
                 'instagram_user_id' => $instagramUserId,
+                'instagram_client_business_id' => null,
                 'instagram_access_token' => "ig_sim_token_{$profile->id}_".Str::random(24),
                 'instagram_token_expires_at' => now()->addDays(60),
                 'instagram_verified_at' => now(),
@@ -100,91 +106,99 @@ class InstagramSyncService
 
         $clientId = trim((string) config('services.instagram.client_id'));
         $clientSecret = trim((string) config('services.instagram.client_secret'));
+        $configId = trim((string) config('services.instagram.config_id'));
 
-        if ($clientId === '' || $clientSecret === '') {
-            throw new RuntimeException('Credenciais do Instagram/Meta (CLIENT_ID e CLIENT_SECRET) não estão configuradas.');
+        if ($clientId === '' || $clientSecret === '' || $configId === '') {
+            throw new RuntimeException('Credenciais do Instagram/Meta (CLIENT_ID, CLIENT_SECRET e CONFIG_ID) não estão configuradas.');
         }
 
         $resolvedRedirectUri = $this->resolveRedirectUri($redirectUri);
         $timeout = $this->timeout();
-        $apiBaseUrl = rtrim((string) config('services.instagram.api_base_url', 'https://api.instagram.com'), '/');
-        $graphBaseUrl = rtrim((string) config('services.instagram.graph_base_url', 'https://graph.instagram.com'), '/');
 
-        $tokenResponse = Http::asForm()
-            ->connectTimeout(min(3, $timeout))
+        $tokenResponse = Http::connectTimeout(min(3, $timeout))
             ->timeout($timeout)
-            ->post("{$apiBaseUrl}/oauth/access_token", [
+            ->acceptJson()
+            ->get($this->graphEndpoint('oauth/access_token'), [
                 'client_id' => $clientId,
                 'client_secret' => $clientSecret,
-                'grant_type' => 'authorization_code',
                 'redirect_uri' => $resolvedRedirectUri,
                 'code' => $code,
             ]);
 
         if (! $tokenResponse->successful()) {
-            throw new RuntimeException('Não foi possível autenticar o código OAuth no Instagram.');
+            throw new RuntimeException('Não foi possível autenticar o código de autorização no Instagram.');
         }
 
-        $shortLivedToken = trim((string) $tokenResponse->json('access_token'));
+        $accessToken = trim((string) ($tokenResponse->json('access_token') ?? ''));
 
-        if ($shortLivedToken === '') {
-            throw new RuntimeException('O Instagram não retornou um token de acesso válido.');
+        if ($accessToken === '') {
+            throw new RuntimeException('O Instagram não retornou uma credencial de acesso válida.');
         }
 
-        $instagramUserId = trim((string) ($tokenResponse->json('user_id') ?? ''));
-        $accessToken = $shortLivedToken;
-        $expiresIn = (int) ($tokenResponse->json('expires_in') ?? 3600);
+        $rawExpiresIn = $tokenResponse->json('expires_in');
+        $expiresIn = is_numeric($rawExpiresIn) ? (int) $rawExpiresIn : 0;
+        $tokenExpiresAt = $expiresIn > 0 ? now()->addSeconds($expiresIn) : null;
 
-        $longLivedResponse = Http::connectTimeout(min(3, $timeout))
-            ->timeout($timeout)
-            ->acceptJson()
-            ->get("{$graphBaseUrl}/access_token", [
-                'grant_type' => 'ig_exchange_token',
-                'client_secret' => $clientSecret,
-                'access_token' => $shortLivedToken,
-            ]);
-
-        if ($longLivedResponse->successful() && filled($longLivedResponse->json('access_token'))) {
-            $accessToken = trim((string) $longLivedResponse->json('access_token'));
-            $expiresIn = (int) ($longLivedResponse->json('expires_in') ?? 5184000);
-        }
-
-        $username = null;
+        $clientBusinessId = null;
 
         try {
-            $meResponse = Http::connectTimeout(min(3, $timeout))
+            $meResponse = Http::withToken($accessToken)
+                ->connectTimeout(min(3, $timeout))
                 ->timeout($timeout)
                 ->acceptJson()
                 ->get($this->graphEndpoint('me'), [
-                    'fields' => 'id,username',
-                    'access_token' => $accessToken,
+                    'fields' => 'id,client_business_id',
                 ]);
 
-            if ($meResponse->successful()) {
-                if ($instagramUserId === '' && filled($meResponse->json('id'))) {
-                    $instagramUserId = trim((string) $meResponse->json('id'));
-                }
-
-                if (filled($meResponse->json('username'))) {
-                    $username = '@'.ltrim(trim((string) $meResponse->json('username')), '@');
-                }
+            if ($meResponse->successful() && filled($meResponse->json('client_business_id'))) {
+                $clientBusinessId = Str::limit(trim((string) $meResponse->json('client_business_id')), 64, '');
             }
         } catch (Throwable) {
-            // Keep token response user_id when /me lookup is unavailable
+            // Keep null when client_business_id lookup is unavailable
         }
 
-        if ($instagramUserId === '') {
-            throw new RuntimeException('Não foi possível identificar o usuário do Instagram conectado.');
+        $accountsResponse = Http::withToken($accessToken)
+            ->connectTimeout(min(3, $timeout))
+            ->timeout($timeout)
+            ->acceptJson()
+            ->get($this->graphEndpoint('me/assigned_instagram_accounts'), [
+                'fields' => 'id,username',
+            ]);
+
+        if (! $accountsResponse->successful()) {
+            throw new RuntimeException('Não foi possível consultar as contas profissionais do Instagram.');
         }
+
+        $rawAccounts = $accountsResponse->json('data');
+        $validAccounts = [];
+
+        if (is_array($rawAccounts)) {
+            foreach ($rawAccounts as $account) {
+                if (is_array($account) && trim((string) ($account['id'] ?? '')) !== '') {
+                    $validAccounts[] = $account;
+                }
+            }
+        }
+
+        if ($validAccounts === []) {
+            throw new InstagramAccountNotFoundException;
+        }
+
+        $selectedAccount = $this->selectAssignedInstagramAccount($validAccounts, $profile->instagram);
+        $instagramUserId = trim((string) $selectedAccount['id']);
 
         $this->assertUniqueInstagramAccount($profile, $instagramUserId);
 
-        $verifiedUsername = $username !== null ? Str::limit($username, 100, '') : null;
+        $rawUsername = trim((string) ($selectedAccount['username'] ?? ''));
+        $verifiedUsername = $rawUsername !== ''
+            ? Str::limit('@'.ltrim($rawUsername, '@'), 100, '')
+            : null;
 
         $this->persistVerifiedInstagram($profile, [
             'instagram_user_id' => $instagramUserId,
+            'instagram_client_business_id' => $clientBusinessId,
             'instagram_access_token' => $accessToken,
-            'instagram_token_expires_at' => $expiresIn > 0 ? now()->addSeconds($expiresIn) : now()->addDays(60),
+            'instagram_token_expires_at' => $tokenExpiresAt,
             'instagram_verified_at' => now(),
             'instagram_verified_username' => $verifiedUsername,
             'instagram' => filled($profile->instagram) ? $profile->instagram : ($verifiedUsername ?? $profile->instagram),
@@ -214,23 +228,32 @@ class InstagramSyncService
             return array_slice($this->simulatedMediaForProfile($profile), 0, $resolvedLimit);
         }
 
+        $instagramUserId = trim((string) $profile->instagram_user_id);
         $accessToken = trim((string) $profile->instagram_access_token);
 
-        if ($accessToken === '') {
-            throw new RuntimeException('Token de acesso do Instagram não encontrado.');
+        if ($instagramUserId === '' || $accessToken === '') {
+            throw new RuntimeException('Credenciais de acesso do Instagram não encontradas.');
         }
 
         $timeout = $this->timeout();
-        $response = Http::connectTimeout(min(3, $timeout))
+        $response = Http::withToken($accessToken)
+            ->connectTimeout(min(3, $timeout))
             ->timeout($timeout)
             ->acceptJson()
-            ->get($this->graphEndpoint('me/media'), [
+            ->get($this->graphEndpoint("{$instagramUserId}/media"), [
                 'fields' => 'id,caption,media_type,media_url,thumbnail_url,permalink,timestamp',
                 'limit' => $resolvedLimit,
-                'access_token' => $accessToken,
             ]);
 
         if (! $response->successful()) {
+            if (in_array($response->status(), [400, 401], true) && (int) $response->json('error.code') === 190) {
+                $profile->forceFill([
+                    'instagram_token_expires_at' => now()->subMinute(),
+                ])->save();
+
+                throw new RuntimeException('A conexão com o Instagram expirou ou foi revogada. Reconecte sua conta para atualizar suas fotos.');
+            }
+
             throw new RuntimeException('Erro ao consultar mídias na API do Instagram.');
         }
 
@@ -248,7 +271,12 @@ class InstagramSyncService
             }
 
             $mediaId = trim((string) ($raw['id'] ?? ''));
+            $thumbnailUrl = filled($raw['thumbnail_url'] ?? null) ? trim((string) $raw['thumbnail_url']) : null;
             $mediaUrl = trim((string) ($raw['media_url'] ?? ''));
+
+            if ($mediaUrl === '' && $thumbnailUrl !== null) {
+                $mediaUrl = $thumbnailUrl;
+            }
 
             if ($mediaId === '' || $mediaUrl === '') {
                 continue;
@@ -259,7 +287,6 @@ class InstagramSyncService
                 ? $rawType
                 : VendorPortfolioItem::MEDIA_TYPE_IMAGE;
 
-            $thumbnailUrl = filled($raw['thumbnail_url'] ?? null) ? trim((string) $raw['thumbnail_url']) : null;
             $permalink = filled($raw['permalink'] ?? null) ? trim((string) $raw['permalink']) : null;
             $caption = filled($raw['caption'] ?? null) ? trim((string) $raw['caption']) : null;
 
@@ -353,57 +380,11 @@ class InstagramSyncService
         });
     }
 
-    public function refreshLongLivedToken(VendorProfile $profile): VendorProfile
-    {
-        $accessToken = trim((string) $profile->instagram_access_token);
-
-        if ($accessToken === '') {
-            throw new RuntimeException('Token de acesso do Instagram não encontrado para renovação.');
-        }
-
-        if ($this->isSimulated()) {
-            $profile->forceFill([
-                'instagram_token_expires_at' => now()->addDays(60),
-            ])->save();
-
-            return $profile->fresh();
-        }
-
-        $timeout = $this->timeout();
-        $graphBaseUrl = rtrim((string) config('services.instagram.graph_base_url', 'https://graph.instagram.com'), '/');
-
-        $response = Http::connectTimeout(min(3, $timeout))
-            ->timeout($timeout)
-            ->acceptJson()
-            ->get("{$graphBaseUrl}/refresh_access_token", [
-                'grant_type' => 'ig_refresh_token',
-                'access_token' => $accessToken,
-            ]);
-
-        if (! $response->successful()) {
-            throw new RuntimeException('Não foi possível renovar o token long-lived do Instagram.');
-        }
-
-        $refreshedToken = trim((string) ($response->json('access_token') ?? ''));
-
-        if ($refreshedToken === '') {
-            throw new RuntimeException('A API do Instagram não retornou um novo token válido na renovação.');
-        }
-
-        $expiresIn = (int) ($response->json('expires_in') ?? 0);
-
-        $profile->forceFill([
-            'instagram_access_token' => $refreshedToken,
-            'instagram_token_expires_at' => $expiresIn > 0 ? now()->addSeconds($expiresIn) : now()->addDays(60),
-        ])->save();
-
-        return $profile->fresh();
-    }
-
     public function disconnectProfile(VendorProfile $profile): VendorProfile
     {
         $profile->forceFill([
             'instagram_user_id' => null,
+            'instagram_client_business_id' => null,
             'instagram_access_token' => null,
             'instagram_token_expires_at' => null,
             'instagram_verified_at' => null,
@@ -411,6 +392,33 @@ class InstagramSyncService
         ])->save();
 
         return $profile->fresh();
+    }
+
+    /**
+     * Select a single assigned Instagram account deterministically.
+     *
+     * @param  non-empty-list<array<string, mixed>>  $accounts
+     * @return array<string, mixed>
+     */
+    private function selectAssignedInstagramAccount(array $accounts, ?string $preferredInstagram): array
+    {
+        if (count($accounts) === 1) {
+            return $accounts[0];
+        }
+
+        $preferredHandle = Str::lower(ltrim(trim((string) $preferredInstagram), '@'));
+
+        if ($preferredHandle !== '') {
+            foreach ($accounts as $account) {
+                $username = Str::lower(ltrim(trim((string) ($account['username'] ?? '')), '@'));
+
+                if ($username !== '' && $username === $preferredHandle) {
+                    return $account;
+                }
+            }
+        }
+
+        return $accounts[0];
     }
 
     private function assertUniqueInstagramAccount(VendorProfile $profile, string $instagramUserId): void
@@ -454,8 +462,8 @@ class InstagramSyncService
 
     private function graphEndpoint(string $path): string
     {
-        $graphBaseUrl = rtrim((string) config('services.instagram.graph_base_url', 'https://graph.instagram.com'), '/');
-        $graphVersion = trim((string) config('services.instagram.graph_version', 'v21.0'), '/');
+        $graphBaseUrl = rtrim((string) config('services.instagram.graph_base_url', 'https://graph.facebook.com'), '/');
+        $graphVersion = trim((string) config('services.instagram.graph_version', 'v22.0'), '/');
         $cleanPath = ltrim($path, '/');
 
         return $graphVersion !== ''

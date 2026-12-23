@@ -47,6 +47,7 @@ class VendorProfileFactory extends Factory
             'has_paid_portfolio' => false,
             'portfolio_expires_at' => null,
             'instagram_user_id' => null,
+            'instagram_client_business_id' => null,
             'instagram_access_token' => null,
             'instagram_token_expires_at' => null,
             'instagram_last_synced_at' => null,

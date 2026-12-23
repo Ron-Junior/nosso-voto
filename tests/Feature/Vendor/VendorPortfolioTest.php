@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\Vendor;
 
-use App\Jobs\RefreshInstagramTokensJob;
+use App\Exceptions\InstagramAccountNotFoundException;
 use App\Jobs\SyncVendorInstagramPortfolioJob;
 use App\Jobs\SyncVendorInstagramPortfoliosJob;
 use App\Livewire\Dashboard\UserPanel;
@@ -327,23 +327,25 @@ class VendorPortfolioTest extends TestCase
             'services.instagram.driver' => 'meta',
             'services.instagram.client_id' => 'meta-client-123',
             'services.instagram.client_secret' => 'meta-secret-456',
-            'services.instagram.api_base_url' => 'https://api.instagram.com',
-            'services.instagram.graph_base_url' => 'https://graph.instagram.com',
-            'services.instagram.graph_version' => 'v21.0',
+            'services.instagram.config_id' => 'meta-config-789',
+            'services.instagram.oauth_base_url' => 'https://www.facebook.com',
+            'services.instagram.graph_base_url' => 'https://graph.facebook.com',
+            'services.instagram.graph_version' => 'v22.0',
         ]);
 
         Http::fake([
-            'https://api.instagram.com/oauth/access_token' => Http::response([
-                'access_token' => 'short-token',
-                'user_id' => '9988776655',
-            ], 200),
-            'https://graph.instagram.com/access_token*' => Http::response([
-                'access_token' => 'long-token',
+            'https://graph.facebook.com/v22.0/oauth/access_token*' => Http::response([
+                'access_token' => 'bisu-token-dup',
                 'expires_in' => 5184000,
             ], 200),
-            'https://graph.instagram.com/v21.0/me*' => Http::response([
-                'id' => '9988776655',
-                'username' => 'conta_real',
+            'https://graph.facebook.com/v22.0/me/assigned_instagram_accounts*' => Http::response([
+                'data' => [
+                    ['id' => '9988776655', 'username' => 'conta_real'],
+                ],
+            ], 200),
+            'https://graph.facebook.com/v22.0/me*' => Http::response([
+                'id' => 'sys-user-1',
+                'client_business_id' => 'biz-123',
             ], 200),
         ]);
 
@@ -389,11 +391,11 @@ class VendorPortfolioTest extends TestCase
             'services.instagram.driver' => 'meta',
             'services.instagram.client_id' => 'meta-client-123',
             'services.instagram.client_secret' => 'meta-secret-456',
+            'services.instagram.config_id' => 'meta-config-789',
             'services.instagram.redirect_uri' => 'https://nossovoto.test/fornecedor/instagram/callback',
-            'services.instagram.oauth_base_url' => 'https://www.instagram.com',
-            'services.instagram.api_base_url' => 'https://api.instagram.com',
-            'services.instagram.graph_base_url' => 'https://graph.instagram.com',
-            'services.instagram.graph_version' => 'v21.0',
+            'services.instagram.oauth_base_url' => 'https://www.facebook.com',
+            'services.instagram.graph_base_url' => 'https://graph.facebook.com',
+            'services.instagram.graph_version' => 'v22.0',
         ]);
 
         $service = app(InstagramSyncService::class);
@@ -401,23 +403,35 @@ class VendorPortfolioTest extends TestCase
         $this->assertFalse($service->isSimulated());
 
         $authUrl = $service->getAuthorizationUrl('csrf-state-xyz');
-        $this->assertStringStartsWith('https://www.instagram.com/oauth/authorize?', $authUrl);
+        $this->assertStringStartsWith('https://www.facebook.com/v22.0/dialog/oauth?', $authUrl);
         $this->assertStringContainsString('client_id=meta-client-123', $authUrl);
+        $this->assertStringContainsString('config_id=meta-config-789', $authUrl);
+        $this->assertStringContainsString('redirect_uri='.urlencode('https://nossovoto.test/fornecedor/instagram/callback'), $authUrl);
+        $this->assertStringContainsString('response_type=code', $authUrl);
+        $this->assertStringContainsString('override_default_response_type=true', $authUrl);
         $this->assertStringContainsString('state=csrf-state-xyz', $authUrl);
 
         $captionVersion = 1;
 
         Http::fake([
-            'https://api.instagram.com/oauth/access_token' => Http::response([
-                'access_token' => 'short-lived-token-abc',
-                'user_id' => '9988776655',
-            ], 200),
-            'https://graph.instagram.com/access_token*' => Http::response([
-                'access_token' => 'long-lived-token-secret',
+            'https://graph.facebook.com/v22.0/oauth/access_token*' => Http::response([
+                'access_token' => 'bisu-token-secret',
                 'token_type' => 'bearer',
                 'expires_in' => 5184000,
             ], 200),
-            'https://graph.instagram.com/v21.0/me/media*' => function () use (&$captionVersion) {
+            'https://graph.facebook.com/v22.0/me/assigned_instagram_accounts*' => Http::response([
+                'data' => [
+                    [
+                        'id' => '9988776655',
+                        'username' => 'atelier_meta_oficial',
+                    ],
+                ],
+            ], 200),
+            'https://graph.facebook.com/v22.0/me*' => Http::response([
+                'id' => 'sys-user-99',
+                'client_business_id' => 'biz_998877',
+            ], 200),
+            'https://graph.facebook.com/v22.0/9988776655/media*' => function () use (&$captionVersion) {
                 $caption = $captionVersion === 1
                     ? 'Ensaio pré-wedding original'
                     : 'Ensaio pré-wedding legenda atualizada';
@@ -435,7 +449,7 @@ class VendorPortfolioTest extends TestCase
                         [
                             'id' => '179900000002',
                             'media_type' => 'VIDEO',
-                            'media_url' => 'https://cdn.instagram.com/meta-video-2.mp4',
+                            'media_url' => '',
                             'thumbnail_url' => 'https://cdn.instagram.com/meta-video-thumb-2.jpg',
                             'permalink' => 'https://www.instagram.com/reel/meta2/',
                             'caption' => 'Teaser da cerimônia',
@@ -444,10 +458,6 @@ class VendorPortfolioTest extends TestCase
                     ],
                 ], 200);
             },
-            'https://graph.instagram.com/v21.0/me*' => Http::response([
-                'id' => '9988776655',
-                'username' => 'atelier_meta_oficial',
-            ], 200),
         ]);
 
         $profile = VendorProfile::factory()->paidPortfolio()->create([
@@ -456,14 +466,22 @@ class VendorPortfolioTest extends TestCase
 
         $connectedProfile = $service->connectAccountFromCode($profile, 'oauth-code-123');
         $this->assertSame('9988776655', $connectedProfile->instagram_user_id);
-        $this->assertSame('long-lived-token-secret', $connectedProfile->instagram_access_token);
+        $this->assertSame('biz_998877', $connectedProfile->instagram_client_business_id);
+        $this->assertSame('bisu-token-secret', $connectedProfile->instagram_access_token);
         $this->assertSame('@atelier_meta_oficial', $connectedProfile->instagram);
+        $this->assertNotNull($connectedProfile->instagram_token_expires_at);
 
         $firstSync = $service->syncProfile($connectedProfile);
         $this->assertSame(2, $firstSync['synced']);
         $this->assertSame(2, $firstSync['created']);
         $this->assertSame(0, $firstSync['updated']);
         $this->assertDatabaseCount('vendor_portfolio_items', 2);
+
+        $videoItem = VendorPortfolioItem::query()
+            ->where('vendor_profile_id', $profile->id)
+            ->where('instagram_media_id', '179900000002')
+            ->firstOrFail();
+        $this->assertSame('https://cdn.instagram.com/meta-video-thumb-2.jpg', $videoItem->media_url);
 
         $captionVersion = 2;
         $secondSync = $service->syncProfile($connectedProfile->fresh());
@@ -477,6 +495,235 @@ class VendorPortfolioTest extends TestCase
             ->where('instagram_media_id', '179900000001')
             ->firstOrFail();
         $this->assertSame('Ensaio pré-wedding legenda atualizada', $updatedItem->caption);
+
+        // Ensure Bearer authorization header is used on Graph API lookups and media calls
+        Http::assertSent(fn ($request): bool => str_contains($request->url(), '/v22.0/me?fields=')
+            && $request->hasHeader('Authorization', 'Bearer bisu-token-secret'));
+        Http::assertSent(fn ($request): bool => str_contains($request->url(), '/v22.0/me/assigned_instagram_accounts')
+            && $request->hasHeader('Authorization', 'Bearer bisu-token-secret'));
+        Http::assertSent(fn ($request): bool => str_contains($request->url(), '/v22.0/9988776655/media')
+            && $request->hasHeader('Authorization', 'Bearer bisu-token-secret'));
+
+        // Disconnecting clears instagram_client_business_id alongside other credentials
+        $disconnected = $service->disconnectProfile($connectedProfile->fresh());
+        $this->assertNull($disconnected->instagram_user_id);
+        $this->assertNull($disconnected->instagram_client_business_id);
+        $this->assertNull($disconnected->instagram_access_token);
+        $this->assertNull($disconnected->instagram_token_expires_at);
+        $this->assertNull($disconnected->instagram_verified_at);
+        $this->assertNull($disconnected->instagram_verified_username);
+    }
+
+    public function test_auto_driver_requires_client_id_secret_and_config_id(): void
+    {
+        $service = app(InstagramSyncService::class);
+
+        config([
+            'services.instagram.driver' => 'auto',
+            'services.instagram.client_id' => 'id-ok',
+            'services.instagram.client_secret' => 'secret-ok',
+            'services.instagram.config_id' => 'config-ok',
+        ]);
+        $this->assertSame(InstagramSyncService::DRIVER_META, $service->driver());
+
+        config(['services.instagram.config_id' => null]);
+        $this->assertSame(InstagramSyncService::DRIVER_SIMULATED, $service->driver());
+
+        config([
+            'services.instagram.config_id' => 'config-ok',
+            'services.instagram.client_secret' => '',
+        ]);
+        $this->assertSame(InstagramSyncService::DRIVER_SIMULATED, $service->driver());
+
+        config([
+            'services.instagram.client_secret' => 'secret-ok',
+            'services.instagram.client_id' => '',
+        ]);
+        $this->assertSame(InstagramSyncService::DRIVER_SIMULATED, $service->driver());
+    }
+
+    public function test_token_without_expires_in_persists_null_expiration_and_remains_eligible_for_sync(): void
+    {
+        config([
+            'services.instagram.driver' => 'meta',
+            'services.instagram.client_id' => 'meta-client-123',
+            'services.instagram.client_secret' => 'meta-secret-456',
+            'services.instagram.config_id' => 'meta-config-789',
+            'services.instagram.graph_base_url' => 'https://graph.facebook.com',
+            'services.instagram.graph_version' => 'v22.0',
+        ]);
+
+        Http::fake([
+            'https://graph.facebook.com/v22.0/oauth/access_token*' => Http::response([
+                'access_token' => 'never-expires-bisu',
+                'token_type' => 'bearer',
+            ], 200),
+            'https://graph.facebook.com/v22.0/me/assigned_instagram_accounts*' => Http::response([
+                'data' => [
+                    ['id' => '17841400009999', 'username' => 'atelier_sem_expiracao'],
+                ],
+            ], 200),
+            'https://graph.facebook.com/v22.0/me*' => Http::response([
+                'id' => 'sys-user-never',
+                'client_business_id' => 'biz-never',
+            ], 200),
+        ]);
+
+        $profile = VendorProfile::factory()->paidPortfolio()->create([
+            'instagram' => null,
+        ]);
+
+        $connected = app(InstagramSyncService::class)->connectAccountFromCode($profile, 'code-never');
+
+        $this->assertNull($connected->instagram_token_expires_at);
+        $this->assertSame('biz-never', $connected->instagram_client_business_id);
+        $this->assertTrue($connected->hasConnectedInstagram());
+        $this->assertTrue(
+            VendorProfile::query()->eligibleForInstagramAutoSync()->whereKey($connected->id)->exists(),
+        );
+    }
+
+    public function test_empty_assigned_instagram_accounts_throws_domain_exception_and_redirects_friendly_message(): void
+    {
+        config([
+            'services.instagram.driver' => 'meta',
+            'services.instagram.client_id' => 'meta-client-123',
+            'services.instagram.client_secret' => 'meta-secret-456',
+            'services.instagram.config_id' => 'meta-config-789',
+            'services.instagram.graph_base_url' => 'https://graph.facebook.com',
+            'services.instagram.graph_version' => 'v22.0',
+        ]);
+
+        Http::fake([
+            'https://graph.facebook.com/v22.0/oauth/access_token*' => Http::response([
+                'access_token' => 'bisu-no-accounts',
+            ], 200),
+            'https://graph.facebook.com/v22.0/me/assigned_instagram_accounts*' => Http::response([
+                'data' => [],
+            ], 200),
+            'https://graph.facebook.com/v22.0/me*' => Http::response([
+                'id' => 'sys-user-empty',
+            ], 200),
+        ]);
+
+        $vendorUser = User::factory()->vendor()->create();
+        $profile = VendorProfile::factory()->paidPortfolio()->create([
+            'user_id' => $vendorUser->id,
+        ]);
+
+        $this->actingAs($vendorUser)
+            ->withSession(['instagram_oauth_state' => 'state-empty-1'])
+            ->get(route('vendor.instagram.callback', [
+                'code' => 'code-empty',
+                'state' => 'state-empty-1',
+            ]))
+            ->assertRedirect(route('vendor.dashboard', ['aba' => 'portfolio']))
+            ->assertSessionHas(
+                'status',
+                'Nenhuma conta profissional do Instagram foi encontrada. Verifique se sua conta é Profissional (Comercial ou Criador) e selecione-a ao conectar.',
+            );
+
+        $this->assertFalse($profile->fresh()->hasVerifiedInstagram());
+
+        $this->expectException(InstagramAccountNotFoundException::class);
+        app(InstagramSyncService::class)->connectAccountFromCode($profile->fresh(), 'code-empty');
+    }
+
+    public function test_multiple_assigned_instagram_accounts_selects_case_insensitive_match_or_first(): void
+    {
+        config([
+            'services.instagram.driver' => 'meta',
+            'services.instagram.client_id' => 'meta-client-123',
+            'services.instagram.client_secret' => 'meta-secret-456',
+            'services.instagram.config_id' => 'meta-config-789',
+            'services.instagram.graph_base_url' => 'https://graph.facebook.com',
+            'services.instagram.graph_version' => 'v22.0',
+        ]);
+
+        Http::fake([
+            'https://graph.facebook.com/v22.0/oauth/access_token*' => Http::response([
+                'access_token' => 'bisu-multi-accounts',
+            ], 200),
+            'https://graph.facebook.com/v22.0/me/assigned_instagram_accounts*' => Http::response([
+                'data' => [
+                    ['id' => '111111', 'username' => 'primeira_conta'],
+                    ['id' => '222222', 'username' => 'Atelier_Noiva'],
+                ],
+            ], 200),
+            'https://graph.facebook.com/v22.0/me*' => Http::response([
+                'id' => 'sys-user-multi',
+                'client_business_id' => 'biz-multi',
+            ], 200),
+        ]);
+
+        $matchingProfile = VendorProfile::factory()->paidPortfolio()->create([
+            'instagram' => '@atelier_noiva',
+        ]);
+        $connectedMatch = app(InstagramSyncService::class)->connectAccountFromCode($matchingProfile, 'code-multi-1');
+        $this->assertSame('222222', $connectedMatch->instagram_user_id);
+        $this->assertSame('@Atelier_Noiva', $connectedMatch->instagram_verified_username);
+
+        $fallbackProfile = VendorProfile::factory()->paidPortfolio()->create([
+            'instagram' => '@nao_existe_na_lista',
+        ]);
+        $connectedFallback = app(InstagramSyncService::class)->connectAccountFromCode($fallbackProfile, 'code-multi-2');
+        $this->assertSame('111111', $connectedFallback->instagram_user_id);
+        $this->assertSame('@primeira_conta', $connectedFallback->instagram_verified_username);
+    }
+
+    public function test_meta_error_code_190_marks_token_expired_while_preserving_verified_badge(): void
+    {
+        config([
+            'services.instagram.driver' => 'meta',
+            'services.instagram.graph_base_url' => 'https://graph.facebook.com',
+            'services.instagram.graph_version' => 'v22.0',
+        ]);
+
+        Http::fake([
+            'https://graph.facebook.com/v22.0/178414190001/media*' => Http::response([
+                'error' => [
+                    'message' => 'Invalid OAuth access token.',
+                    'type' => 'OAuthException',
+                    'code' => 190,
+                ],
+            ], 401),
+            'https://graph.facebook.com/v22.0/178414190002/media*' => Http::response([
+                'error' => [
+                    'message' => 'Error validating access token.',
+                    'type' => 'OAuthException',
+                    'code' => 190,
+                ],
+            ], 400),
+        ]);
+
+        $profile401 = VendorProfile::factory()
+            ->verified(now()->addDays(20), '178414190001', '@revogado401')
+            ->create(['instagram_token_expires_at' => null]);
+
+        try {
+            app(InstagramSyncService::class)->syncProfile($profile401);
+            $this->fail('Expected RuntimeException for Meta error code 190 (HTTP 401).');
+        } catch (RuntimeException) {
+            $profile401->refresh();
+            $this->assertNotNull($profile401->instagram_token_expires_at);
+            $this->assertTrue($profile401->instagram_token_expires_at->isPast());
+            $this->assertTrue($profile401->isVerified());
+            $this->assertFalse($profile401->hasConnectedInstagram());
+        }
+
+        $profile400 = VendorProfile::factory()
+            ->verified(now()->addDays(20), '178414190002', '@revogado400')
+            ->create(['instagram_token_expires_at' => now()->addDays(30)]);
+
+        try {
+            app(InstagramSyncService::class)->syncProfile($profile400);
+            $this->fail('Expected RuntimeException for Meta error code 190 (HTTP 400).');
+        } catch (RuntimeException) {
+            $profile400->refresh();
+            $this->assertTrue($profile400->instagram_token_expires_at->isPast());
+            $this->assertTrue($profile400->isVerified());
+            $this->assertFalse($profile400->hasConnectedInstagram());
+        }
     }
 
     public function test_scheduled_job_syncs_only_eligible_active_paid_portfolios_without_deleting_expired_data(): void
@@ -518,10 +765,13 @@ class VendorPortfolioTest extends TestCase
         $this->assertNull($freeProfile->fresh()->instagram_last_synced_at);
         $this->assertSame(0, $freeProfile->portfolioItems()->count());
 
-        // Verify recurring sync job is registered in Laravel Scheduler
+        // Verify recurring sync job is registered in Laravel Scheduler and legacy token refresh is removed
         $events = collect(app(Schedule::class)->events());
         $this->assertTrue(
             $events->contains(fn ($event): bool => str_contains((string) ($event->description ?? ''), 'vendor-instagram-portfolio-sync'))
+        );
+        $this->assertFalse(
+            $events->contains(fn ($event): bool => str_contains((string) ($event->description ?? ''), 'vendor-instagram-token-refresh'))
         );
     }
 
@@ -593,24 +843,26 @@ class VendorPortfolioTest extends TestCase
             'services.instagram.driver' => 'meta',
             'services.instagram.client_id' => 'meta-client-id',
             'services.instagram.client_secret' => 'meta-client-secret',
-            'services.instagram.redirect_uri' => 'https://nossovoto.test/vendor/instagram/callback',
-            'services.instagram.api_base_url' => 'https://api.instagram.com',
-            'services.instagram.graph_base_url' => 'https://graph.instagram.com',
-            'services.instagram.graph_version' => 'v21.0',
+            'services.instagram.config_id' => 'meta-config-id',
+            'services.instagram.redirect_uri' => 'https://nossovoto.test/fornecedor/instagram/callback',
+            'services.instagram.oauth_base_url' => 'https://www.facebook.com',
+            'services.instagram.graph_base_url' => 'https://graph.facebook.com',
+            'services.instagram.graph_version' => 'v22.0',
         ]);
 
         Http::fake([
-            'https://api.instagram.com/oauth/access_token' => Http::response([
-                'access_token' => 'short-token-cb',
-                'user_id' => '8877665544',
-            ], 200),
-            'https://graph.instagram.com/access_token*' => Http::response([
-                'access_token' => 'long-token-cb',
+            'https://graph.facebook.com/v22.0/oauth/access_token*' => Http::response([
+                'access_token' => 'bisu-token-cb',
                 'expires_in' => 5184000,
             ], 200),
-            'https://graph.instagram.com/v21.0/me*' => Http::response([
-                'id' => '8877665544',
-                'username' => 'atelier_oauth_async',
+            'https://graph.facebook.com/v22.0/me/assigned_instagram_accounts*' => Http::response([
+                'data' => [
+                    ['id' => '8877665544', 'username' => 'atelier_oauth_async'],
+                ],
+            ], 200),
+            'https://graph.facebook.com/v22.0/me*' => Http::response([
+                'id' => 'sys-user-cb',
+                'client_business_id' => 'biz-cb',
             ], 200),
         ]);
 
@@ -632,6 +884,7 @@ class VendorPortfolioTest extends TestCase
 
         $profile->refresh();
         $this->assertTrue($profile->hasVerifiedInstagram());
+        $this->assertSame('biz-cb', $profile->instagram_client_business_id);
         $this->assertSame('@atelier_oauth_async', $profile->instagram_verified_username);
         $this->assertTrue(Cache::has(SyncVendorInstagramPortfolioJob::pendingCacheKey($profile->id)));
 
@@ -641,7 +894,7 @@ class VendorPortfolioTest extends TestCase
             fn (SyncVendorInstagramPortfolioJob $job): bool => $job->vendorProfileId === $profile->id,
         );
 
-        Http::assertNotSent(fn ($request): bool => str_contains($request->url(), '/me/media'));
+        Http::assertNotSent(fn ($request): bool => str_contains($request->url(), '/media'));
     }
 
     public function test_manual_sync_button_queues_job_prevents_double_click_and_polls_only_while_pending(): void
@@ -707,96 +960,6 @@ class VendorPortfolioTest extends TestCase
                 || str_contains($sql, 'wedding_vendors'),
         );
         $this->assertCount(0, $unrelatedQueries);
-    }
-
-    public function test_refresh_instagram_tokens_job_renews_only_expiring_active_profiles_and_isolates_failures(): void
-    {
-        $expiringActive = VendorProfile::factory()
-            ->verified(now()->addDays(25), 'ig_ref_1', '@expirando')
-            ->create([
-                'instagram_access_token' => 'old_token_1',
-                'instagram_token_expires_at' => now()->addDays(5),
-            ]);
-
-        $failingActive = VendorProfile::factory()
-            ->verified(now()->addDays(25), 'ig_ref_fail', '@falha_refresh')
-            ->create([
-                'instagram_access_token' => 'failing_token',
-                'instagram_token_expires_at' => now()->addDays(3),
-            ]);
-
-        $healthyActive = VendorProfile::factory()
-            ->verified(now()->addDays(25), 'ig_ref_ok', '@saudavel')
-            ->create([
-                'instagram_access_token' => 'healthy_token',
-                'instagram_token_expires_at' => now()->addDays(30),
-            ]);
-
-        $alreadyExpired = VendorProfile::factory()
-            ->verified(now()->addDays(25), 'ig_ref_dead', '@expirado')
-            ->create([
-                'instagram_access_token' => 'dead_token',
-                'instagram_token_expires_at' => now()->subDay(),
-            ]);
-
-        $expiredSub = VendorProfile::factory()
-            ->expiredPortfolio(now()->subDay())
-            ->withInstagramConnected('ig_ref_sub', 'sub_expired_token')
-            ->create([
-                'instagram_token_expires_at' => now()->addDays(4),
-            ]);
-
-        config([
-            'services.instagram.driver' => 'meta',
-            'services.instagram.graph_base_url' => 'https://graph.instagram.com',
-        ]);
-
-        Http::fake([
-            'https://graph.instagram.com/refresh_access_token*' => function ($request) {
-                $token = (string) ($request->data()['access_token'] ?? '');
-
-                if ($token === 'failing_token') {
-                    return Http::response(['error' => 'Invalid token'], 400);
-                }
-
-                return Http::response([
-                    'access_token' => 'new_refreshed_token_1',
-                    'token_type' => 'bearer',
-                    'expires_in' => 5184000,
-                ], 200);
-            },
-        ]);
-
-        Log::spy();
-
-        (new RefreshInstagramTokensJob)->handle(app(InstagramSyncService::class));
-
-        $this->assertSame('new_refreshed_token_1', $expiringActive->fresh()->instagram_access_token);
-        $this->assertTrue($expiringActive->fresh()->instagram_token_expires_at->greaterThan(now()->addDays(50)));
-
-        // Failed profile keeps verified badge and old token without halting the batch
-        $this->assertSame('failing_token', $failingActive->fresh()->instagram_access_token);
-        $this->assertTrue($failingActive->fresh()->isVerified());
-        Log::shouldHaveReceived('warning')->once();
-
-        // Untouched profiles
-        $this->assertSame('healthy_token', $healthyActive->fresh()->instagram_access_token);
-        $this->assertSame('dead_token', $alreadyExpired->fresh()->instagram_access_token);
-        $this->assertSame('sub_expired_token', $expiredSub->fresh()->instagram_access_token);
-
-        Http::assertSentCount(2);
-
-        // Simulated mode extends expiry by +60 days without HTTP
-        config(['services.instagram.driver' => 'simulated']);
-        $simProfile = VendorProfile::factory()
-            ->verified(now()->addDays(25), 'ig_ref_sim', '@sim_refresh')
-            ->create([
-                'instagram_access_token' => 'sim_token_initial',
-                'instagram_token_expires_at' => now()->addDays(2),
-            ]);
-
-        (new RefreshInstagramTokensJob)->handle(app(InstagramSyncService::class));
-        $this->assertTrue($simProfile->fresh()->instagram_token_expires_at->greaterThan(now()->addDays(55)));
     }
 
     public function test_user_panel_overview_counts_portfolio_only_and_portfolio_tab_skips_overview_queries(): void

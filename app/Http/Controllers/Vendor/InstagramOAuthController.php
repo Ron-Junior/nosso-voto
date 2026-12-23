@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Vendor;
 
 use App\Exceptions\InstagramAccountAlreadyVerifiedException;
+use App\Exceptions\InstagramAccountNotFoundException;
 use App\Http\Controllers\Controller;
 use App\Jobs\SyncVendorInstagramPortfolioJob;
 use App\Services\InstagramSyncService;
@@ -100,7 +101,7 @@ class InstagramOAuthController extends Controller
                 $code,
                 route('vendor.instagram.callback'),
             );
-        } catch (InstagramAccountAlreadyVerifiedException $exception) {
+        } catch (InstagramAccountAlreadyVerifiedException|InstagramAccountNotFoundException $exception) {
             return redirect()
                 ->route('vendor.dashboard', ['aba' => 'portfolio'])
                 ->with('status', $exception->getMessage());

@@ -1,6 +1,6 @@
 # Spec 24 — Instagram: Migração para API com Login Unificado (Meta Graph API)
 
-- **Status:** Pronta para implementação (`ativas`)
+- **Status:** Concluída (`arquivadas`)
 - **Dependências:** [07-fornecedor-portfolio-pago-e-sync-instagram](../arquivadas/07-fornecedor-portfolio-pago-e-sync-instagram.md), [17-fornecedor-verificado-instagram-e-checkout](../arquivadas/17-fornecedor-verificado-instagram-e-checkout.md), [19-migracao-laravel-octane-frankenphp-redis](../arquivadas/19-migracao-laravel-octane-frankenphp-redis.md), [20-jobs-assincronos-filas-e-rotinas-agendadas](../arquivadas/20-jobs-assincronos-filas-e-rotinas-agendadas.md), [23-linguagem-simples-sem-termos-tecnicos](../arquivadas/23-linguagem-simples-sem-termos-tecnicos.md)
 
 ## 1. Objetivo & Contexto
@@ -247,13 +247,13 @@ Todos os textos visíveis ao usuário (retorno de erro de conta não encontrada,
 
 ## 9. Critérios de Aceite
 
-- [ ] Migration `add_instagram_client_business_id_to_vendor_profiles_table` criada e executada via Docker (`migrate --force`).
-- [ ] `VendorProfile` e `VendorProfileFactory` atualizados com `instagram_client_business_id`.
-- [ ] `config/services.php`, `.env.example`, `.env.production.example` (incluindo correção `/fornecedor/instagram/callback`), `fly.toml` e `docs/DOCUMENTACAO_GERAL.md` atualizados para Login Unificado.
-- [ ] `InstagramAccountNotFoundException` criada com mensagem em linguagem simples (Spec 23).
-- [ ] `InstagramSyncService` migrado para Login Unificado (`dialog/oauth` com `config_id`, `oauth/access_token`, `/me?fields=id,client_business_id`, `/me/assigned_instagram_accounts`, `/{ig_id}/media` com Bearer header, fallback de `thumbnail_url`, detecção de erro `code: 190`, seleção determinística de conta única e limpeza de `instagram_client_business_id` no disconnect).
-- [ ] `InstagramOAuthController` tratando `InstagramAccountNotFoundException` sem vazamento de erros técnicos.
-- [ ] `RefreshInstagramTokensJob`, agendamento `vendor-instagram-token-refresh` em `routes/console.php` e `refreshLongLivedToken()` removidos.
-- [ ] `tests/Feature/Vendor/VendorPortfolioTest.php` e `tests/Feature/Ui/UserFacingLanguageTest.php` atualizados e passando.
-- [ ] `docker compose exec -T app php artisan test` e `docker compose exec -T app ./vendor/bin/pint --test` passando sem falhas.
-- [ ] Spec movida de `docs/specs/ativas/` para `docs/specs/arquivadas/` e status atualizado em `docs/specs/README.md`.
+- [x] Migration `add_instagram_client_business_id_to_vendor_profiles_table` criada e executada via Docker (`migrate --force`).
+- [x] `VendorProfile` e `VendorProfileFactory` atualizados com `instagram_client_business_id`.
+- [x] `config/services.php`, `.env.example`, `.env.production.example` (incluindo correção `/fornecedor/instagram/callback`), `fly.toml` e `docs/DOCUMENTACAO_GERAL.md` atualizados para Login Unificado.
+- [x] `InstagramAccountNotFoundException` criada com mensagem em linguagem simples (Spec 23).
+- [x] `InstagramSyncService` migrado para Login Unificado (`dialog/oauth` com `config_id`, `oauth/access_token`, `/me?fields=id,client_business_id`, `/me/assigned_instagram_accounts`, `/{ig_id}/media` com Bearer header, fallback de `thumbnail_url`, detecção de erro `code: 190`, seleção determinística de conta única e limpeza de `instagram_client_business_id` no disconnect).
+- [x] `InstagramOAuthController` tratando `InstagramAccountNotFoundException` sem vazamento de erros técnicos.
+- [x] `RefreshInstagramTokensJob`, agendamento `vendor-instagram-token-refresh` em `routes/console.php` e `refreshLongLivedToken()` removidos.
+- [x] `tests/Feature/Vendor/VendorPortfolioTest.php` e `tests/Feature/Ui/UserFacingLanguageTest.php` atualizados e passando.
+- [x] `docker compose exec -T app php artisan test` e `docker compose exec -T app ./vendor/bin/pint --test` passando sem falhas.
+- [x] Spec movida de `docs/specs/ativas/` para `docs/specs/arquivadas/` e status atualizado em `docs/specs/README.md`.

@@ -34,6 +34,7 @@ use Illuminate\Support\Str;
     'has_paid_portfolio',
     'portfolio_expires_at',
     'instagram_user_id',
+    'instagram_client_business_id',
     'instagram_access_token',
     'instagram_token_expires_at',
     'instagram_last_synced_at',
