@@ -22,14 +22,16 @@ class LegalPageController extends Controller
     }
 
     /**
-     * @return array{contactEmail: string, entityName: string, lastUpdated: string}
+     * @return array{contactEmail: string, entityName: string, companyTradeName: string, companyLegalName: string, lastUpdated: string}
      */
     private function sharedViewData(): array
     {
         return [
             'contactEmail' => (string) config('legal.contact_email', 'contato@nossovoto.com.br'),
             'entityName' => (string) config('legal.entity_name', 'Nosso Voto'),
-            'lastUpdated' => (string) config('legal.last_updated', '23/12/2026'),
+            'companyTradeName' => (string) config('legal.company_trade_name', 'Realloc Sistemas'),
+            'companyLegalName' => (string) config('legal.company_legal_name', 'Ronaldo Barros da Costa Junior'),
+            'lastUpdated' => (string) config('legal.last_updated', '25/12/2026'),
         ];
     }
 }

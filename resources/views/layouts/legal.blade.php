@@ -1,5 +1,9 @@
 @php
     $resolvedEntityName = $entityName ?? config('legal.entity_name', 'Nosso Voto');
+    $resolvedCompanyLabel = collect([
+        $companyTradeName ?? config('legal.company_trade_name'),
+        $companyLegalName ?? config('legal.company_legal_name'),
+    ])->filter()->implode(' — ');
 @endphp
 <!DOCTYPE html>
 <html lang="pt-BR" class="scroll-smooth">
@@ -60,10 +64,15 @@
 
     <footer class="border-t border-[#EAE0DA] bg-[#FFFFFF]">
         <div class="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#6E625F]">
-            <div class="flex items-center gap-2">
-                <span class="font-serif text-sm font-semibold text-[#2C2523]">{{ $resolvedEntityName }}</span>
-                <span>•</span>
-                <span>Documentos e Privacidade</span>
+            <div class="flex flex-col items-center sm:items-start gap-1">
+                <div class="flex items-center gap-2">
+                    <span class="font-serif text-sm font-semibold text-[#2C2523]">{{ $resolvedEntityName }}</span>
+                    <span>•</span>
+                    <span>Documentos e Privacidade</span>
+                </div>
+                @if ($resolvedCompanyLabel !== '')
+                    <span class="text-xs text-[#6E625F]">Operado por {{ $resolvedCompanyLabel }}</span>
+                @endif
             </div>
 
             <div class="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">

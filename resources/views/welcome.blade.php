@@ -418,24 +418,38 @@
     </main>
 
     {{-- Landing Page Footer --}}
+    @php
+        $companyLabel = collect([
+            config('legal.company_trade_name'),
+            config('legal.company_legal_name'),
+        ])->filter()->implode(' — ');
+    @endphp
     <footer class="border-t border-[#EAE0DA] bg-[#FFFFFF]">
-        <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-[#6E625F]">
-            <div class="flex items-center gap-2">
-                <span class="font-serif font-semibold text-[#2C2523]">Nosso Voto</span>
-                <span>•</span>
-                <span>Gestão de Casamentos</span>
+        <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-8">
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-[#6E625F]">
+                <div class="flex items-center gap-2">
+                    <span class="font-serif font-semibold text-[#2C2523]">Nosso Voto</span>
+                    <span>•</span>
+                    <span>Gestão de Casamentos</span>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-center gap-5">
+                    <a href="#funcionalidades" class="hover:text-[#C25E38] transition-colors">Funcionalidades</a>
+                    <a href="#como-funciona" class="hover:text-[#C25E38] transition-colors">Como Funciona</a>
+                    <a href="{{ route('showcase.index') }}" class="hover:text-[#C25E38] transition-colors">Vitrine</a>
+                    <a href="{{ route('legal.privacy') }}" class="hover:text-[#C25E38] transition-colors">Privacidade</a>
+                    <a href="{{ route('legal.terms') }}" class="hover:text-[#C25E38] transition-colors">Termos de Uso</a>
+                    <a href="{{ route('legal.data-deletion') }}" class="hover:text-[#C25E38] transition-colors">Exclusão de Dados</a>
+                    <a href="{{ route('login') }}" class="hover:text-[#C25E38] transition-colors">Entrar</a>
+                    <a href="{{ route('register') }}" class="hover:text-[#C25E38] transition-colors">Criar Conta</a>
+                </div>
             </div>
 
-            <div class="flex flex-wrap items-center justify-center gap-5">
-                <a href="#funcionalidades" class="hover:text-[#C25E38] transition-colors">Funcionalidades</a>
-                <a href="#como-funciona" class="hover:text-[#C25E38] transition-colors">Como Funciona</a>
-                <a href="{{ route('showcase.index') }}" class="hover:text-[#C25E38] transition-colors">Vitrine</a>
-                <a href="{{ route('legal.privacy') }}" class="hover:text-[#C25E38] transition-colors">Privacidade</a>
-                <a href="{{ route('legal.terms') }}" class="hover:text-[#C25E38] transition-colors">Termos de Uso</a>
-                <a href="{{ route('legal.data-deletion') }}" class="hover:text-[#C25E38] transition-colors">Exclusão de Dados</a>
-                <a href="{{ route('login') }}" class="hover:text-[#C25E38] transition-colors">Entrar</a>
-                <a href="{{ route('register') }}" class="hover:text-[#C25E38] transition-colors">Criar Conta</a>
-            </div>
+            @if ($companyLabel !== '')
+                <div class="mt-6 pt-5 border-t border-[#EAE0DA]/80 text-center sm:text-left text-xs text-[#6E625F]">
+                    Operado por <strong class="font-medium text-[#2C2523]">{{ $companyLabel }}</strong>
+                </div>
+            @endif
         </div>
     </footer>
 </body>

@@ -17,8 +17,11 @@
     <div class="space-y-8 text-sm sm:text-[15px] leading-relaxed text-[#6E625F]">
         <section class="space-y-3">
             <h2 class="font-serif text-xl font-semibold text-[#2C2523]">1. Cadastro e responsabilidade pela conta</h2>
+            @php
+                $termsCompanyLabel = collect([$companyTradeName ?? null, $companyLegalName ?? null])->filter()->implode(' — ');
+            @endphp
             <p>
-                Ao criar uma conta ou utilizar o <strong class="font-semibold text-[#2C2523]">{{ $entityName }}</strong>, você concorda com estes Termos de Uso e confirma que tem idade legal para celebrar contratos e fornecer informações verdadeiras, completas e atualizadas.
+                Ao criar uma conta ou utilizar o <strong class="font-semibold text-[#2C2523]">{{ $entityName }}</strong>@if ($termsCompanyLabel !== ''), operado por <strong class="font-semibold text-[#2C2523]">{{ $termsCompanyLabel }}</strong>,@endif você concorda com estes Termos de Uso e confirma que tem idade legal para celebrar contratos e fornecer informações verdadeiras, completas e atualizadas.
             </p>
             <p>
                 A guarda do seu e-mail e da sua senha de acesso é de sua responsabilidade. Caso suspeite de uso indevido da sua conta, altere sua senha e avise nossa equipe pelo e-mail

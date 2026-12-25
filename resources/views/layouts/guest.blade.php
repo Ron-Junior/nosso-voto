@@ -52,9 +52,20 @@
     </main>
 
     {{-- Discreet Footer --}}
+    @php
+        $guestCompanyLabel = collect([
+            config('legal.company_trade_name'),
+            config('legal.company_legal_name'),
+        ])->filter()->implode(' — ');
+    @endphp
     <footer class="border-t border-[#EAE0DA] bg-[#FFFFFF]/70 py-5">
         <div class="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#6E625F]">
-            <span>Nosso Voto — Planejamento de casamentos leve e gratuito para noivos</span>
+            <div class="flex flex-col items-center sm:items-start gap-1 text-center sm:text-left">
+                <span>Nosso Voto — Planejamento de casamentos leve e gratuito para noivos</span>
+                @if ($guestCompanyLabel !== '')
+                    <span>Operado por {{ $guestCompanyLabel }}</span>
+                @endif
+            </div>
             <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
                 <a href="{{ route('legal.privacy') }}" class="hover:text-[#C25E38] transition-colors">Privacidade</a>
                 <a href="{{ route('legal.terms') }}" class="hover:text-[#C25E38] transition-colors">Termos de Uso</a>

@@ -17,8 +17,11 @@
     <div class="space-y-8 text-sm sm:text-[15px] leading-relaxed text-[#6E625F]">
         <section class="space-y-3">
             <h2 class="font-serif text-xl font-semibold text-[#2C2523]">1. Quem somos e alcance desta política</h2>
+            @php
+                $privacyCompanyLabel = collect([$companyTradeName ?? null, $companyLegalName ?? null])->filter()->implode(' — ');
+            @endphp
             <p>
-                Esta Política de Privacidade explica de forma simples como o <strong class="font-semibold text-[#2C2523]">{{ $entityName }}</strong> coleta, utiliza, armazena e protege as informações pessoais de quem usa a nossa plataforma de planejamento de casamentos.
+                Esta Política de Privacidade explica de forma simples como o <strong class="font-semibold text-[#2C2523]">{{ $entityName }}</strong>@if ($privacyCompanyLabel !== ''), operado por <strong class="font-semibold text-[#2C2523]">{{ $privacyCompanyLabel }}</strong>,@endif coleta, utiliza, armazena e protege as informações pessoais de quem usa a nossa plataforma de planejamento de casamentos.
             </p>
             <p>
                 Nosso compromisso é respeitar a sua privacidade e seguir a Lei Geral de Proteção de Dados (LGPD), coletando apenas o que é necessário para oferecer cada funcionalidade com segurança e transparência.

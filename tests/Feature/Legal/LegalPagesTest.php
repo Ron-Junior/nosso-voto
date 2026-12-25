@@ -79,15 +79,19 @@ class LegalPagesTest extends TestCase
         config([
             'legal.contact_email' => 'privacidade@nossovoto.test',
             'legal.entity_name' => 'Nosso Voto Legal',
-            'legal.last_updated' => '23/12/2026',
+            'legal.company_trade_name' => 'Realloc Sistemas',
+            'legal.company_legal_name' => 'Ronaldo Barros da Costa Junior',
+            'legal.last_updated' => '25/12/2026',
         ]);
 
         $this->get(route('legal.privacy'))
             ->assertOk()
             ->assertSee('Política de Privacidade')
             ->assertSee('Nosso Voto Legal')
+            ->assertSee('Realloc Sistemas')
+            ->assertSee('Ronaldo Barros da Costa Junior')
             ->assertSee('privacidade@nossovoto.test')
-            ->assertSee('23/12/2026')
+            ->assertSee('25/12/2026')
             ->assertSee('Instagram')
             ->assertSee('nunca acessa mensagens privadas')
             ->assertSee('Mercado Pago')
@@ -97,16 +101,20 @@ class LegalPagesTest extends TestCase
             ->assertOk()
             ->assertSee('Termos de Uso')
             ->assertSee('Nosso Voto Legal')
+            ->assertSee('Realloc Sistemas')
+            ->assertSee('Ronaldo Barros da Costa Junior')
             ->assertSee('privacidade@nossovoto.test')
-            ->assertSee('23/12/2026')
+            ->assertSee('25/12/2026')
             ->assertSee('Perfil Verificado');
 
         $this->get(route('legal.data-deletion'))
             ->assertOk()
             ->assertSee('Exclusão de Dados do Usuário')
             ->assertSee('Nosso Voto Legal')
+            ->assertSee('Realloc Sistemas')
+            ->assertSee('Ronaldo Barros da Costa Junior')
             ->assertSee('privacidade@nossovoto.test')
-            ->assertSee('23/12/2026')
+            ->assertSee('25/12/2026')
             ->assertSee('Aplicativos e sites')
             ->assertSee('15 dias corridos');
     }
@@ -147,7 +155,9 @@ class LegalPagesTest extends TestCase
                 ->assertOk()
                 ->assertSee(route('legal.privacy'), false)
                 ->assertSee(route('legal.terms'), false)
-                ->assertSee(route('legal.data-deletion'), false);
+                ->assertSee(route('legal.data-deletion'), false)
+                ->assertSee('Realloc Sistemas')
+                ->assertSee('Ronaldo Barros da Costa Junior');
         }
     }
 
