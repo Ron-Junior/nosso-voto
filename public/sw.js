@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'nosso-voto-pwa-';
-const CACHE_NAME = `${CACHE_PREFIX}v1`;
+const CACHE_NAME = `${CACHE_PREFIX}v2`;
 
 const PRECACHE_ASSETS = [
     '/manifest.json',

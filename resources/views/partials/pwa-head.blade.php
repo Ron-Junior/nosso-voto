@@ -29,6 +29,22 @@
     <link rel="apple-touch-startup-image" media="screen and (device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/splash/apple-splash-2048-2732.png">
 
     <script>
+        (function () {
+            var isStandalone = (window.matchMedia && (
+                window.matchMedia('(display-mode: standalone)').matches ||
+                window.matchMedia('(display-mode: fullscreen)').matches ||
+                window.matchMedia('(display-mode: minimal-ui)').matches
+            )) || window.navigator.standalone === true;
+
+            window.__nossoVotoStandalone = isStandalone;
+
+            if (isStandalone) {
+                document.documentElement.classList.add('is-pwa-standalone');
+            }
+        })();
+    </script>
+
+    <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
                 navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});

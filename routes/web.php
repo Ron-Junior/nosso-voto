@@ -33,6 +33,12 @@ Route::get('/', function () {
     return view('welcome');
 })->name('home');
 
+Route::get('/app', function () {
+    return Auth::check()
+        ? redirect(Auth::user()->homeRoute())
+        : redirect()->route('login');
+})->name('pwa.entry');
+
 Route::get('/privacidade', [LegalPageController::class, 'privacy'])->name('legal.privacy');
 Route::get('/termos', [LegalPageController::class, 'terms'])->name('legal.terms');
 Route::get('/exclusao-de-dados', [LegalPageController::class, 'dataDeletion'])->name('legal.data-deletion');
@@ -71,11 +77,15 @@ Route::middleware('guest')->group(function () {
 
 Route::middleware('auth')->group(function () {
     Route::post('/logout', function (Request $request) {
+        $isPwaStandalone = $request->boolean('pwa_standalone');
+
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('home');
+        return $isPwaStandalone
+            ? redirect()->route('login')
+            : redirect()->route('home');
     })->name('logout');
 
     Route::middleware(EnsureUserIsCouple::class)->group(function () {

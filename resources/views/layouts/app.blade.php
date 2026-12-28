@@ -1,6 +1,7 @@
 @php
     $user = auth()->user();
     $pageTitle = $title ?? 'Nosso Voto — Planejamento de Casamentos';
+    $brandHref = $user ? $user->homeRoute() : route('home');
 @endphp
 <!DOCTYPE html>
 <html lang="pt-BR">
@@ -10,7 +11,7 @@
         @if ($user)
             <aside class="hidden lg:flex lg:w-72 lg:flex-col lg:fixed lg:inset-y-0 bg-[#FFFFFF] border-r border-[#EAE0DA] z-30">
                 <div class="flex flex-col h-full px-6 py-6">
-                    <a href="{{ route('home') }}" class="flex items-center gap-3 mb-8 group">
+                    <a href="{{ $brandHref }}" class="flex items-center gap-3 mb-8 group">
                         <span class="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#C25E38] text-white shadow-sm group-hover:bg-[#A84D2B] transition-colors">
                             <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12Z" />
@@ -35,8 +36,9 @@
                     </nav>
 
                     <div class="pt-4 border-t border-[#EAE0DA]">
-                        <form method="POST" action="{{ route('logout') }}">
+                        <form method="POST" action="{{ route('logout') }}" x-data="{ standalone: Boolean(window.__nossoVotoStandalone) }">
                             @csrf
+                            <input type="hidden" name="pwa_standalone" :value="standalone ? '1' : '0'" value="0">
                             <button type="submit"
                                     class="w-full flex items-center justify-center gap-2 rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-2.5 min-h-[44px] text-sm font-medium text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors cursor-pointer">
                                 <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
@@ -56,7 +58,7 @@
             <header class="sticky top-0 z-30 bg-[#FFFFFF]/95 backdrop-blur border-b border-[#EAE0DA]">
                 <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
                     <div class="flex items-center gap-3 min-w-0">
-                        <a href="{{ route('home') }}" class="flex items-center gap-2.5 lg:hidden">
+                        <a href="{{ $brandHref }}" class="flex items-center gap-2.5 lg:hidden">
                             <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-[#C25E38] text-white">
                                 <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12Z" />
@@ -86,8 +88,9 @@
                                 <span class="text-xs font-semibold uppercase tracking-wider text-[#C25E38]">
                                     {{ $user->roleLabel() }}
                                 </span>
-                                <form method="POST" action="{{ route('logout') }}">
+                                <form method="POST" action="{{ route('logout') }}" x-data="{ standalone: Boolean(window.__nossoVotoStandalone) }">
                                     @csrf
+                                    <input type="hidden" name="pwa_standalone" :value="standalone ? '1' : '0'" value="0">
                                     <button type="submit"
                                             class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] px-3 py-1.5 min-h-[38px] text-xs font-medium text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] cursor-pointer">
                                         Sair

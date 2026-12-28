@@ -8,6 +8,7 @@ use App\Livewire\Wedding\CoupleDashboard;
 use App\Models\User;
 use App\Models\VendorProfile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -232,5 +233,91 @@ class AuthenticationTest extends TestCase
             ->assertHasErrors(['email']);
 
         $this->assertGuest();
+    }
+
+    public function test_pwa_entry_route_redirects_guests_to_login_and_authenticated_users_to_home_route(): void
+    {
+        $guestQueries = 0;
+        DB::listen(static function () use (&$guestQueries): void {
+            $guestQueries++;
+        });
+
+        $this->get('/app')->assertRedirect(route('login'));
+        $this->assertSame(0, $guestQueries, 'GET /app for guests must not execute database queries.');
+
+        $couple = User::factory()->couple()->create();
+        $vendor = User::factory()->vendor()->create();
+        $admin = User::factory()->admin()->create();
+
+        $this->actingAs($couple)->get('/app')->assertRedirect('/painel');
+        $this->actingAs($vendor)->get('/app')->assertRedirect('/fornecedor/painel');
+        $this->actingAs($admin)->get('/app')->assertRedirect('/admin/configuracoes');
+    }
+
+    public function test_pwa_manifest_and_service_worker_use_app_start_url_and_preserve_identity(): void
+    {
+        $manifest = json_decode((string) file_get_contents(public_path('manifest.json')), true, 512, JSON_THROW_ON_ERROR);
+
+        $this->assertSame('/', $manifest['id']);
+        $this->assertSame('/', $manifest['scope']);
+        $this->assertSame('/app', $manifest['start_url']);
+
+        $serviceWorker = (string) file_get_contents(public_path('sw.js'));
+        $this->assertStringContainsString('${CACHE_PREFIX}v2', $serviceWorker);
+    }
+
+    public function test_landing_page_includes_standalone_redirect_script_without_affecting_web_visitors(): void
+    {
+        $this->get('/')
+            ->assertOk()
+            ->assertSee('window.__nossoVotoStandalone', false)
+            ->assertSee('window.location.replace', false)
+            ->assertSee(json_encode(route('login'), JSON_UNESCAPED_SLASHES), false)
+            ->assertSee('Planeje cada detalhe do seu casamento');
+
+        $vendor = User::factory()->vendor()->create();
+
+        $this->actingAs($vendor)
+            ->get('/')
+            ->assertOk()
+            ->assertSee('window.__nossoVotoStandalone', false)
+            ->assertSee(json_encode('/fornecedor/painel', JSON_UNESCAPED_SLASHES), false);
+    }
+
+    public function test_logout_redirects_to_login_when_triggered_from_pwa_standalone_and_home_on_web(): void
+    {
+        $couple = User::factory()->couple()->create();
+
+        $this->actingAs($couple)
+            ->post('/logout', ['pwa_standalone' => '1'])
+            ->assertRedirect(route('login'));
+        $this->assertGuest();
+
+        $this->actingAs($couple)
+            ->post('/logout')
+            ->assertRedirect(route('home'));
+        $this->assertGuest();
+    }
+
+    public function test_authenticated_app_layout_brand_logo_links_to_user_home_route(): void
+    {
+        $couple = User::factory()->couple()->create();
+        $vendor = User::factory()->vendor()->create();
+        $admin = User::factory()->admin()->create();
+
+        $this->actingAs($couple)
+            ->get('/painel')
+            ->assertOk()
+            ->assertSee('href="/painel"', false);
+
+        $this->actingAs($vendor)
+            ->get('/fornecedor/painel')
+            ->assertOk()
+            ->assertSee('href="/fornecedor/painel"', false);
+
+        $this->actingAs($admin)
+            ->get('/admin/configuracoes')
+            ->assertOk()
+            ->assertSee('href="/admin/configuracoes"', false);
     }
 }

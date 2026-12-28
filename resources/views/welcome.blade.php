@@ -7,6 +7,12 @@
     <title>Nosso Voto — Plataforma Completa para Planejamento de Casamentos</title>
     <meta name="description" content="Organize orçamento integrado a fornecedores, salve inspirações do Pinterest, colabore com sua cerimonialista e receba presentes em dinheiro via Pix. 100% gratuito para noivos.">
 @include('partials.pwa-head')
+    <script>
+        if (window.__nossoVotoStandalone) {
+            document.documentElement.style.visibility = 'hidden';
+            window.location.replace(@js(auth()->check() ? auth()->user()->homeRoute() : route('login')));
+        }
+    </script>
     <link rel="preconnect" href="https://fonts.bunny.net">
     <link href="https://fonts.bunny.net/css?family=lora:400,500,600,700|plus-jakarta-sans:400,500,600,700&display=swap" rel="stylesheet">
 

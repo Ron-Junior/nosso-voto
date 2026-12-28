@@ -3,7 +3,7 @@
   "name": "Nosso Voto — Planejamento de Casamento",
   "short_name": "Nosso Voto",
   "description": "Plataforma mobile-first para organizar orçamento, fornecedores, inspirações do Pinterest e lista de presentes em dinheiro.",
-  "start_url": "/",
+  "start_url": "/app",
   "scope": "/",
   "display": "standalone",
   "background_color": "#FBF9F7",

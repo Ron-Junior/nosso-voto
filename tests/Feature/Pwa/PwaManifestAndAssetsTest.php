@@ -19,7 +19,7 @@ class PwaManifestAndAssetsTest extends TestCase
 
         $this->assertSame('/', $manifest['id'] ?? null);
         $this->assertSame('/', $manifest['scope'] ?? null);
-        $this->assertSame('/', $manifest['start_url'] ?? null);
+        $this->assertSame('/app', $manifest['start_url'] ?? null);
         $this->assertSame('standalone', $manifest['display'] ?? null);
         $this->assertSame('#FBF9F7', $manifest['background_color'] ?? null);
         $this->assertSame('#C25E38', $manifest['theme_color'] ?? null);

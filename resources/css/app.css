@@ -25,3 +25,25 @@
 [x-cloak] {
     display: none !important;
 }
+
+.pwa-only {
+    display: none !important;
+}
+
+@media (display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui) {
+    .pwa-hide {
+        display: none !important;
+    }
+
+    .pwa-only {
+        display: inline-flex !important;
+    }
+}
+
+html.is-pwa-standalone .pwa-hide {
+    display: none !important;
+}
+
+html.is-pwa-standalone .pwa-only {
+    display: inline-flex !important;
+}
