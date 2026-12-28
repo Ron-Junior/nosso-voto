@@ -41,7 +41,7 @@ class VendorFeeExemptions extends Component
 
     public function updatedStatusFilter(): void
     {
-        if (! in_array($this->statusFilter, ['all', 'exempt', 'non_exempt', 'expiring_soon'], true)) {
+        if (! in_array($this->statusFilter, ['all', 'exempt', 'non_exempt', 'expiring_soon', 'hidden'], true)) {
             $this->statusFilter = 'all';
         }
 
@@ -86,6 +86,27 @@ class VendorFeeExemptions extends Component
         $message = $revokedCount > 0
             ? "Todas as isenções ativas de {$profile->business_name} foram revogadas."
             : "Nenhuma isenção ativa encontrada para {$profile->business_name}.";
+
+        $this->dispatch('toast', message: $message);
+    }
+
+    public function toggleDirectoryVisibility(int $vendorProfileId): void
+    {
+        $admin = Auth::user();
+        abort_unless($admin?->isAdmin(), 403);
+
+        $profile = VendorProfile::query()->findOrFail($vendorProfileId);
+        $nowHidden = ! $profile->is_hidden_from_directory;
+
+        $profile->forceFill([
+            'is_hidden_from_directory' => $nowHidden,
+        ])->save();
+
+        unset($this->vendors);
+
+        $message = $nowHidden
+            ? "{$profile->business_name} foi ocultado da Vitrine pública. O link direto do perfil continua funcionando."
+            : "{$profile->business_name} voltou a aparecer na Vitrine pública.";
 
         $this->dispatch('toast', message: $message);
     }
@@ -141,6 +162,8 @@ class VendorFeeExemptions extends Component
             $query->whereDoesntHave('activeFeeExemptions', fn ($q) => $q->active($now));
         } elseif ($this->statusFilter === 'expiring_soon') {
             $query->whereHas('activeFeeExemptions', fn ($q) => $q->expiringSoon(7, $now));
+        } elseif ($this->statusFilter === 'hidden') {
+            $query->where('is_hidden_from_directory', true);
         }
 
         if ($this->feeTypeFilter !== 'all' && in_array($this->feeTypeFilter, VendorFeeExemption::FEE_TYPES, true)) {

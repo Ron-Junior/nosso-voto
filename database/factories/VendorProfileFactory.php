@@ -42,6 +42,7 @@ class VendorProfileFactory extends Factory
             'description' => fake()->sentence(12),
             'cover_image_url' => null,
             'serves_nationwide' => false,
+            'is_hidden_from_directory' => false,
             'is_regional_highlight' => false,
             'highlight_expires_at' => null,
             'has_paid_portfolio' => false,
@@ -60,6 +61,13 @@ class VendorProfileFactory extends Factory
     {
         return $this->state(fn (): array => [
             'serves_nationwide' => $serves,
+        ]);
+    }
+
+    public function hiddenFromDirectory(): static
+    {
+        return $this->state(fn (): array => [
+            'is_hidden_from_directory' => true,
         ]);
     }
 

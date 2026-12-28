@@ -82,7 +82,9 @@ class VendorPortfolioTest extends TestCase
         Livewire::test(VendorPortfolioTab::class)
             ->assertSee('Falta 1 passo para ativar o selo')
             ->assertSee('Renovar Perfil Verificado')
-            ->assertSee('Conectar Instagram');
+            ->assertSee('Conectar Instagram')
+            ->assertSee('Conectando...')
+            ->assertSeeHtml('animate-spin');
 
         // Renew cumulatively (+30 days on top of existing expiration)
         $renewalOrder = $verificationService->createPixOrder($profile, $vendorUser, [

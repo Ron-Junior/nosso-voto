@@ -29,6 +29,7 @@ use Illuminate\Support\Str;
     'description',
     'cover_image_url',
     'serves_nationwide',
+    'is_hidden_from_directory',
     'is_regional_highlight',
     'highlight_expires_at',
     'has_paid_portfolio',
@@ -81,6 +82,7 @@ class VendorProfile extends Model
             $profile->category = $explicitPrimary;
             $profile->categories = $normalizedCategories;
             $profile->serves_nationwide ??= false;
+            $profile->is_hidden_from_directory ??= false;
             $profile->is_regional_highlight ??= false;
             $profile->has_paid_portfolio ??= false;
 
@@ -339,6 +341,11 @@ class VendorProfile extends Model
                         ->orWhere('vendor_fee_exemptions.expires_at', '>', $moment);
                 });
         });
+    }
+
+    public function scopeVisibleInDirectory(Builder $query): Builder
+    {
+        return $query->where('vendor_profiles.is_hidden_from_directory', false);
     }
 
     public function scopeVerified(Builder $query, ?CarbonInterface $at = null): Builder
@@ -861,6 +868,7 @@ class VendorProfile extends Model
         return [
             'categories' => 'array',
             'serves_nationwide' => 'boolean',
+            'is_hidden_from_directory' => 'boolean',
             'is_regional_highlight' => 'boolean',
             'highlight_expires_at' => 'datetime',
             'has_paid_portfolio' => 'boolean',

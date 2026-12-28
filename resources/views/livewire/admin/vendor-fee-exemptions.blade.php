@@ -61,6 +61,7 @@
                     <option value="exempt">Com isenção ativa</option>
                     <option value="non_exempt">Sem isenção</option>
                     <option value="expiring_soon">Expirando em 7 dias</option>
+                    <option value="hidden">Ocultos na Vitrine</option>
                 </select>
             </div>
 
@@ -115,6 +116,11 @@
                             <h2 class="font-serif text-lg font-semibold text-[#2C2523]">
                                 {{ $vendor->business_name }}
                             </h2>
+                            @if ($vendor->is_hidden_from_directory)
+                                <span class="inline-flex items-center rounded-full bg-[#F9EBE6] px-2.5 py-0.5 text-[11px] font-semibold text-[#C25E38]">
+                                    Oculto na Vitrine
+                                </span>
+                            @endif
                             @if ($hasActiveExemptions)
                                 <span class="inline-flex items-center rounded-full bg-[#EBF3F0] px-2.5 py-0.5 text-[11px] font-semibold text-[#5A8F7B]">
                                     {{ $activeExemptions->count() }} {{ $activeExemptions->count() === 1 ? 'isenção ativa' : 'isenções ativas' }}
@@ -177,6 +183,14 @@
                                 @click="$dispatch('open-modal', { modal: 'admin.vendor-fee-exemption', title: 'Gerenciar Isenções de Taxas', params: { vendorProfileId: {{ $vendor->id }} }, maxWidth: 'lg' })"
                                 class="inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-4 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors cursor-pointer">
                             Gerenciar Isenções
+                        </button>
+
+                        <button type="button"
+                                wire:click="toggleDirectoryVisibility({{ $vendor->id }})"
+                                wire:loading.attr="disabled"
+                                wire:target="toggleDirectoryVisibility({{ $vendor->id }})"
+                                class="inline-flex items-center justify-center rounded-xl border border-[#EAE0DA] bg-[#FBF9F7] px-4 py-2.5 min-h-[44px] text-sm font-medium text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38] transition-colors cursor-pointer disabled:opacity-60">
+                            {{ $vendor->is_hidden_from_directory ? 'Exibir na Vitrine' : 'Ocultar da Vitrine' }}
                         </button>
 
                         @if ($hasActiveExemptions)

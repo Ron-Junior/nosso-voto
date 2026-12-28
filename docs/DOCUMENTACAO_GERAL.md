@@ -74,7 +74,7 @@ A arquitetura e o escopo priorizam um **MVP enxuto para desenvolvedor solo**, co
 | **Maquiadora e Penteadista** | • Visualizam o moodboard de **Maquiagem** e **Penteado** salvo pela noiva no Pinterest, com observações e links originais dos pins. |
 | **Fotógrafo** | • Visualiza o moodboard de **Fotografia** (inspirações de fotos, poses e enquadramentos) salvo pela noiva no Pinterest (respeitando autorização do casal e a feature flag global de paywall). |
 | **Fornecedor (Portal & Agenda)** | • **Áreas de Atuação no Cadastro:** seleção obrigatória de uma ou **múltiplas áreas de atuação** desde o cadastro (ex.: *Maquiagem* e *Penteado*) para exibição nas respectivas listagens por tipo de fornecedor.<br>• **Agenda de Próximos Noivos (Lista & Calendário):** visualização cronológica e em **calendário mensal** dos próximos casamentos e eventos fechados ou em negociação (com data, nomes dos noivos, local, status e valores do contrato), bloqueio de datas indisponíveis e alertas de conflito de data.<br>• **Autonomia Total de Cadastro:** mesmo que os noivos **não utilizem a plataforma**, o fornecedor pode cadastrar manualmente os dados do casal, data do casamento, cidade/local, valor fechado, valor pago e observações na sua agenda.<br>• **Portfólio Pago & Sync Instagram:** área dedicada para ativar o módulo pago de portfólio, gerenciar fotos dos trabalhos e conectar a conta do **Instagram** para sincronização automática do feed.<br>• **Vitrine & Destaques:** gestão do perfil público, contratação/ativação do **Destaque Regional** e submissão para uma das **5 vagas do Banner** do ciclo vigente (ex: 2 meses). |
-| **Admin / Plataforma** | • Painel de configuração de taxas (%), valores dos planos, duração do ciclo do banner, gestão das 5 vagas do banner e controle da **Feature Flag** de cobrança das inspirações. |
+| **Admin / Plataforma** | • Painel de configuração de taxas (%), valores dos planos, duração do ciclo do banner, gestão das 5 vagas do banner, controle da **Feature Flag** de cobrança das inspirações, gestão de isenções por módulo e **controle de visibilidade na Vitrine pública** (`is_hidden_from_directory` — permite ocultar contas de teste/revisão ou perfis em moderação mantendo o acesso pelo link direto `/vitrine/{slug}`). |
 
 ---
 
@@ -185,6 +185,7 @@ erDiagram
         string state
         string whatsapp
         string instagram
+        boolean is_hidden_from_directory "Oculta da listagem /vitrine e banners, mantendo /vitrine/{slug}"
         boolean is_regional_highlight
         timestamp highlight_expires_at
         boolean has_paid_portfolio "Recurso pago de Portfolio"

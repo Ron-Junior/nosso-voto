@@ -241,6 +241,7 @@ class VendorShowcase extends Component
         return BannerSubmission::query()
             ->with(['vendorProfile', 'bannerCycle'])
             ->where('status', BannerSubmission::STATUS_ACTIVE)
+            ->whereHas('vendorProfile', fn ($query) => $query->visibleInDirectory())
             ->whereHas('bannerCycle', function ($query) use ($regionSlug): void {
                 $query->current();
 
@@ -261,6 +262,7 @@ class VendorShowcase extends Component
         $highlightsEnabled = BetaShowcaseHighlights::isEnabled();
 
         $vendorQuery = VendorProfile::query()
+            ->visibleInDirectory()
             ->select('vendor_profiles.*')
             ->with(['serviceRegions', 'activeFeeExemptions']);
 

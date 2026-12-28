@@ -1151,4 +1151,71 @@ class VendorShowcaseTest extends TestCase
 
         $this->assertLessThanOrEqual(2, count($weddingQueries), 'Couple wedding must be resolved once per showcase render, not per card.');
     }
+
+    public function test_hidden_from_directory_vendor_is_excluded_from_showcase_and_banners_but_accessible_by_direct_slug(): void
+    {
+        BetaShowcaseHighlights::activate();
+
+        $visibleVendor = VendorProfile::factory()
+            ->withCategories(['decoracao'])
+            ->create([
+                'business_name' => 'Decor Visível Oficial',
+                'state' => 'SP',
+                'city' => 'São Paulo',
+            ]);
+
+        $hiddenVendor = VendorProfile::factory()
+            ->hiddenFromDirectory()
+            ->verified(now()->addMonth(), '17841400009999', '@review_oculto')
+            ->withCategories(['decoracao'])
+            ->nationwide()
+            ->create([
+                'business_name' => 'Estúdio Revisão Oculto',
+                'slug' => 'estudio-revisao-oculto',
+                'state' => 'SP',
+                'city' => 'São Paulo',
+            ]);
+
+        VendorPortfolioItem::factory()->create([
+            'vendor_profile_id' => $hiddenVendor->id,
+            'caption' => 'Foto exclusiva do perfil de revisão',
+            'is_visible' => true,
+        ]);
+
+        $cycle = BannerCycle::factory()->create([
+            'region_slug' => 'sao-paulo-e-grande-sp',
+            'state' => 'SP',
+            'city' => 'São Paulo',
+        ]);
+
+        BannerSubmission::factory()->active(1)->create([
+            'banner_cycle_id' => $cycle->id,
+            'vendor_profile_id' => $hiddenVendor->id,
+            'headline' => 'Banner Oculto Não Deve Aparecer',
+        ]);
+
+        // Listagem pública sem filtros, com região/categoria e com busca por nome
+        Livewire::test(VendorShowcase::class)
+            ->assertSee($visibleVendor->business_name)
+            ->assertDontSee($hiddenVendor->business_name)
+            ->assertDontSee('Banner Oculto Não Deve Aparecer')
+            ->call('selectRegion', 'sao-paulo-e-grande-sp')
+            ->set('categoryFilter', 'decoracao')
+            ->assertSee($visibleVendor->business_name)
+            ->assertDontSee($hiddenVendor->business_name)
+            ->assertDontSee('Banner Oculto Não Deve Aparecer')
+            ->set('search', 'Estúdio Revisão Oculto')
+            ->assertDontSee($hiddenVendor->business_name);
+
+        // Link direto /vitrine/{slug} e modal de detalhes continuam funcionando normalmente
+        $this->get(route('showcase.show', $hiddenVendor->slug))
+            ->assertOk()
+            ->assertSee($visibleVendor->business_name);
+
+        Livewire::test(VendorDetailModal::class, ['initialVendorId' => $hiddenVendor->id])
+            ->assertOk()
+            ->assertSee($hiddenVendor->business_name)
+            ->assertSee('@review_oculto')
+            ->assertSee('Foto exclusiva do perfil de revisão');
+    }
 }

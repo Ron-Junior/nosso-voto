@@ -309,4 +309,41 @@ class VendorFeeExemptionsTest extends TestCase
 
         $parent->assertOk();
     }
+
+    public function test_admin_can_toggle_vendor_directory_visibility_and_filter_hidden_profiles(): void
+    {
+        $visibleVendor = VendorProfile::factory()->create(['business_name' => 'Fornecedor Aberto']);
+        $targetVendor = VendorProfile::factory()->create(['business_name' => 'Conta Revisão Meta']);
+
+        $couple = User::factory()->couple()->create();
+        $vendorUser = User::factory()->vendor()->create();
+        $admin = User::factory()->admin()->create();
+
+        // Não-admins recebem 403
+        $this->actingAs($couple);
+        Livewire::test(VendorFeeExemptions::class)->assertForbidden();
+
+        $this->actingAs($vendorUser);
+        Livewire::test(VendorFeeExemptions::class)->assertForbidden();
+
+        // Admin oculta, filtra e reexibe
+        $this->actingAs($admin);
+
+        Livewire::test(VendorFeeExemptions::class)
+            ->assertSee('Fornecedor Aberto')
+            ->assertSee('Conta Revisão Meta')
+            ->call('toggleDirectoryVisibility', $targetVendor->id)
+            ->assertDispatched('toast', message: 'Conta Revisão Meta foi ocultado da Vitrine pública. O link direto do perfil continua funcionando.')
+            ->assertSee('Oculto na Vitrine')
+            ->assertSee('Exibir na Vitrine')
+            ->set('statusFilter', 'hidden')
+            ->assertSee('Conta Revisão Meta')
+            ->assertDontSee('Fornecedor Aberto')
+            ->call('toggleDirectoryVisibility', $targetVendor->id)
+            ->assertDispatched('toast', message: 'Conta Revisão Meta voltou a aparecer na Vitrine pública.')
+            ->assertDontSee('Conta Revisão Meta');
+
+        $this->assertTrue($visibleVendor->fresh()->is_hidden_from_directory === false);
+        $this->assertFalse($targetVendor->fresh()->is_hidden_from_directory);
+    }
 }

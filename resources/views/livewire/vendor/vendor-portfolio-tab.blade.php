@@ -265,8 +265,18 @@
 
                         @if ($subscriptionActive)
                             <a href="{{ route('vendor.instagram.connect') }}"
-                               class="{{ $instagramTokenExpired ? 'flex-1 bg-[#C25E38] text-white hover:bg-[#A84D2B]' : 'border border-[#EAE0DA] bg-[#FBF9F7] text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38]' }} inline-flex items-center justify-center rounded-xl px-4 py-2.5 min-h-[44px] text-sm font-semibold transition-colors">
-                                {{ $instagramTokenExpired ? 'Reconectar Instagram' : 'Reconectar' }}
+                               x-data="{ connecting: false }"
+                               @click="if (connecting) { $event.preventDefault(); return; } connecting = true"
+                               @pageshow.window="connecting = false"
+                               :aria-busy="connecting ? 'true' : 'false'"
+                               :class="connecting ? 'opacity-75 pointer-events-none' : ''"
+                               class="{{ $instagramTokenExpired ? 'flex-1 bg-[#C25E38] text-white hover:bg-[#A84D2B]' : 'border border-[#EAE0DA] bg-[#FBF9F7] text-[#2C2523] hover:border-[#C25E38] hover:text-[#C25E38]' }} inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 min-h-[44px] text-sm font-semibold transition-colors">
+                                <svg x-show="connecting" x-cloak class="h-4 w-4 animate-spin shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                                    <path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 0 1 8-8v3a5 5 0 0 0-5 5H4Z"></path>
+                                </svg>
+                                <span x-show="!connecting">{{ $instagramTokenExpired ? 'Reconectar Instagram' : 'Reconectar' }}</span>
+                                <span x-show="connecting" x-cloak>Reconectando...</span>
                             </a>
                         @endif
 
@@ -280,8 +290,18 @@
                         </button>
                     @elseif ($subscriptionActive)
                         <a href="{{ route('vendor.instagram.connect') }}"
-                           class="w-full sm:w-auto inline-flex items-center justify-center rounded-xl bg-[#C25E38] px-5 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors">
-                            Conectar Instagram
+                           x-data="{ connecting: false }"
+                           @click="if (connecting) { $event.preventDefault(); return; } connecting = true"
+                           @pageshow.window="connecting = false"
+                           :aria-busy="connecting ? 'true' : 'false'"
+                           :class="connecting ? 'opacity-75 pointer-events-none' : ''"
+                           class="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#C25E38] px-5 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#A84D2B] transition-colors">
+                            <svg x-show="connecting" x-cloak class="h-4 w-4 animate-spin shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                                <path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 0 1 8-8v3a5 5 0 0 0-5 5H4Z"></path>
+                            </svg>
+                            <span x-show="!connecting">Conectar Instagram</span>
+                            <span x-show="connecting" x-cloak>Conectando...</span>
                         </a>
                     @else
                         <div class="w-full rounded-xl border border-dashed border-[#EAE0DA] bg-[#FBF9F7] px-4 py-3 text-xs text-[#6E625F]">

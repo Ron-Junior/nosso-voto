@@ -75,7 +75,7 @@
                 Você pode solicitar o cancelamento da sua conta e a exclusão dos seus dados a qualquer momento, seguindo as instruções da página de <a href="{{ route('legal.data-deletion') }}" class="font-semibold text-[#C25E38] underline decoration-[#EAE0DA] underline-offset-4 hover:text-[#A84D2B]">Exclusão de Dados</a>.
             </p>
             <p>
-                O <strong class="font-semibold text-[#2C2523]">{{ $entityName }}</strong> pode suspender ou encerrar contas que descumpram estes Termos de Uso ou coloquem em risco a segurança de outros usuários. Sempre que houver alterações relevantes nestes termos, atualizaremos a data no topo desta página.
+                O <strong class="font-semibold text-[#2C2523]">{{ $entityName }}</strong> pode suspender ou encerrar contas que descumpram estes Termos de Uso ou coloquem em risco a segurança de outros usuários, bem como ocultar temporariamente perfis da listagem pública da Vitrine para moderação, segurança ou contas de teste. Sempre que houver alterações relevantes nestes termos, atualizaremos a data no topo desta página.
             </p>
             <p>
                 Em caso de dúvidas, fale com a gente pelo e-mail
