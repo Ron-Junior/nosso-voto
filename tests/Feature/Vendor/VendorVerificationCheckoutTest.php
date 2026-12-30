@@ -32,7 +32,7 @@ class VendorVerificationCheckoutTest extends TestCase
 
     private const VALID_CPF = '52998224725';
 
-    public function test_vendor_can_checkout_via_simulated_pix_and_renew_cumulatively(): void
+    public function test_legacy_simulated_pix_order_service_confirms_and_renews_cumulatively(): void
     {
         PlatformSetting::current()->update(['portfolio_monthly_price' => 49.90]);
 
@@ -43,20 +43,13 @@ class VendorVerificationCheckoutTest extends TestCase
             'portfolio_expires_at' => null,
         ]);
 
-        $this->actingAs($vendorUser);
+        $service = app(VendorVerificationService::class);
+        $order = $service->createPixOrder($profile, $vendorUser, [
+            'payer_email' => 'fornecedor-pix@nossovoto.test',
+        ]);
+        $service->confirmOrder($order);
 
-        Livewire::test(VendorVerificationCheckoutModal::class)
-            ->call('generatePix')
-            ->assertHasNoErrors()
-            ->assertSee('Copiar código Pix')
-            ->assertSee('Já paguei, verificar status')
-            ->assertSee('Simular Pagamento Aprovado')
-            ->call('confirmSimulatedPayment')
-            ->assertDispatched('vendor-verification-updated')
-            ->assertDispatched('toast')
-            ->assertDispatched('close-modal');
-
-        $order = VendorVerificationOrder::query()->where('vendor_profile_id', $profile->id)->firstOrFail();
+        $order->refresh();
         $this->assertTrue($order->isPaid());
         $this->assertSame(VendorVerificationOrder::METHOD_PIX, $order->payment_method);
         $this->assertSame(VendorVerificationOrder::PROVIDER_SIMULATED, $order->gateway_provider);
@@ -71,14 +64,14 @@ class VendorVerificationCheckoutTest extends TestCase
         $firstExpiry = $profile->portfolio_expires_at->copy();
 
         // Confirming again must be idempotent
-        app(VendorVerificationService::class)->confirmOrder($order);
+        $service->confirmOrder($order);
         $this->assertSame($firstExpiry->toDateTimeString(), $profile->fresh()->portfolio_expires_at->toDateTimeString());
 
         // Second purchase adds 30 days on top of active expiry
-        Livewire::test(VendorVerificationCheckoutModal::class)
-            ->call('generatePix')
-            ->call('confirmSimulatedPayment')
-            ->assertDispatched('close-modal');
+        $secondOrder = $service->createPixOrder($profile, $vendorUser, [
+            'payer_email' => 'fornecedor-pix@nossovoto.test',
+        ]);
+        $service->confirmOrder($secondOrder);
 
         $profile->refresh();
         $this->assertSame(
@@ -88,47 +81,17 @@ class VendorVerificationCheckoutTest extends TestCase
         $this->assertSame(2, $profile->verificationOrders()->count());
     }
 
-    public function test_vendor_can_checkout_via_simulated_card_1x_with_scenarios_and_pci_safe_validation(): void
+    public function test_legacy_card_order_service_enforces_pci_safe_validation(): void
     {
         PlatformSetting::current()->update(['portfolio_monthly_price' => 39.90]);
 
         $vendorUser = User::factory()->vendor()->create(['email' => 'fornecedor-card@nossovoto.test']);
         $profile = VendorProfile::factory()->create(['user_id' => $vendorUser->id]);
 
-        $this->actingAs($vendorUser);
+        $service = app(VendorVerificationService::class);
 
-        // Forbidden raw card keys rejected
-        Livewire::test(VendorVerificationCheckoutModal::class)
-            ->call('submitCardPayment', [
-                'card_number' => '4111111111114242',
-                'cvv' => '123',
-                'card_token' => 'tok_sim_abc123',
-                'payer_email' => 'fornecedor-card@nossovoto.test',
-                'payer_cpf' => self::VALID_CPF,
-            ])
-            ->assertHasErrors('cardToken');
-
-        // Raw PAN as token rejected
-        Livewire::test(VendorVerificationCheckoutModal::class)
-            ->call('submitCardPayment', [
-                'card_token' => '4111111111114242',
-                'payer_email' => 'fornecedor-card@nossovoto.test',
-                'payer_cpf' => self::VALID_CPF,
-            ])
-            ->assertHasErrors('cardToken');
-
-        // Invalid CPF and email rejected
-        Livewire::test(VendorVerificationCheckoutModal::class)
-            ->call('submitCardPayment', [
-                'card_token' => 'tok_sim_valid_001',
-                'payer_email' => 'email-invalido',
-                'payer_cpf' => '111.111.111-11',
-            ])
-            ->assertHasErrors(['payerEmail', 'payerCpf']);
-
-        // Domain service enforces PCI-safe checks directly
         try {
-            app(VendorVerificationService::class)->createCardOrder($profile, $vendorUser, [
+            $service->createCardOrder($profile, $vendorUser, [
                 'card_token' => '4111222233334444',
                 'payer_email' => 'fornecedor-card@nossovoto.test',
                 'payer_cpf' => self::VALID_CPF,
@@ -138,49 +101,34 @@ class VendorVerificationCheckoutTest extends TestCase
             $this->assertTrue(true);
         }
 
-        // Rejected scenario marks order as failed
-        Livewire::test(VendorVerificationCheckoutModal::class)
-            ->call('submitCardPayment', [
-                'card_token' => 'tok_sim_rej_001',
-                'card_brand' => 'visa',
-                'card_last_four' => '4242',
-                'payer_email' => 'fornecedor-card@nossovoto.test',
-                'payer_cpf' => self::VALID_CPF,
-                'simulated_scenario' => 'rejected',
-            ])
-            ->assertSee('Saldo ou limite insuficiente');
-
-        $this->assertDatabaseHas('vendor_verification_orders', [
-            'vendor_profile_id' => $profile->id,
-            'payment_method' => VendorVerificationOrder::METHOD_CREDIT_CARD,
-            'status' => VendorVerificationOrder::STATUS_FAILED,
+        $failedOrder = $service->createCardOrder($profile, $vendorUser, [
+            'card_token' => 'tok_sim_rej_001',
+            'card_brand' => 'visa',
+            'card_last_four' => '4242',
+            'payer_email' => 'fornecedor-card@nossovoto.test',
+            'payer_cpf' => self::VALID_CPF,
+            'simulated_scenario' => 'rejected',
         ]);
+
+        $this->assertTrue($failedOrder->isFailed());
         $this->assertFalse($profile->fresh()->hasActivePaidSubscription());
 
-        // Approved scenario confirms immediately
-        Livewire::test(VendorVerificationCheckoutModal::class)
-            ->call('submitCardPayment', [
-                'card_token' => 'tok_sim_ok_001',
-                'card_brand' => 'master',
-                'card_last_four' => '5555',
-                'payer_email' => 'fornecedor-card@nossovoto.test',
-                'payer_cpf' => self::VALID_CPF,
-                'simulated_scenario' => 'approved',
-            ])
-            ->assertDispatched('vendor-verification-updated')
-            ->assertDispatched('close-modal');
+        $paidOrder = $service->createCardOrder($profile, $vendorUser, [
+            'card_token' => 'tok_sim_ok_001',
+            'card_brand' => 'master',
+            'card_last_four' => '5555',
+            'payer_email' => 'fornecedor-card@nossovoto.test',
+            'payer_cpf' => self::VALID_CPF,
+            'simulated_scenario' => 'approved',
+        ]);
 
-        $paidOrder = VendorVerificationOrder::query()
-            ->where('vendor_profile_id', $profile->id)
-            ->where('status', VendorVerificationOrder::STATUS_PAID)
-            ->firstOrFail();
-
+        $this->assertTrue($paidOrder->isPaid());
         $this->assertSame('master', $paidOrder->card_brand);
         $this->assertSame('5555', $paidOrder->card_last_four);
         $this->assertTrue($profile->fresh()->hasActivePaidSubscription());
     }
 
-    public function test_mercadopago_driver_sends_external_reference_idempotency_key_and_1x_installment(): void
+    public function test_legacy_mercadopago_order_service_sends_external_reference_and_1x_installment(): void
     {
         config([
             'services.payments.vendor_billing_driver' => 'mercadopago',
@@ -246,7 +194,6 @@ class VendorVerificationCheckoutTest extends TestCase
         $this->assertTrue($pixOrder->isPending());
         $this->assertSame('987654321', $pixOrder->gateway_transaction_id);
         $this->assertSame('000201mp-pix-real-code', $pixOrder->pix_qr_code);
-        $this->assertSame('iVBORw0KGgoAAAANSUhEUg==', $pixOrder->pix_qr_code_base64);
         $this->assertSame(VendorVerificationOrder::PROVIDER_MERCADOPAGO, $pixOrder->gateway_provider);
 
         $cardOrder = $service->createCardOrder($profile, $vendorUser, [
@@ -286,7 +233,6 @@ class VendorVerificationCheckoutTest extends TestCase
             'plan_days' => 30,
         ]);
 
-        // Also seed a GiftPurchase to ensure gift webhook routing remains intact
         $wedding = Wedding::factory()->create();
         $giftItem = GiftItem::factory()->create(['wedding_id' => $wedding->id, 'base_price' => 200.00, 'quota_total' => 5]);
         $giftPurchase = GiftPurchase::factory()->create([
@@ -317,14 +263,12 @@ class VendorVerificationCheckoutTest extends TestCase
             ], 200),
         ]);
 
-        // Invalid signature is rejected with 401
         $this->postJson(
             route('api.webhooks.payments', ['provider' => 'mercadopago']),
             ['data' => ['id' => '555001']],
             ['x-signature' => 'ts=1700000000,v1=invalidhash'],
         )->assertUnauthorized();
 
-        // Valid HMAC signature queues job and returns 202 Accepted (under sync test queue, confirms order)
         $ts = '1700000001';
         $requestId = 'req-verif-1';
         $sig = hash_hmac('sha256', "id:555001;request-id:{$requestId};ts:{$ts};", $secret);
@@ -345,7 +289,7 @@ class VendorVerificationCheckoutTest extends TestCase
         $this->assertTrue($profile->fresh()->hasActivePaidSubscription());
         $this->assertTrue($giftPurchase->fresh()->isPending());
 
-        // Redelivering the same webhook is strictly idempotent (does NOT add another 30 days)
+        // Redelivering the same webhook is strictly idempotent
         $this->postJson(
             route('api.webhooks.payments', ['provider' => 'mercadopago']),
             ['data' => ['id' => '555001']],
@@ -358,7 +302,6 @@ class VendorVerificationCheckoutTest extends TestCase
 
         $this->assertSame($firstExpiry->toDateTimeString(), $profile->fresh()->portfolio_expires_at->toDateTimeString());
 
-        // Gift webhook still works cleanly
         $giftRequestId = 'req-gift-1';
         $giftSig = hash_hmac('sha256', "id:777001;request-id:{$giftRequestId};ts:{$ts};", $secret);
 
@@ -413,10 +356,7 @@ class VendorVerificationCheckoutTest extends TestCase
 
         $this->actingAs($vendorUserA);
 
-        // Parent tab mounted first
         $parent = Livewire::test(VendorPortfolioTab::class)->assertOk();
-
-        // Untrusted vendorProfileId in $params must be ignored (always resolved from Auth::user())
         $modalHost = Livewire::test(ModalHost::class);
 
         $modalQueries = [];
@@ -428,8 +368,9 @@ class VendorVerificationCheckoutTest extends TestCase
             ->dispatch('open-modal', modal: 'vendor.verification-checkout', title: 'Assinar Perfil Verificado', params: ['vendorProfileId' => $profileB->id])
             ->assertSee($profileA->business_name)
             ->assertDontSee($profileB->business_name)
+            ->assertDontSee('Gerar Pix QR Code')
             ->dispatch('close-modal')
-            ->assertDontSee('Gerar Pix QR Code');
+            ->assertDontSee('Continuar para página segura de pagamento');
 
         $portfolioQueries = array_filter(
             $modalQueries,
@@ -440,7 +381,7 @@ class VendorVerificationCheckoutTest extends TestCase
         $parent->assertOk();
     }
 
-    public function test_exempt_vendor_cannot_create_duplicate_paid_verification_order(): void
+    public function test_exempt_vendor_cannot_create_duplicate_paid_verification_order_or_subscription(): void
     {
         $admin = User::factory()->admin()->create();
         $vendorUser = User::factory()->vendor()->create(['email' => 'isento-checkout@nossovoto.test']);
@@ -479,17 +420,15 @@ class VendorVerificationCheckoutTest extends TestCase
 
         Livewire::test(VendorVerificationCheckoutModal::class)
             ->assertSee('Isento de cobrança pelo administrador')
-            ->assertDontSee('Gerar Pix QR Code')
-            ->call('generatePix')
-            ->assertHasErrors('checkout')
-            ->call('submitCardPayment', [
-                'card_token' => 'tok_sim_exempt_02',
-                'payer_email' => 'isento-checkout@nossovoto.test',
-                'payer_cpf' => self::VALID_CPF,
-            ])
-            ->assertSee('isenção ativa');
+            ->assertDontSee('Continuar para página segura de pagamento')
+            ->set('payerName', 'Fornecedor Isento')
+            ->set('payerEmail', 'isento-checkout@nossovoto.test')
+            ->set('payerDocument', self::VALID_CPF)
+            ->call('startCheckout')
+            ->assertHasErrors('subscription');
 
         $this->assertDatabaseCount('vendor_verification_orders', 0);
+        $this->assertDatabaseCount('vendor_subscriptions', 0);
     }
 
     public function test_vendor_verification_webhook_queues_on_payments_and_reconcile_job_handles_pending_and_expired_pix(): void

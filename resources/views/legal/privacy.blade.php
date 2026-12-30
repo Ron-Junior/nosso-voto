@@ -61,9 +61,12 @@
         </section>
 
         <section class="space-y-3">
-            <h2 class="font-serif text-xl font-semibold text-[#2C2523]">4. Pagamentos via Mercado Pago</h2>
+            <h2 class="font-serif text-xl font-semibold text-[#2C2523]">4. Pagamentos e segurança</h2>
             <p>
-                Os pagamentos realizados por Pix ou cartão de crédito — tanto na lista de presentes quanto em recursos opcionais para fornecedores — são processados diretamente pelo <strong class="font-semibold text-[#2C2523]">Mercado Pago</strong>.
+                Os pagamentos realizados na <strong class="font-semibold text-[#2C2523]">lista de presentes</strong> (por Pix ou cartão de crédito) são processados diretamente pelo <strong class="font-semibold text-[#2C2523]">Mercado Pago</strong>.
+            </p>
+            <p>
+                Os pagamentos da <strong class="font-semibold text-[#2C2523]">assinatura mensal do Perfil Verificado</strong> (cobrança mensal automática no cartão de crédito para fornecedores) são processados diretamente pelo <strong class="font-semibold text-[#2C2523]">Asaas</strong>.
             </p>
             <p>
                 O <strong class="font-semibold text-[#2C2523]">{{ $entityName }}</strong> nunca armazena o número completo, a data de validade ou o código de segurança do seu cartão de crédito.
@@ -73,7 +76,7 @@
         <section class="space-y-3">
             <h2 class="font-serif text-xl font-semibold text-[#2C2523]">5. Compartilhamento, segurança e armazenamento</h2>
             <p>
-                Nós não vendemos nem alugamos seus dados pessoais a terceiros. As informações são compartilhadas apenas quando necessário para que o serviço funcione — como o envio de dados de pagamento ao Mercado Pago e a exibição pública voluntária do perfil do fornecedor na Vitrine ou da lista de presentes dos noivos.
+                Nós não vendemos nem alugamos seus dados pessoais a terceiros. As informações são compartilhadas apenas quando necessário para que o serviço funcione — como o envio de dados de pagamento ao Mercado Pago e ao Asaas e a exibição pública voluntária do perfil do fornecedor na Vitrine ou da lista de presentes dos noivos.
             </p>
             <p>
                 Adotamos medidas de proteção de acesso e mantemos os dados armazenados apenas pelo tempo necessário para oferecer a plataforma, cumprir obrigações legais ou atender a solicitações de exclusão.

@@ -11,6 +11,8 @@ use App\Models\WeddingVendor;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class AccountDeletionService
 {
@@ -28,6 +30,7 @@ class AccountDeletionService
 
     public function __construct(
         private readonly InstagramSyncService $instagramSyncService,
+        private readonly VendorSubscriptionService $vendorSubscriptionService,
     ) {}
 
     /**
@@ -113,6 +116,26 @@ class AccountDeletionService
             $profiles = $user->vendorProfiles()->lockForUpdate()->get();
 
             foreach ($profiles as $profile) {
+                if ($profile->activeSubscription()->exists()) {
+                    try {
+                        $this->vendorSubscriptionService->cancelSubscription(
+                            $profile,
+                            'account_deletion',
+                            dispatchRemoteCancel: false,
+                        );
+                    } catch (Throwable $exception) {
+                        Log::error('Falha ao cancelar assinatura automática do fornecedor durante exclusão de conta.', [
+                            'vendor_profile_id' => $profile->id,
+                            'user_id' => $user->id,
+                            'error' => $exception->getMessage(),
+                        ]);
+
+                        throw new AccountDeletionBlockedException(
+                            'Não foi possível encerrar sua assinatura automática no momento. Tente novamente em alguns instantes para evitar cobranças futuras.'
+                        );
+                    }
+                }
+
                 Cache::forget(SyncVendorInstagramPortfolioJob::pendingCacheKey($profile->id));
 
                 // Remove vendor-owned manual schedule entries not tied to any couple wedding.

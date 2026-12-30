@@ -55,10 +55,14 @@ return [
 
     'payments' => [
         'driver' => env('GIFTS_GATEWAY_DRIVER', 'simulated'),
-        'vendor_billing_driver' => env('VENDOR_BILLING_GATEWAY_DRIVER', env('GIFTS_GATEWAY_DRIVER', 'simulated')),
+        'vendor_billing_driver' => env('VENDOR_BILLING_GATEWAY_DRIVER', 'simulated'),
         'default_provider' => env('GIFTS_DEFAULT_GATEWAY', 'asaas'),
         'asaas' => [
+            'api_key' => env('ASAAS_API_KEY'),
+            'base_url' => env('ASAAS_API_BASE_URL', 'https://api-sandbox.asaas.com/v3'),
+            'checkout_base_url' => env('ASAAS_CHECKOUT_BASE_URL', 'https://sandbox.asaas.com'),
             'webhook_token' => env('ASAAS_WEBHOOK_TOKEN'),
+            'timeout' => (int) env('ASAAS_API_TIMEOUT', 15),
         ],
         'mercadopago' => [
             'public_key' => env('MERCADOPAGO_PUBLIC_KEY'),

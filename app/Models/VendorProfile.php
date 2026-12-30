@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Str;
 
 #[Fillable([
@@ -34,6 +35,7 @@ use Illuminate\Support\Str;
     'highlight_expires_at',
     'has_paid_portfolio',
     'portfolio_expires_at',
+    'portfolio_grace_until',
     'instagram_user_id',
     'instagram_client_business_id',
     'instagram_access_token',
@@ -251,6 +253,23 @@ class VendorProfile extends Model
         return $this->hasMany(VendorVerificationOrder::class)->latest('id');
     }
 
+    public function subscriptions(): HasMany
+    {
+        return $this->hasMany(VendorSubscription::class)->latest('id');
+    }
+
+    public function activeSubscription(): HasOne
+    {
+        return $this->hasOne(VendorSubscription::class)
+            ->whereIn('status', VendorSubscription::LIVE_STATUSES)
+            ->orderByDesc('id');
+    }
+
+    public function latestSubscription(): HasOne
+    {
+        return $this->hasOne(VendorSubscription::class)->latestOfMany();
+    }
+
     public function contactClicks(): HasMany
     {
         return $this->hasMany(VendorContactClick::class);
@@ -307,8 +326,15 @@ class VendorProfile extends Model
         return $query->where(function (Builder $builder) use ($moment): void {
             $builder->where(function (Builder $paid) use ($moment): void {
                 $paid->where('vendor_profiles.has_paid_portfolio', true)
-                    ->whereNotNull('vendor_profiles.portfolio_expires_at')
-                    ->where('vendor_profiles.portfolio_expires_at', '>', $moment);
+                    ->where(function (Builder $validity) use ($moment): void {
+                        $validity->where(function (Builder $period) use ($moment): void {
+                            $period->whereNotNull('vendor_profiles.portfolio_expires_at')
+                                ->where('vendor_profiles.portfolio_expires_at', '>', $moment);
+                        })->orWhere(function (Builder $grace) use ($moment): void {
+                            $grace->whereNotNull('vendor_profiles.portfolio_grace_until')
+                                ->where('vendor_profiles.portfolio_grace_until', '>', $moment);
+                        });
+                    });
             })->orWhereExists(function ($subQuery) use ($moment): void {
                 $subQuery->selectRaw('1')
                     ->from('vendor_fee_exemptions')
@@ -691,13 +717,24 @@ class VendorProfile extends Model
         return $this->hasActiveRegionalHighlight($regionSlug, $at);
     }
 
+    public function isInSubscriptionGracePeriod(?CarbonInterface $at = null): bool
+    {
+        $moment = $at ?? now();
+
+        return $this->has_paid_portfolio
+            && $this->portfolio_grace_until !== null
+            && $this->portfolio_grace_until->greaterThan($moment);
+    }
+
     public function hasActivePaidPortfolio(?CarbonInterface $at = null): bool
     {
         $moment = $at ?? now();
 
         $hasPaid = $this->has_paid_portfolio
-            && $this->portfolio_expires_at !== null
-            && $this->portfolio_expires_at->greaterThan($moment);
+            && (
+                ($this->portfolio_expires_at !== null && $this->portfolio_expires_at->greaterThan($moment))
+                || ($this->portfolio_grace_until !== null && $this->portfolio_grace_until->greaterThan($moment))
+            );
 
         return $hasPaid || $this->hasFeeExemption(VendorFeeExemption::TYPE_VERIFIED_PORTFOLIO, $moment);
     }
@@ -873,6 +910,7 @@ class VendorProfile extends Model
             'highlight_expires_at' => 'datetime',
             'has_paid_portfolio' => 'boolean',
             'portfolio_expires_at' => 'datetime',
+            'portfolio_grace_until' => 'datetime',
             'instagram_access_token' => 'encrypted',
             'instagram_token_expires_at' => 'datetime',
             'instagram_last_synced_at' => 'datetime',

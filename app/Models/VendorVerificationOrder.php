@@ -12,7 +12,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable([
     'vendor_profile_id',
     'user_id',
+    'vendor_subscription_id',
     'plan_days',
+    'cycle_number',
     'amount',
     'payment_method',
     'status',
@@ -20,6 +22,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'gateway_transaction_id',
     'gateway_status',
     'gateway_status_detail',
+    'gateway_invoice_url',
     'pix_qr_code',
     'pix_qr_code_base64',
     'pix_expires_at',
@@ -63,11 +66,14 @@ class VendorVerificationOrder extends Model
         self::METHOD_CREDIT_CARD,
     ];
 
+    public const PROVIDER_ASAAS = 'asaas';
+
     public const PROVIDER_MERCADOPAGO = 'mercadopago';
 
     public const PROVIDER_SIMULATED = 'simulated';
 
     public const PROVIDERS = [
+        self::PROVIDER_ASAAS,
         self::PROVIDER_MERCADOPAGO,
         self::PROVIDER_SIMULATED,
     ];
@@ -84,6 +90,11 @@ class VendorVerificationOrder extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function subscription(): BelongsTo
+    {
+        return $this->belongsTo(VendorSubscription::class, 'vendor_subscription_id');
     }
 
     public function externalReference(): string
@@ -118,6 +129,13 @@ class VendorVerificationOrder extends Model
 
     public function statusLabel(): string
     {
+        if (
+            $this->status === self::STATUS_CANCELLED
+            && strtolower((string) $this->gateway_status) === 'refunded'
+        ) {
+            return 'Estornado';
+        }
+
         return match ($this->status) {
             self::STATUS_PAID => 'Pago',
             self::STATUS_FAILED => 'Recusado',
@@ -129,10 +147,13 @@ class VendorVerificationOrder extends Model
 
     public function paymentMethodLabel(): string
     {
-        return match ($this->payment_method) {
-            self::METHOD_CREDIT_CARD => 'Cartão de Crédito (1x)',
-            default => 'Pix',
-        };
+        if ($this->payment_method === self::METHOD_CREDIT_CARD) {
+            return $this->vendor_subscription_id !== null
+                ? 'Cartão de Crédito (mensal)'
+                : 'Cartão de Crédito (1x)';
+        }
+
+        return 'Pix';
     }
 
     /**
@@ -144,6 +165,7 @@ class VendorVerificationOrder extends Model
     {
         return [
             'plan_days' => 'integer',
+            'cycle_number' => 'integer',
             'amount' => 'decimal:2',
             'pix_expires_at' => 'datetime',
             'period_starts_at' => 'datetime',

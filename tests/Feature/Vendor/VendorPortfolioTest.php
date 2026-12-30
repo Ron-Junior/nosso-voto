@@ -58,7 +58,7 @@ class VendorPortfolioTest extends TestCase
             ->assertOk()
             ->assertSee('Verificado & Portfólio')
             ->assertSee('Perfil Verificado')
-            ->assertSee('R$ 49,90 / 30 dias')
+            ->assertSee('R$ 49,90 / mês')
             ->assertSee('Não assinada')
             ->assertDontSee('Adicionar Foto Manual')
             ->assertDontSee('Upload de Foto')
@@ -81,7 +81,7 @@ class VendorPortfolioTest extends TestCase
 
         Livewire::test(VendorPortfolioTab::class)
             ->assertSee('Falta 1 passo para ativar o selo')
-            ->assertSee('Renovar Perfil Verificado')
+            ->assertSee('Assinar Perfil Verificado')
             ->assertSee('Conectar Instagram')
             ->assertSee('Conectando...')
             ->assertSeeHtml('animate-spin');

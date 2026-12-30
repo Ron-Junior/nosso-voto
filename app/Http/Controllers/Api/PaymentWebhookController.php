@@ -4,11 +4,13 @@ namespace App\Http\Controllers\Api;
 
 use App\Exceptions\GiftQuotaExhaustedException;
 use App\Http\Controllers\Controller;
+use App\Jobs\ProcessAsaasWebhookJob;
 use App\Jobs\ProcessMercadoPagoWebhookJob;
 use App\Models\GiftPurchase;
 use App\Models\VendorVerificationOrder;
 use App\Services\GiftWalletService;
 use App\Services\Payments\MercadoPagoPaymentGateway;
+use App\Services\VendorSubscriptionService;
 use App\Services\VendorVerificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -41,6 +43,10 @@ class PaymentWebhookController extends Controller
             && filled(config('services.payments.mercadopago.access_token'))
         ) {
             return $this->handleOfficialMercadoPagoWebhook($request);
+        }
+
+        if ($normalizedProvider === GiftPurchase::PROVIDER_ASAAS) {
+            return $this->handleAsaasWebhook($request, $giftWalletService);
         }
 
         $verificationOrder = $this->resolveVerificationOrder($request);
@@ -139,6 +145,119 @@ class PaymentWebhookController extends Controller
                 'queued' => true,
             ],
         ], 202);
+    }
+
+    private function handleAsaasWebhook(Request $request, GiftWalletService $giftWalletService): JsonResponse
+    {
+        if (! $this->isExplicitAsaasSubscriptionEvent($request)) {
+            $legacyGiftPurchase = $this->resolvePurchase($request, GiftPurchase::PROVIDER_ASAAS);
+
+            if ($legacyGiftPurchase !== null) {
+                return $this->handleLegacyGiftPurchaseWebhook(
+                    $request,
+                    GiftPurchase::PROVIDER_ASAAS,
+                    $legacyGiftPurchase,
+                    $giftWalletService,
+                );
+            }
+        }
+
+        ProcessAsaasWebhookJob::dispatch($request->all());
+
+        return response()->json([
+            'message' => 'Evento recebido e enfileirado para processamento.',
+            'data' => [
+                'queued' => true,
+            ],
+        ], 202);
+    }
+
+    private function isExplicitAsaasSubscriptionEvent(Request $request): bool
+    {
+        $event = Str::upper(trim((string) $request->input('event', '')));
+
+        if (str_starts_with($event, 'CHECKOUT_') || str_starts_with($event, 'SUBSCRIPTION_')) {
+            return true;
+        }
+
+        if (
+            is_array($request->input('checkout'))
+            || is_array($request->input('subscription'))
+            || filled($request->input('payment.subscription'))
+        ) {
+            return true;
+        }
+
+        foreach ([
+            $request->input('checkout.externalReference'),
+            $request->input('subscription.externalReference'),
+            $request->input('payment.externalReference'),
+            $request->input('externalReference'),
+        ] as $reference) {
+            if (VendorSubscriptionService::parseExternalReference(is_string($reference) ? $reference : null) !== null) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function handleLegacyGiftPurchaseWebhook(
+        Request $request,
+        string $provider,
+        GiftPurchase $purchase,
+        GiftWalletService $giftWalletService,
+    ): JsonResponse {
+        if ($this->isRejectedNotification($request, $provider)) {
+            $statusDetail = (string) (
+                $request->input('payment.status_detail')
+                ?? $request->input('data.status_detail')
+                ?? $request->input('status_detail')
+                ?? ''
+            );
+
+            $failed = $giftWalletService->markPurchaseFailed(
+                $purchase,
+                'rejected',
+                $statusDetail !== '' ? $statusDetail : null,
+            );
+
+            return response()->json([
+                'message' => 'Pagamento recusado pelo provedor.',
+                'data' => [
+                    'purchase_id' => $failed->id,
+                    'status' => $failed->status,
+                ],
+            ], 200);
+        }
+
+        if (! $this->isPaidNotification($request, $provider)) {
+            return response()->json([
+                'message' => 'Evento recebido sem confirmação de pagamento.',
+                'data' => [
+                    'purchase_id' => $purchase->id,
+                    'status' => $purchase->status,
+                ],
+            ], 202);
+        }
+
+        try {
+            $confirmed = $giftWalletService->confirmPurchase($purchase);
+        } catch (GiftQuotaExhaustedException $exception) {
+            return response()->json([
+                'message' => $exception->getMessage(),
+            ], 409);
+        }
+
+        return response()->json([
+            'message' => 'Pagamento confirmado com sucesso.',
+            'data' => [
+                'purchase_id' => $confirmed->id,
+                'status' => $confirmed->status,
+                'quota_sold' => $confirmed->giftItem?->quota_sold,
+                'wallet_balance_available' => (float) ($confirmed->wedding?->wallet_balance_available ?? 0),
+            ],
+        ], 200);
     }
 
     private function hasValidSecret(Request $request, string $provider): bool

@@ -6,47 +6,40 @@ use App\Exceptions\PaymentGatewayException;
 use App\Models\User;
 use App\Models\VendorFeeExemption;
 use App\Models\VendorProfile;
-use App\Models\VendorVerificationOrder;
-use App\Services\Payments\PaymentStatusMessageTranslator;
-use App\Services\VendorVerificationService;
-use App\Support\CpfValidator;
+use App\Models\VendorSubscription;
+use App\Services\VendorSubscriptionService;
+use App\Support\CpfCnpjValidator;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rule;
 use InvalidArgumentException;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 class VendorVerificationCheckoutModal extends Component
 {
-    public ?int $activeOrderId = null;
-
-    public string $paymentMethod = VendorVerificationOrder::METHOD_PIX;
+    public string $payerName = '';
 
     public string $payerEmail = '';
 
-    public string $payerCpf = '';
+    public string $payerDocument = '';
 
-    public string $cardToken = '';
+    public string $mode = 'subscribe';
 
-    public ?string $paymentMethodId = null;
-
-    public ?string $issuerId = null;
-
-    public ?string $cardBrand = null;
-
-    public ?string $cardLastFour = null;
-
-    public string $simulatedScenario = 'approved';
+    #[Locked]
+    public ?int $activeSubscriptionId = null;
 
     public string $failureMessage = '';
 
-    public function mount(): void
+    public function mount(string $mode = 'subscribe'): void
     {
         $user = $this->authorizeVendorAccess();
-        $this->payerEmail = (string) ($user->email ?? '');
+        $this->mode = $mode === 'replace_card' ? 'replace_card' : 'subscribe';
+
+        $profile = $this->vendorProfile;
+        $this->payerName = trim((string) ($profile?->business_name ?: $user->name));
+        $this->payerEmail = trim((string) ($user->email ?? ''));
     }
 
     #[Computed]
@@ -54,7 +47,7 @@ class VendorVerificationCheckoutModal extends Component
     {
         return $this->authorizeVendorAccess()
             ->vendorProfile()
-            ->with('activeFeeExemptions')
+            ->with(['activeFeeExemptions', 'activeSubscription'])
             ->first();
     }
 
@@ -65,300 +58,200 @@ class VendorVerificationCheckoutModal extends Component
     }
 
     #[Computed]
-    public function activeOrder(): ?VendorVerificationOrder
+    public function currentLiveSubscription(): ?VendorSubscription
+    {
+        return $this->vendorProfile?->activeSubscription;
+    }
+
+    #[Computed]
+    public function pendingSubscription(): ?VendorSubscription
     {
         $profile = $this->vendorProfile;
 
-        if ($profile === null || $this->activeOrderId === null) {
+        if ($profile === null || $this->activeSubscriptionId === null) {
             return null;
         }
 
-        return $profile->verificationOrders()->find($this->activeOrderId);
+        return $profile->subscriptions()->find($this->activeSubscriptionId);
     }
 
     #[Computed]
     public function monthlyPrice(): float
     {
-        return app(VendorVerificationService::class)->monthlyPrice();
+        if ($this->isCardReplacement() && $this->currentLiveSubscription !== null) {
+            return round((float) $this->currentLiveSubscription->amount, 2);
+        }
+
+        return app(VendorSubscriptionService::class)->monthlyPrice();
     }
 
     #[Computed]
     public function vendorBillingDriver(): string
     {
-        return app(VendorVerificationService::class)->billingDriver();
+        return app(VendorSubscriptionService::class)->billingDriver();
     }
 
     #[Computed]
     public function isSimulatedGateway(): bool
     {
-        return $this->vendorBillingDriver === VendorVerificationOrder::PROVIDER_SIMULATED;
+        return $this->vendorBillingDriver === VendorSubscription::PROVIDER_SIMULATED;
     }
 
     #[Computed]
-    public function isMercadoPagoGateway(): bool
+    public function isCardReplacement(): bool
     {
-        return $this->vendorBillingDriver === VendorVerificationOrder::PROVIDER_MERCADOPAGO;
+        return $this->mode === 'replace_card';
     }
 
     #[Computed]
-    public function mercadoPagoPublicKey(): string
+    public function nextBillingDatePreview(): ?string
     {
-        return (string) config('services.payments.mercadopago.public_key', '');
+        $profile = $this->vendorProfile;
+
+        if ($profile === null) {
+            return null;
+        }
+
+        if ($this->isCardReplacement() && $this->currentLiveSubscription?->current_period_ends_at !== null) {
+            return $this->currentLiveSubscription->current_period_ends_at->format('d/m/Y');
+        }
+
+        if (
+            $profile->has_paid_portfolio
+            && $profile->portfolio_expires_at !== null
+            && $profile->portfolio_expires_at->isFuture()
+        ) {
+            return $profile->portfolio_expires_at->format('d/m/Y');
+        }
+
+        return null;
     }
 
-    public function generatePix(VendorVerificationService $verificationService): void
+    public function startCheckout(VendorSubscriptionService $subscriptionService): void
     {
         $user = $this->authorizeVendorAccess();
         $profile = $this->vendorProfile;
 
         if ($profile === null) {
-            $this->addError('checkout', 'Configure seu perfil profissional antes de assinar o Perfil Verificado.');
+            $this->addError('subscription', 'Configure seu perfil profissional antes de assinar o Perfil Verificado.');
 
             return;
         }
+
+        $this->failureMessage = '';
 
         $validated = $this->validate([
-            'payerEmail' => ['nullable', 'email', 'max:255'],
-            'payerCpf' => [
-                'nullable',
-                'string',
-                function (string $attribute, mixed $value, callable $fail): void {
-                    $digits = CpfValidator::digits((string) $value);
-
-                    if ($digits !== '' && ! CpfValidator::isValid($digits)) {
-                        $fail('Informe um CPF válido.');
-                    }
-                },
-            ],
-        ], [
-            'payerEmail.email' => 'Informe um e-mail válido.',
-        ]);
-
-        $this->paymentMethod = VendorVerificationOrder::METHOD_PIX;
-        $this->failureMessage = '';
-
-        try {
-            $order = $verificationService->createPixOrder($profile, $user, [
-                'payer_email' => $validated['payerEmail'] ?? $user->email,
-                'payer_cpf' => $validated['payerCpf'] ?? null,
-            ]);
-        } catch (InvalidArgumentException $exception) {
-            $this->addError('checkout', $exception->getMessage() ?: 'Não foi possível gerar o Pix agora. Tente novamente.');
-
-            return;
-        } catch (PaymentGatewayException $exception) {
-            Log::warning('Vendor verification Pix creation failed', [
-                'vendor_profile_id' => $profile->id,
-                'error' => $exception->getMessage(),
-            ]);
-            $this->addError('checkout', 'Não foi possível gerar o Pix agora. Tente novamente.');
-
-            return;
-        }
-
-        $this->activeOrderId = $order->id;
-        unset($this->activeOrder, $this->vendorProfile);
-
-        if ($order->isPaid()) {
-            $this->handlePaidOrder($profile);
-        }
-    }
-
-    /**
-     * @param  array<string, mixed>  $payload
-     */
-    public function submitCardPayment(array $payload = [], ?VendorVerificationService $verificationService = null): void
-    {
-        $service = $verificationService ?? app(VendorVerificationService::class);
-        $user = $this->authorizeVendorAccess();
-        $profile = $this->vendorProfile;
-
-        if ($profile === null) {
-            $this->addError('checkout', 'Configure seu perfil profissional antes de assinar o Perfil Verificado.');
-
-            return;
-        }
-
-        foreach (VendorVerificationService::FORBIDDEN_CARD_KEYS as $forbiddenKey) {
-            if (array_key_exists($forbiddenKey, $payload)) {
-                $this->addError('cardToken', 'Por segurança, os dados do cartão são protegidos automaticamente antes do envio.');
-
-                return;
-            }
-        }
-
-        $this->paymentMethod = VendorVerificationOrder::METHOD_CREDIT_CARD;
-        $this->failureMessage = '';
-
-        $rawToken = trim((string) ($payload['card_token'] ?? $this->cardToken));
-
-        if ($rawToken !== '' && preg_match('/^\d{13,19}$/', $rawToken) === 1) {
-            $this->addError('cardToken', 'Não foi possível validar os dados do cartão. Tente novamente.');
-
-            return;
-        }
-
-        $dataToValidate = [
-            'payerEmail' => $payload['payer_email'] ?? $this->payerEmail,
-            'payerCpf' => $payload['payer_cpf'] ?? $this->payerCpf,
-            'cardToken' => $rawToken,
-            'paymentMethodId' => $payload['payment_method_id'] ?? $this->paymentMethodId,
-            'issuerId' => isset($payload['issuer_id']) ? (string) $payload['issuer_id'] : $this->issuerId,
-            'cardBrand' => $payload['card_brand'] ?? $this->cardBrand,
-            'cardLastFour' => $payload['card_last_four'] ?? $this->cardLastFour,
-            'simulatedScenario' => $payload['simulated_scenario'] ?? $this->simulatedScenario,
-        ];
-
-        $validator = Validator::make($dataToValidate, [
+            'payerName' => ['required', 'string', 'max:120'],
             'payerEmail' => ['required', 'email', 'max:255'],
-            'payerCpf' => [
+            'payerDocument' => [
                 'required',
                 'string',
                 function (string $attribute, mixed $value, callable $fail): void {
-                    if (! CpfValidator::isValid((string) $value)) {
-                        $fail('Informe um CPF válido para validação antifraude.');
+                    if (! CpfCnpjValidator::isValid((string) $value)) {
+                        $fail('Informe um CPF ou CNPJ válido.');
                     }
                 },
             ],
-            'cardToken' => ['required', 'string', 'min:6', 'max:255'],
-            'paymentMethodId' => ['nullable', 'string', 'max:64'],
-            'issuerId' => ['nullable', 'string', 'max:64'],
-            'cardBrand' => ['nullable', 'string', 'max:40'],
-            'cardLastFour' => ['nullable', 'regex:/^\d{4}$/'],
-            'simulatedScenario' => ['nullable', Rule::in(['approved', 'in_process', 'rejected'])],
         ], [
-            'payerEmail.required' => 'Informe um e-mail válido para o pagamento no cartão.',
+            'payerName.required' => 'Informe o nome completo ou razão social.',
+            'payerEmail.required' => 'Informe seu e-mail.',
             'payerEmail.email' => 'Informe um e-mail válido.',
-            'payerCpf.required' => 'Informe o CPF do titular ou pagador.',
-            'cardToken.required' => 'Não foi possível validar os dados do cartão. Tente novamente.',
-            'cardLastFour.regex' => 'Os últimos dígitos do cartão são inválidos.',
+            'payerDocument.required' => 'Informe o CPF ou CNPJ do responsável pela assinatura.',
         ]);
 
-        if ($validator->fails()) {
-            $this->setErrorBag($validator->errors());
-
-            return;
-        }
-
-        $validated = $validator->validated();
-        $this->payerEmail = trim((string) $validated['payerEmail']);
-        $this->payerCpf = (string) $validated['payerCpf'];
-        $this->cardToken = (string) $validated['cardToken'];
-        $this->paymentMethodId = $validated['paymentMethodId'] ?? null;
-        $this->issuerId = $validated['issuerId'] ?? null;
-        $this->cardBrand = $validated['cardBrand'] ?? $validated['paymentMethodId'] ?? null;
-        $this->cardLastFour = $validated['cardLastFour'] ?? null;
+        $payerData = [
+            'name' => trim($validated['payerName']),
+            'email' => trim($validated['payerEmail']),
+            'document' => $validated['payerDocument'],
+        ];
 
         try {
-            $order = $service->createCardOrder($profile, $user, [
-                'card_token' => $this->cardToken,
-                'payment_method_id' => $this->paymentMethodId,
-                'issuer_id' => $this->issuerId,
-                'card_brand' => $this->cardBrand,
-                'card_last_four' => $this->cardLastFour,
-                'payer_email' => $this->payerEmail,
-                'payer_cpf' => $this->payerCpf,
-                'simulated_scenario' => $this->isSimulatedGateway
-                    ? ($validated['simulatedScenario'] ?? 'approved')
-                    : null,
-            ]);
+            $result = $this->isCardReplacement()
+                ? $subscriptionService->startCardReplacementCheckout($profile, $user, $payerData)
+                : $subscriptionService->startSubscriptionCheckout($profile, $user, $payerData);
         } catch (InvalidArgumentException $exception) {
-            $this->failureMessage = $exception->getMessage();
+            $this->addError('subscription', $exception->getMessage());
 
             return;
         } catch (PaymentGatewayException $exception) {
-            Log::warning('Vendor verification card payment failed', [
+            Log::warning('Vendor subscription checkout failed', [
                 'vendor_profile_id' => $profile->id,
+                'mode' => $this->mode,
                 'error' => $exception->getMessage(),
             ]);
-            $this->failureMessage = 'Não foi possível processar seu cartão no momento. Tente novamente ou pague via Pix.';
+
+            $this->addError('subscription', 'Não foi possível abrir a página segura de pagamento agora. Tente novamente em instantes.');
 
             return;
         }
 
-        $this->cardToken = '';
-        $this->activeOrderId = $order->id;
-        unset($this->activeOrder, $this->vendorProfile);
+        $checkoutUrl = $result['checkout_url'] ?? null;
+        $subscription = $result['subscription'] ?? null;
 
-        if ($order->isPaid()) {
-            $this->handlePaidOrder($profile);
-
-            return;
-        }
-
-        if ($order->isPending()) {
+        if ($checkoutUrl === null) {
+            unset($this->vendorProfile);
             $this->dispatch('vendor-verification-updated');
-            $this->dispatch('toast', message: 'Pagamento em análise pela operadora. Sua assinatura será ativada assim que aprovado.');
+            $this->dispatch('toast', message: 'Assinatura confirmada por 30 dias! Conecte seu Instagram para exibir o selo Verificado na Vitrine.');
+            $this->dispatch('close-modal');
 
             return;
         }
 
-        $this->failureMessage = PaymentStatusMessageTranslator::translateForVendorVerification(
-            $order->gateway_status_detail,
-            $order->gateway_status,
-        );
+        if ($this->isSimulatedGateway && $subscription !== null) {
+            $this->activeSubscriptionId = $subscription->id;
+            unset($this->pendingSubscription);
+
+            return;
+        }
+
+        $this->redirect($checkoutUrl, navigate: false);
     }
 
-    public function refreshOrderStatus(VendorVerificationService $verificationService): void
-    {
-        $this->authorizeVendorAccess();
-        $order = $this->activeOrder;
-
-        if ($order === null) {
-            return;
-        }
-
-        try {
-            $updated = $verificationService->refreshOrderStatus($order);
-        } catch (PaymentGatewayException $exception) {
-            Log::warning('Vendor verification status refresh failed', [
-                'vendor_verification_order_id' => $order->id,
-                'error' => $exception->getMessage(),
-            ]);
-            $this->addError('checkout', 'Não foi possível consultar o status agora. Tente novamente em instantes.');
-
-            return;
-        }
-
-        unset($this->activeOrder, $this->vendorProfile);
-
-        if ($updated->isPaid()) {
-            $profile = $this->vendorProfile;
-            if ($profile !== null) {
-                $this->handlePaidOrder($profile);
-            }
-
-            return;
-        }
-
-        if ($updated->isFailed()) {
-            $this->failureMessage = PaymentStatusMessageTranslator::translateForVendorVerification(
-                $updated->gateway_status_detail,
-                $updated->gateway_status,
-            );
-            $this->dispatch('toast', message: 'Pagamento recusado pela operadora.');
-
-            return;
-        }
-
-        $this->dispatch('toast', message: 'Pagamento ainda aguardando confirmação. Tente novamente em instantes.');
-    }
-
-    public function confirmSimulatedPayment(VendorVerificationService $verificationService): void
+    public function simulateApprovedSubscription(VendorSubscriptionService $subscriptionService): void
     {
         $this->authorizeVendorAccess();
         abort_unless($this->isSimulatedGateway, 403);
 
-        $order = $this->activeOrder;
-        abort_if($order === null, 404);
+        $subscription = $this->pendingSubscription;
+        abort_if($subscription === null, 404);
 
-        $confirmed = $verificationService->confirmOrder($order);
-        unset($this->activeOrder, $this->vendorProfile);
+        $subscriptionService->simulateApproval($subscription);
+        unset($this->vendorProfile, $this->pendingSubscription, $this->currentLiveSubscription);
 
-        $profile = $this->vendorProfile;
-        if ($profile !== null && $confirmed->isPaid()) {
-            $this->handlePaidOrder($profile);
+        $freshProfile = $this->vendorProfile;
+        $message = $this->isCardReplacement()
+            ? 'Cartão atualizado com sucesso! A próxima cobrança seguirá no novo cartão.'
+            : ($freshProfile !== null && $freshProfile->hasVerifiedInstagram()
+                ? 'Assinatura confirmada! Seu selo Verificado e portfólio estão ativos na Vitrine.'
+                : 'Assinatura mensal confirmada! Conecte sua conta oficial do Instagram para ativar o selo Verificado.');
+
+        $this->dispatch('vendor-verification-updated');
+        $this->dispatch('toast', message: $message);
+        $this->dispatch('close-modal');
+    }
+
+    public function simulateFailedCard(VendorSubscriptionService $subscriptionService): void
+    {
+        $this->authorizeVendorAccess();
+        abort_unless($this->isSimulatedGateway, 403);
+
+        $subscription = $this->pendingSubscription;
+        abort_if($subscription === null, 404);
+
+        if ($this->isCardReplacement()) {
+            $subscription->forceFill(['status' => VendorSubscription::STATUS_EXPIRED])->save();
+            $this->activeSubscriptionId = null;
+            $this->failureMessage = 'O novo cartão não foi autorizado. Seu cartão anterior continua ativo normalmente.';
+            unset($this->pendingSubscription);
+
+            return;
         }
+
+        $subscriptionService->simulatePaymentFailure($subscription);
+        unset($this->vendorProfile, $this->pendingSubscription, $this->currentLiveSubscription);
+
+        $this->failureMessage = 'Não foi possível aprovar o cartão agora. Você tem 5 dias para regularizar o pagamento na aba Verificado & Portfólio.';
+        $this->dispatch('vendor-verification-updated');
     }
 
     public function render(): View
@@ -366,24 +259,13 @@ class VendorVerificationCheckoutModal extends Component
         return view('livewire.vendor.modals.vendor-verification-checkout-modal', [
             'vendorProfile' => $this->vendorProfile,
             'verifiedPortfolioExemption' => $this->verifiedPortfolioExemption,
-            'activeOrder' => $this->activeOrder,
+            'currentLiveSubscription' => $this->currentLiveSubscription,
+            'pendingSubscription' => $this->pendingSubscription,
             'monthlyPrice' => $this->monthlyPrice,
             'isSimulatedGateway' => $this->isSimulatedGateway,
-            'isMercadoPagoGateway' => $this->isMercadoPagoGateway,
-            'mercadoPagoPublicKey' => $this->mercadoPagoPublicKey,
+            'isCardReplacement' => $this->isCardReplacement,
+            'nextBillingDatePreview' => $this->nextBillingDatePreview,
         ]);
-    }
-
-    private function handlePaidOrder(VendorProfile $profile): void
-    {
-        $freshProfile = $profile->fresh();
-        $message = $freshProfile !== null && $freshProfile->hasVerifiedInstagram()
-            ? 'Assinatura confirmada! Seu selo Verificado e portfólio estão ativos na Vitrine.'
-            : 'Assinatura confirmada por 30 dias! Agora faça a conexão oficial com o Instagram para ativar o selo Verificado.';
-
-        $this->dispatch('vendor-verification-updated');
-        $this->dispatch('toast', message: $message);
-        $this->dispatch('close-modal');
     }
 
     private function authorizeVendorAccess(): User

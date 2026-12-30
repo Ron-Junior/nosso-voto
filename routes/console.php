@@ -2,6 +2,7 @@
 
 use App\Jobs\ExpireBannerCyclesJob;
 use App\Jobs\ReconcilePendingPaymentsJob;
+use App\Jobs\ReconcileVendorSubscriptionsJob;
 use App\Jobs\SyncVendorInstagramPortfoliosJob;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -19,6 +20,11 @@ Schedule::job(new SyncVendorInstagramPortfoliosJob, 'integrations')
 Schedule::job(new ReconcilePendingPaymentsJob, 'default')
     ->everyFifteenMinutes()
     ->name('payments-reconcile-pending')
+    ->withoutOverlapping();
+
+Schedule::job(new ReconcileVendorSubscriptionsJob, 'default')
+    ->hourly()
+    ->name('vendor-subscriptions-reconcile')
     ->withoutOverlapping();
 
 Schedule::job(new ExpireBannerCyclesJob, 'default')

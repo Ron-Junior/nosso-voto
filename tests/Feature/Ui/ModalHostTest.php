@@ -106,8 +106,8 @@ class ModalHostTest extends TestCase
             ->dispatch('close-modal')
             ->assertDontSee('Tipo de Bloqueio')
             ->dispatch('open-modal', modal: 'vendor.verification-checkout', title: 'Assinar Perfil Verificado', maxWidth: 'lg')
-            ->assertSee('Gerar Pix QR Code')
+            ->assertSee('Continuar para página segura de pagamento')
             ->dispatch('close-modal')
-            ->assertDontSee('Gerar Pix QR Code');
+            ->assertDontSee('Continuar para página segura de pagamento');
     }
 }

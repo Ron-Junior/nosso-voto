@@ -21,12 +21,13 @@ use App\Models\PlatformSetting;
 use App\Models\User;
 use App\Models\VendorFeeExemption;
 use App\Models\VendorProfile;
+use App\Models\VendorSubscription;
 use App\Models\Wedding;
 use App\Models\WeddingChecklistItem;
 use App\Models\WeddingEvent;
 use App\Models\WeddingVendor;
 use App\Services\InstagramSyncService;
-use App\Services\VendorVerificationService;
+use App\Services\VendorSubscriptionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Mockery;
@@ -261,12 +262,34 @@ class UserFacingLanguageTest extends TestCase
             'Livewire VendorProfileModal',
         );
 
-        // Vendor verification checkout (non-exempt)
+        // Vendor verification checkout (non-exempt) + active & past_due subscription states
         VendorFeeExemption::query()->delete();
         $this->assertNoForbiddenTerms(
             Livewire::test(VendorVerificationCheckoutModal::class)->html(),
             self::FORBIDDEN_WEB_PATTERNS,
             'Livewire VendorVerificationCheckoutModal',
+        );
+
+        $liveSubscription = VendorSubscription::factory()->active()->create([
+            'vendor_profile_id' => $vendorProfile->id,
+            'user_id' => $vendorUser->id,
+        ]);
+        $this->assertNoForbiddenTerms(
+            Livewire::test(VendorPortfolioTab::class)->html(),
+            self::FORBIDDEN_WEB_PATTERNS,
+            'Livewire VendorPortfolioTab (active subscription)',
+        );
+
+        $liveSubscription->forceFill([
+            'status' => VendorSubscription::STATUS_PAST_DUE,
+            'grace_period_ends_at' => now()->addDays(5),
+            'last_invoice_url' => 'https://sandbox.asaas.com/i/guard-test',
+        ])->save();
+        $vendorProfile->forceFill(['portfolio_grace_until' => now()->addDays(5)])->save();
+        $this->assertNoForbiddenTerms(
+            Livewire::test(VendorPortfolioTab::class)->html(),
+            self::FORBIDDEN_WEB_PATTERNS,
+            'Livewire VendorPortfolioTab (past_due grace period)',
         );
 
         // Banner cycles section (with showcase highlights enabled)
@@ -419,23 +442,26 @@ class UserFacingLanguageTest extends TestCase
                 return $status === $notFoundException->getMessage();
             });
 
-        // 4. VendorVerificationCheckoutModal Pix gateway exception must NOT leak token/config names
-        $verificationMock = Mockery::mock(VendorVerificationService::class)->makePartial();
-        $verificationMock->shouldReceive('monthlyPrice')->andReturn(39.90);
-        $verificationMock->shouldReceive('billingDriver')->andReturn('mercadopago');
-        $verificationMock->shouldReceive('createPixOrder')
+        // 4. VendorVerificationCheckoutModal Asaas gateway exception must NOT leak key/config names
+        $subscriptionMock = Mockery::mock(VendorSubscriptionService::class)->makePartial();
+        $subscriptionMock->shouldReceive('monthlyPrice')->andReturn(39.90);
+        $subscriptionMock->shouldReceive('billingDriver')->andReturn('asaas');
+        $subscriptionMock->shouldReceive('startSubscriptionCheckout')
             ->once()
-            ->andThrow(new PaymentGatewayException('Credencial MERCADOPAGO_ACCESS_TOKEN não configurada.'));
-        $this->app->instance(VendorVerificationService::class, $verificationMock);
+            ->andThrow(new PaymentGatewayException('Credencial ASAAS_API_KEY não configurada.'));
+        $this->app->instance(VendorSubscriptionService::class, $subscriptionMock);
 
         $this->actingAs($vendorUser);
         $component = Livewire::test(VendorVerificationCheckoutModal::class)
-            ->call('generatePix')
-            ->assertHasErrors(['checkout']);
+            ->set('payerName', 'Studio Teste')
+            ->set('payerEmail', 'studio-guard@example.com')
+            ->set('payerDocument', '52998224725')
+            ->call('startCheckout')
+            ->assertHasErrors(['subscription']);
 
-        $checkoutError = $component->instance()->getErrorBag()->first('checkout');
-        $this->assertStringNotContainsString('MERCADOPAGO_ACCESS_TOKEN', $checkoutError);
-        $this->assertSame('Não foi possível gerar o Pix agora. Tente novamente.', $checkoutError);
+        $subscriptionError = $component->instance()->getErrorBag()->first('subscription');
+        $this->assertStringNotContainsString('ASAAS_API_KEY', $subscriptionError);
+        $this->assertSame('Não foi possível abrir a página segura de pagamento agora. Tente novamente em instantes.', $subscriptionError);
     }
 
     /**

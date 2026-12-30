@@ -3,12 +3,16 @@
 namespace App\Providers;
 
 use App\Services\InviteTokenAccessResolver;
+use App\Services\Payments\AsaasSubscriptionGateway;
 use App\Services\Payments\MercadoPagoPaymentGateway;
 use App\Services\Payments\PaymentGatewayInterface;
 use App\Services\Payments\SimulatedPaymentGateway;
+use App\Services\Payments\SimulatedSubscriptionGateway;
 use App\Services\Payments\VendorBillingGatewayInterface;
+use App\Services\Payments\VendorSubscriptionGatewayInterface;
 use App\Services\VendorFeeExemptionService;
 use App\Services\VendorHighlightService;
+use App\Services\VendorSubscriptionService;
 use App\Services\VendorVerificationService;
 use App\Services\WeddingChecklistService;
 use App\Support\RequestTiming;
@@ -27,8 +31,15 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(InviteTokenAccessResolver::class);
         $this->app->scoped(VendorFeeExemptionService::class);
         $this->app->scoped(VendorHighlightService::class);
+        $this->app->scoped(VendorSubscriptionService::class);
         $this->app->scoped(VendorVerificationService::class);
         $this->app->scoped(WeddingChecklistService::class);
+
+        $this->app->scoped(VendorSubscriptionGatewayInterface::class, function ($app): VendorSubscriptionGatewayInterface {
+            return config('services.payments.vendor_billing_driver') === 'asaas'
+                ? $app->make(AsaasSubscriptionGateway::class)
+                : $app->make(SimulatedSubscriptionGateway::class);
+        });
 
         $this->app->scoped(PaymentGatewayInterface::class, function ($app): PaymentGatewayInterface {
             return config('services.payments.driver') === 'mercadopago'

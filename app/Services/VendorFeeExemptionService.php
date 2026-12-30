@@ -2,9 +2,11 @@
 
 namespace App\Services;
 
+use App\Jobs\CancelVendorSubscriptionAtGatewayJob;
 use App\Models\User;
 use App\Models\VendorFeeExemption;
 use App\Models\VendorProfile;
+use App\Models\VendorSubscription;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -101,10 +103,44 @@ class VendorFeeExemptionService
                     'granted_at' => $now,
                 ]);
             }
+
+            // Spec 18 × Spec 27: granting verified_portfolio exemption automatically cancels any live subscription.
+            if (in_array(VendorFeeExemption::TYPE_VERIFIED_PORTFOLIO, $normalizedTypes, true)) {
+                $liveSubscriptions = VendorSubscription::query()
+                    ->where('vendor_profile_id', $lockedProfile->id)
+                    ->whereIn('status', VendorSubscription::LIVE_STATUSES)
+                    ->lockForUpdate()
+                    ->get();
+
+                foreach ($liveSubscriptions as $liveSubscription) {
+                    $liveSubscription->forceFill([
+                        'status' => VendorSubscription::STATUS_CANCELLED,
+                        'cancel_at_period_end' => true,
+                        'cancelled_at' => $liveSubscription->cancelled_at ?? $now,
+                        'grace_period_ends_at' => null,
+                    ])->save();
+
+                    if (
+                        $liveSubscription->gateway_provider === VendorSubscription::PROVIDER_ASAAS
+                        && filled($liveSubscription->gateway_subscription_id)
+                    ) {
+                        CancelVendorSubscriptionAtGatewayJob::dispatch((string) $liveSubscription->gateway_subscription_id)
+                            ->afterCommit();
+                    }
+                }
+
+                if ($lockedProfile->portfolio_grace_until !== null) {
+                    $lockedProfile->forceFill([
+                        'portfolio_grace_until' => null,
+                    ])->save();
+                }
+            }
         });
 
         $profile->unsetRelation('activeFeeExemptions');
         $profile->unsetRelation('feeExemptions');
+        $profile->unsetRelation('activeSubscription');
+        $profile->unsetRelation('latestSubscription');
     }
 
     /**

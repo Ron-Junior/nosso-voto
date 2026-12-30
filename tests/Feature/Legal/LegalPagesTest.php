@@ -95,6 +95,8 @@ class LegalPagesTest extends TestCase
             ->assertSee('Instagram')
             ->assertSee('nunca acessa mensagens privadas')
             ->assertSee('Mercado Pago')
+            ->assertSee('Asaas')
+            ->assertSee('assinatura mensal do Perfil Verificado')
             ->assertSee('código de segurança');
 
         $this->get(route('legal.terms'))
@@ -105,7 +107,10 @@ class LegalPagesTest extends TestCase
             ->assertSee('Ronaldo Barros da Costa Junior')
             ->assertSee('privacidade@nossovoto.test')
             ->assertSee('25/12/2026')
-            ->assertSee('Perfil Verificado');
+            ->assertSee('Perfil Verificado')
+            ->assertSee('Asaas')
+            ->assertSee('5 dias')
+            ->assertSee('renovação automática pode ser cancelada a qualquer momento');
 
         $this->get(route('legal.data-deletion'))
             ->assertOk()

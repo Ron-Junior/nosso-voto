@@ -45,7 +45,10 @@
                 Profissionais e empresas de casamento podem criar seu perfil gratuito na Vitrine regional e utilizar a agenda para organizar atendimentos e datas indisponíveis.
             </p>
             <p>
-                De forma opcional, o fornecedor pode contratar a assinatura mensal do <strong class="font-semibold text-[#2C2523]">Perfil Verificado</strong>, que inclui o selo oficial com conexão do Instagram e a galeria exclusiva de portfólio na Vitrine. A contratação é voluntária e pode ser interrompida quando o fornecedor preferir.
+                De forma opcional, o fornecedor pode contratar a assinatura mensal do <strong class="font-semibold text-[#2C2523]">Perfil Verificado</strong>, que inclui o selo oficial com conexão do Instagram e a galeria exclusiva de portfólio na Vitrine. A cobrança é feita automaticamente todo mês no cartão de crédito por meio do <strong class="font-semibold text-[#2C2523]">Asaas</strong>.
+            </p>
+            <p>
+                Em caso de falha na cobrança mensal, o fornecedor tem <strong class="font-semibold text-[#2C2523]">5 dias</strong> para regularizar o pagamento antes que o selo e a galeria de portfólio fiquem pausados na Vitrine. A renovação automática pode ser cancelada a qualquer momento pelo painel, mantendo o selo ativo até o fim do período já pago.
             </p>
         </section>
 
