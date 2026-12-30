@@ -1,6 +1,6 @@
 # Spec 26 — Exclusão de Conta e Dados pelo Usuário (Autoatendimento)
 
-- **Status:** Pronta para implementação (`ativas`)
+- **Status:** Implementada (`arquivadas`)
 - **Dependências:** [01-autenticacao-perfis-e-design-system](../arquivadas/01-autenticacao-perfis-e-design-system.md), [08-lista-de-presentes-taxas-e-carteira-pix](../arquivadas/08-lista-de-presentes-taxas-e-carteira-pix.md), [17-fornecedor-verificado-instagram-e-checkout](../arquivadas/17-fornecedor-verificado-instagram-e-checkout.md), [22-isolamento-modulo-admin-e-navegacao](../arquivadas/22-isolamento-modulo-admin-e-navegacao.md), [23-linguagem-simples-sem-termos-tecnicos](../arquivadas/23-linguagem-simples-sem-termos-tecnicos.md), [24-instagram-login-unificado-meta](../arquivadas/24-instagram-login-unificado-meta.md), [25-paginas-publicas-privacidade-termos-exclusao](../arquivadas/25-paginas-publicas-privacidade-termos-exclusao.md)
 
 ## 1. Objetivo & Contexto
@@ -124,13 +124,13 @@ Route::get('/conta/excluir-dados', DeleteAccountData::class)->name('account.data
 
 ## 6. Critérios de Aceite
 
-- [ ] `AccountDeletionService` criado com `blockingReason()`, `removeVendorInstagramData()` e `deleteAccount()` (sem deixar `VendorProfile` órfão na Vitrine).
-- [ ] Rota `account.data-deletion` (`/conta/excluir-dados`) e componente Livewire `DeleteAccountData` criados com bloqueio `403` para `admin`.
-- [ ] Fornecedor consegue remover apenas os dados do Instagram (conexão + fotos) mantendo a conta e assinatura, **ou** excluir a conta inteira.
-- [ ] Noivos ficam bloqueados de excluir a conta enquanto houver saldo disponível ou saque Pix pendente na Carteira de Presentes.
-- [ ] Exclusão definitiva exige checkbox de ciência + senha atual válida, faz logout e invalida a sessão.
-- [ ] Link discreto *"Excluir meus dados"* exibido em `layouts/app.blade.php` apenas para Noivos e Fornecedores (nunca Admin).
-- [ ] 100% de conformidade com a linguagem simples da Spec 23 (validado em `UserFacingLanguageTest`).
-- [ ] `tests/Feature/Account/AccountDeletionTest.php` criado e passando.
-- [ ] `docker compose exec -T app php artisan test` e `docker compose exec -T app ./vendor/bin/pint --test` passando sem falhas.
-- [ ] Spec movida de `docs/specs/ativas/` para `docs/specs/arquivadas/` e status atualizado em `docs/specs/README.md`.
+- [x] `AccountDeletionService` criado com `blockingReason()`, `removeVendorInstagramData()` e `deleteAccount()` (sem deixar `VendorProfile` órfão na Vitrine).
+- [x] Rota `account.data-deletion` (`/conta/excluir-dados`) e componente Livewire `DeleteAccountData` criados com bloqueio `403` para `admin`.
+- [x] Fornecedor consegue remover apenas os dados do Instagram (conexão + fotos) mantendo a conta e assinatura, **ou** excluir a conta inteira.
+- [x] Noivos ficam bloqueados de excluir a conta enquanto houver saldo disponível ou saque Pix pendente na Carteira de Presentes.
+- [x] Exclusão definitiva exige checkbox de ciência + senha atual válida, faz logout e invalida a sessão.
+- [x] Link discreto *"Excluir meus dados"* exibido em `layouts/app.blade.php` apenas para Noivos e Fornecedores (nunca Admin).
+- [x] 100% de conformidade com a linguagem simples da Spec 23 (validado em `UserFacingLanguageTest`).
+- [x] `tests/Feature/Account/AccountDeletionTest.php` criado e passando.
+- [x] `docker compose exec -T app php artisan test` e `docker compose exec -T app ./vendor/bin/pint --test` passando sem falhas.
+- [x] Spec movida de `docs/specs/ativas/` para `docs/specs/arquivadas/` e status atualizado em `docs/specs/README.md`.

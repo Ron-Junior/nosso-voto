@@ -206,6 +206,7 @@ class UserFacingLanguageTest extends TestCase
             '/presentes',
             '/inspiracoes',
             '/compartilhar-pin',
+            '/conta/excluir-dados',
         ] as $uri) {
             $html = $this->get($uri)->assertOk()->getContent();
             $this->assertNoForbiddenTerms($html, self::FORBIDDEN_WEB_PATTERNS, "GET {$uri}");
@@ -240,6 +241,7 @@ class UserFacingLanguageTest extends TestCase
             '/fornecedor/painel',
             '/fornecedor/painel?aba=portfolio',
             '/fornecedor/agenda',
+            '/conta/excluir-dados',
         ] as $uri) {
             $html = $this->get($uri)->assertOk()->getContent();
             $this->assertNoForbiddenTerms($html, self::FORBIDDEN_WEB_PATTERNS, "GET {$uri}");

@@ -76,6 +76,8 @@
     </header>
 
     <main>
+        <x-toast :message="session('status')" :alpine="false" />
+
         {{-- Hero Section Editorial --}}
         <section class="relative overflow-hidden border-b border-[#EAE0DA] bg-gradient-to-b from-[#FFFFFF] via-[#FBF9F7] to-[#FBF9F7] py-12 sm:py-16 lg:py-24">
             <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">

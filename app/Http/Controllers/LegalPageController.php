@@ -31,7 +31,7 @@ class LegalPageController extends Controller
             'entityName' => (string) config('legal.entity_name', 'Nosso Voto'),
             'companyTradeName' => (string) config('legal.company_trade_name', 'Realloc Sistemas'),
             'companyLegalName' => (string) config('legal.company_legal_name', 'Ronaldo Barros da Costa Junior'),
-            'lastUpdated' => (string) config('legal.last_updated', '27/12/2026'),
+            'lastUpdated' => (string) config('legal.last_updated', '30/12/2026'),
         ];
     }
 }

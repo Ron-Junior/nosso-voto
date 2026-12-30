@@ -8,6 +8,7 @@ use App\Http\Middleware\AddNoIndexHeader;
 use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Http\Middleware\EnsureUserIsCouple;
 use App\Http\Middleware\EnsureUserIsVendor;
+use App\Livewire\Account\DeleteAccountData;
 use App\Livewire\Admin\PlatformSettings;
 use App\Livewire\Admin\VendorFeeExemptions;
 use App\Livewire\Auth\Login;
@@ -87,6 +88,8 @@ Route::middleware('auth')->group(function () {
             ? redirect()->route('login')
             : redirect()->route('home');
     })->name('logout');
+
+    Route::get('/conta/excluir-dados', DeleteAccountData::class)->name('account.data-deletion');
 
     Route::middleware(EnsureUserIsCouple::class)->group(function () {
         Route::get('/painel', CoupleDashboard::class)->name('dashboard');
